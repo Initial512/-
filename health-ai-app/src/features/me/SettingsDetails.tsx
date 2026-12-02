@@ -65,8 +65,7 @@ export function GeneralSettingsScreen({ onBack, onClearCache, onCacheSize, onOpe
       }} />
     </SettingsGroup>
     {succeeded ? <SettingsNote live={Platform.OS === 'web'}>缓存已清除</SettingsNote> : null}
-    <ConfirmDialog visible={confirming} title="清除缓存？"
-      paragraphs={['将清理可重新下载的食谱、临时文件和已验证可从云端恢复的照片副本。账号、饮食记录、识别结果、健康档案、待同步操作与未备份照片都会保留。']}
+    <ConfirmDialog visible={confirming} title="清除缓存？" paragraphs={[]}
       cancelLabel="取消" confirmLabel="清除" busy={clearing} error={error} onCancel={() => setConfirming(false)}
       onConfirm={() => { void clear(); }} />
   </SettingsLayout>;

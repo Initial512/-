@@ -18,7 +18,7 @@ test('清除缓存需要确认，取消无副作用，提交期间禁止重复�
   const open = () => fireEvent.press(screen.getByRole('button', { name: '清除缓存' }));
   await open();
   expect(screen.getByRole('header', { name: '清除缓存？' })).toBeTruthy();
-  expect(screen.getByText(/待同步操作与未备份照片都会保留/)).toBeTruthy();
+  expect(screen.queryByText(/将清理可重新下载的食谱/)).toBeNull();
   expect(onClearCache).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('button', { name: '取消' }));
   expect(screen.queryByRole('header', { name: '清除缓存？' })).toBeNull();

@@ -201,10 +201,6 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       await editing.updatePhotoIntake({ mealId: route.mealId, photoId, ratio });
       await refreshFood();
     }}
-    onCorrectFood={async correction => {
-      await editing.correctFood(route.mealId, deps.newId(), correction);
-      await refreshFood().catch(() => undefined);
-    }}
     edit={today ? {
       today, minDate: minSelectableDate(today), recordDates: homeRecordDates,
       saveDate: (selectedDate) => editing.updateDate({ mealId: route.mealId, selectedDate, minDate: minSelectableDate(computeStatisticsDate(deps.now(), deps.tzOffsetMin())),

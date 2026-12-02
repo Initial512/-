@@ -330,8 +330,7 @@ test('pending append starts directly without a fee dialog', async () => {
 test.each([1, 2])('detail menu has only date, type and photo deletion with %s photos', async photoCount => {
   const photos = Array.from({ length: photoCount }, (_, index) => ({ id: `photo-${index + 1}`, uri: `file:///photo-${index + 1}.jpg`, available: true }));
   const onConfirmDeletePhoto = jest.fn(async (_id: string) => {});
-  const p = props({ presentation: 'detail', record, photos, photoCount, edit: editProps(), onAppend: jest.fn(),
-    onConfirmDeletePhoto, onCorrectFood: jest.fn(async () => {}) });
+  const p = props({ presentation: 'detail', record, photos, photoCount, edit: editProps(), onAppend: jest.fn(), onConfirmDeletePhoto });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   if (photoCount > 1) {
     await fireEvent.press(screen.getByRole('button', { name: '切换到第 2 张照片' }));
@@ -511,6 +510,13 @@ test('result menu only offers delete; no replace or add photo entries', async ()
   await waitFor(() => expect(screen.getByRole('button', { name: '删除这条记录' })).toBeTruthy());
   // 菜单打开时页面内容对读屏隐藏，剩下可见的按钮只属于菜单。
   for (const name of [/换这张/, '添加照片', '修改日期', '修改餐次']) expect(screen.queryByRole('button', { name })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '删除这条记录' }));
+  expect(await screen.findByRole('header', { name: '删除这条饮食记录？' })).toBeTruthy();
+  expect(screen.queryAllByText(/识别结果和食物明细会一起删除|删除后不能撤销|仍可能执行并收费/)).toHaveLength(0);
+  expect(screen.getByRole('button', { name: '删除' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '保留' }));
+  expect(screen.queryByRole('header', { name: '删除这条饮食记录？' })).toBeNull();
+  expect(p.onConfirmDelete).not.toHaveBeenCalled();
 });
 
 test('result bottom add photo is a secondary button as wide as 完成记录', async () => {
@@ -811,8 +817,7 @@ test.each([
 ] as const)('%s detail groups status, time and photo without repeating them', async (state, label) => {
   const pending = { ...record, meal_status: state, job_state: state, result_json: null,
     consent_state: 'granted' as const, remaining_requests: 1, last_error_class: state === 'failed_final' ? 'network' : null };
-  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', meal: null, record: pending,
-    edit: editProps(), onCorrectFood: jest.fn(async () => {}) })} /></Providers>);
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', meal: null, record: pending, edit: editProps() })} /></Providers>);
   const card = within(screen.getByTestId('meal-status-content'));
   expect(card.getByRole('header', { name: label })).toBeTruthy();
   expect(card.getByText('11月3日 08:00')).toBeTruthy();
@@ -831,8 +836,7 @@ test('failed detail keeps retry available and limits the top menu to meal metada
   });
   const failed = { ...record, meal_status: 'failed_final' as const, job_state: 'failed_final' as const,
     result_json: null, last_error_class: 'network' };
-  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', meal: null, record: failed, onRetry,
-    edit: editProps(), onCorrectFood: jest.fn(async () => {}) })} /></Providers>);
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', meal: null, record: failed, onRetry, edit: editProps() })} /></Providers>);
   expect(within(screen.getByTestId('meal-status-content')).getByText('网络请求未完成')).toBeTruthy();
   expect(screen.getByText('重试可能产生调用费用')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
