@@ -36,6 +36,7 @@ from app.deepseek_provider import (
 from app import deepseek_transport
 from app.deepseek_transport import LiveHTTPSTransport, load_api_key, tls_context
 from app.gateway_provider import FakeProvider, build_request
+from app.provider import BUNDLE
 from app.queue import Queue
 from app.worker import Worker
 
@@ -62,7 +63,8 @@ def recognition(env, description=None):
 
 
 @pytest.mark.parametrize("i", range(len(GOLDEN["cases"])))
-def test_wire_bytes_match_client_golden(i):
+def test_wire_bytes_match_client_golden(i, baseline_food_system, monkeypatch):
+    monkeypatch.setitem(BUNDLE, "food_system", baseline_food_system)
     case = GOLDEN["cases"][i]
     body = prepare_body(case["kind"], build_request(case["kind"], case["payload"]))
     wire = encode_body(body)

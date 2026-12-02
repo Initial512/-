@@ -1,0 +1,10 @@
+b8321ed4eed1b1fb8da2a19a46e36e677d84a1096d96e01adc0136b8ed47caf4  README.md
+f7fe97fbb6355529c2c6e186a8a3d9560d722a5cc3f17be563342b610266ab47  live-protocol.md
+eedb30eb0e3f9feec1355ca4f4e5e5eea3f71958f43d2655b322234f2e5bd3ac  summarize.mjs
+3d9322af2c8fa00d04d2baa116a5cc50e833fec451388f9702c190b5452fb269  raw/offline-requests.json
+c2ec81402b4cdc41df98599243599cf1a2fc4465e786f9fabc5172ba88156c42  raw/offline-summary.json
+9ac3d7fe57c0d7dc663d30540a4718a08f11cedaa9a228ee4abb339bbb345b91  raw/regression.txt
+c97db2e0b5b5f3040949f1814210ccf2fc1fd93e284f66788db33876d698e01c  ../../../backend/prompts/bundle.json
+1a8de4f3a1347d6ff3dcef3937f63db19dcdf0cf73ffb56e6edf15bc7555f4b8  ../../../backend/tests/fixtures/m3b1-food-system.txt
+6d70bc891bbb86674150cc44f9d24a9554055d4682084355e7e131a0b2ff62fd  ../../../backend/tests/fixtures/tomato-with-egg.jpg
+77cba7b71ddc190be16a27ddca5476b33a3e7bc29ac70901914c9a2f0dccf19d  ../../../backend/ops/m3b1/synthetic-meal.jpg

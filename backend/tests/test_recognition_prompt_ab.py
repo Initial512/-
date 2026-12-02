@@ -1,0 +1,243 @@
+"""Paired request/response replay. ASGI, queue and adapter are real; HTTPS is fake."""
+
+import base64
+import hashlib
+import io
+import json
+import logging
+from pathlib import Path
+from time import monotonic_ns
+
+from PIL import Image
+import pytest
+
+from app.provider import BUNDLE
+from app.real_vision_provider import RealVisionProvider
+from app.worker import Worker
+from test_api import payload
+from test_auth import headers
+from test_m3b01 import FakeConnection, FakeResponse, key_file
+from test_m3b1_probe import ProbeStopped, calls, defaults, run_once
+from test_provider_safety import completion
+from test_queue import authenv, env  # noqa: F401
+
+ROOT = Path(__file__).parents[1]
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def json_text(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def cases_for(prompts, blank):
+    fixtures = {
+        row["name"]: row["content"]
+        for row in json.loads((ROOT / "tests/fixtures.json").read_bytes())
+    }
+    original = json.loads(fixtures["synthetic-0"])
+    compact = json.loads(prompts["B"].splitlines()[-1])
+    tomato = json.loads(fixtures["synthetic-3"])
+    tomato.pop("excluded_items")
+    tomato["shared_plate_or_portion_ambiguous"] = False
+    tomato["food_items"][0].update(
+        display_name="番茄炒鸡蛋",
+        preparation="炒",
+        visual_evidence="红番茄和炒蛋",
+        portion={
+            "group": "a",
+            "region": "碗",
+            "scope": "meal",
+            "kind": "mixed",
+            "size": "medium",
+            "basis": "碗和盛装深度",
+        },
+    )
+    missing = json.loads(fixtures["synthetic-0"])
+    del missing["food_items"][0]["portion"]
+    # The intended labels on fault injections describe fixtures, not recognition.
+    real = (ROOT / "tests/fixtures/tomato-with-egg.jpg").read_bytes()
+    multi = (ROOT / "ops/m3b1/synthetic-meal.jpg").read_bytes()
+    return [
+        (
+            "tomato-with-egg",
+            real,
+            [["番茄炒鸡蛋", "西红柿炒鸡蛋"]],
+            [json_text(tomato)] * 2,
+            "stop",
+            "succeeded",
+        ),
+        (
+            "compact-example",
+            multi,
+            [["水饺"], ["蘸料"]],
+            [json_text(original), json_text(compact)],
+            "stop",
+            "succeeded",
+        ),
+        ("unreliable", blank, [], [fixtures["unreliable"]] * 2, "stop", "succeeded"),
+        ("clear-empty", blank, [], [fixtures["synthetic-4"]] * 2, "stop", "succeeded"),
+        ("length", blank, [["水饺"]], [fixtures["truncated"]] * 2, "length", "failed"),
+        (
+            "invalid-json",
+            blank,
+            [["水饺"]],
+            [fixtures["invalid"]] * 2,
+            "stop",
+            "failed",
+        ),
+        (
+            "missing-portion",
+            blank,
+            [["水饺"]],
+            [json_text(missing)] * 2,
+            "stop",
+            "succeeded",
+        ),
+        ("timeout", blank, [["水饺"]], [None, None], None, "delivery_uncertain"),
+    ]
+
+
+def test_recognition_prompt_ab_replay(
+    env,  # noqa: F811
+    tmp_path,
+    caplog,
+    baseline_food_system,
+    monkeypatch,
+):
+    prompts = {"A": baseline_food_system, "B": BUNDLE["food_system"]}
+    assert len(prompts["B"].encode()) < len(prompts["A"].encode())
+    caplog.set_level(logging.INFO, logger="qingshi.worker")
+    key = str(key_file(tmp_path))
+    blank = base64.b64decode(payload()["image"]["base64"])
+    report = {"mode": "offline", "cases": [], "submissions": [], "worker": []}
+    wire = {}
+    for index, (case, jpeg, labels, contents, finish, expected) in enumerate(
+        cases_for(prompts, blank)
+    ):
+        sha = digest(jpeg)
+        with Image.open(io.BytesIO(jpeg)) as picture:
+            width, height = picture.size
+        report["cases"].append(
+            {
+                "id": case,
+                "sha256": sha,
+                "width": width,
+                "height": height,
+                "labels": labels,
+                "unreliableImage": case == "unreliable",
+            }
+        )
+        bodies = {}
+        for arm in "AB" if index % 2 == 0 else "BA":
+            content = contents["AB".index(arm)]
+            raw = completion("recognition")
+            raw["choices"] = [
+                {"finish_reason": finish, "message": {"content": content}}
+            ]
+            conn = FakeConnection(
+                FakeResponse(200, [json_text(raw).encode()]),
+                response_error=TimeoutError() if content is None else None,
+            )
+            provider = RealVisionProvider(
+                env.queue.cfg.model_copy(update={"deepseek_key_file": key}),
+                connection_factory=conn,
+            )
+            env.now[0] += 1
+            body = payload()
+            body["contract_version"] = "v1"
+            body["intent"] = "initial"
+            body["image"] = {
+                "mime": "image/jpeg",
+                "base64": base64.b64encode(jpeg).decode(),
+                "sha256": sha,
+            }
+            operation = body["operation_id"]
+            request_headers = headers(env.tokens) | {"Idempotency-Key": operation}
+            post_start = monotonic_ns()
+            submitted = env.client.post(
+                "/v1/ai/recognitions", json=body, headers=request_headers
+            )
+            post_ack = monotonic_ns()
+            assert submitted.status_code == 202
+            request_id = submitted.json()["request_id"]
+            with monkeypatch.context() as scoped:
+                scoped.setitem(BUNDLE, "food_system", prompts[arm])
+                assert Worker(env.queue, provider).run_one()
+            terminal = env.client.get(
+                "/v1/ai/operations/" + operation, headers=headers(env.tokens)
+            )
+            terminal_read = monotonic_ns()
+            assert terminal.status_code == 200
+            result = terminal.json()
+            assert result["request_id"] == request_id and result["state"] == expected
+            report["submissions"].append(
+                {
+                    "caseId": case,
+                    "arm": arm,
+                    "operationId": operation,
+                    "requestId": request_id,
+                    "jpegSha256": sha,
+                    "width": width,
+                    "height": height,
+                    "resultFrameMs": None,
+                    "postStartedNs": post_start,
+                    "postAcknowledgedNs": post_ack,
+                    "terminalReadNs": terminal_read,
+                }
+            )
+            worker_log = next(
+                record
+                for record in reversed(caplog.records)
+                if record.name == "qingshi.worker"
+            )
+            event = json.loads(worker_log.getMessage())
+            assert (
+                event["event"] == "worker_finished"
+                and event["request_id"] == request_id
+            )
+            assert event["settled"] and event["final_state"] == expected
+            report["worker"].append(event | {"result": result["result"]})
+            [(method, path, request_bytes, _)] = conn.sent
+            assert (method, path) == ("POST", "/chat/completions")
+            request_body = json.loads(request_bytes)
+            prompt = request_body["messages"][0]["content"]
+            assert prompt == prompts[arm]
+            wire[arm] = {
+                "systemChars": len(prompt),
+                "systemBytes": len(prompt.encode()),
+                "systemSha256": digest(prompt.encode()),
+            }
+            assert request_body["model"] == "deepseek-flash"
+            assert (
+                request_body["max_tokens"] == 2048 and request_body["stream"] is False
+            )
+            assert request_body["thinking"] == {"type": "disabled"}
+            assert request_body["response_format"] == {"type": "json_object"}
+            assert request_body["messages"][1]["content"][1]["image_url"]["url"] == (
+                "data:image/jpeg;base64," + body["image"]["base64"]
+            )
+            request_body["messages"][0]["content"] = ""
+            bodies[arm] = request_body
+        assert bodies["A"] == bodies["B"]
+        env.now[0] += (
+            61  # Exercise both arms inside the same window without hitting admission limits.
+        )
+    report["wire"] = wire
+    assert len({row["requestId"] for row in report["submissions"]}) == len(
+        report["submissions"]
+    )
+    (tmp_path / "recognition-prompt-ab.json").write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
+def test_runtime_prompt_change_keeps_frozen_probe_closed(tmp_path):
+    state = tmp_path / "probe-state"
+    state.mkdir(mode=0o700)
+    options = defaults()
+    with pytest.raises(ProbeStopped, match="manifest_mismatch"):
+        run_once(state, **options)
+    assert calls(options) == [0, 0]

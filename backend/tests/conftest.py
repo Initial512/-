@@ -1,5 +1,6 @@
 import socket
 import os
+from pathlib import Path
 import pytest
 
 
@@ -18,3 +19,34 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", blocked)
     monkeypatch.setattr(socket, "create_connection", blocked)
+
+
+@pytest.fixture
+def baseline_food_system():
+    """Food prompt used for the previously recorded wire and probe digests."""
+    return (
+        (Path(__file__).parent / "fixtures" / "m3b1-food-system.txt")
+        .read_text(encoding="utf-8")
+        .removesuffix("\n")
+    )
+
+
+@pytest.fixture
+def historical_probe_bundle(tmp_path, baseline_food_system, monkeypatch):
+    import json
+
+    from ops.m3b1 import probe
+
+    # Replay the manifest's original bundle while leaving the actual probe unchanged.
+    root = tmp_path / "historical-probe"
+    (root / "prompts").mkdir(parents=True)
+    (root / "contracts").symlink_to(
+        probe.BACKEND / "contracts", target_is_directory=True
+    )
+    bundle = probe.BUNDLE | {"food_system": baseline_food_system}
+    (root / "prompts" / "bundle.json").write_text(
+        json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(probe, "BACKEND", root)
+    monkeypatch.setitem(probe.BUNDLE, "food_system", baseline_food_system)
+    return root

@@ -1,0 +1,697 @@
+{
+  "mode": "offline",
+  "cases": [
+    {
+      "id": "tomato-with-egg",
+      "sha256": "6d70bc891bbb86674150cc44f9d24a9554055d4682084355e7e131a0b2ff62fd",
+      "width": 1198,
+      "height": 1091,
+      "labels": [
+        [
+          "番茄炒鸡蛋",
+          "西红柿炒鸡蛋"
+        ]
+      ],
+      "unreliableImage": false
+    },
+    {
+      "id": "compact-example",
+      "sha256": "77cba7b71ddc190be16a27ddca5476b33a3e7bc29ac70901914c9a2f0dccf19d",
+      "width": 512,
+      "height": 512,
+      "labels": [
+        [
+          "水饺"
+        ],
+        [
+          "蘸料"
+        ]
+      ],
+      "unreliableImage": false
+    },
+    {
+      "id": "unreliable",
+      "sha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "labels": [],
+      "unreliableImage": true
+    },
+    {
+      "id": "clear-empty",
+      "sha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "labels": [],
+      "unreliableImage": false
+    },
+    {
+      "id": "length",
+      "sha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "labels": [
+        [
+          "水饺"
+        ]
+      ],
+      "unreliableImage": false
+    },
+    {
+      "id": "invalid-json",
+      "sha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "labels": [
+        [
+          "水饺"
+        ]
+      ],
+      "unreliableImage": false
+    },
+    {
+      "id": "missing-portion",
+      "sha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "labels": [
+        [
+          "水饺"
+        ]
+      ],
+      "unreliableImage": false
+    },
+    {
+      "id": "timeout",
+      "sha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "labels": [
+        [
+          "水饺"
+        ]
+      ],
+      "unreliableImage": false
+    }
+  ],
+  "submissions": [
+    {
+      "caseId": "tomato-with-egg",
+      "arm": "A",
+      "operationId": "d7e28c5a-4705-4c7c-98a2-ca8c78eb0e9a",
+      "requestId": "2f8185c5-49d5-42d5-90fb-a35d43a7a41c",
+      "jpegSha256": "6d70bc891bbb86674150cc44f9d24a9554055d4682084355e7e131a0b2ff62fd",
+      "width": 1198,
+      "height": 1091,
+      "resultFrameMs": null,
+      "postStartedNs": 26734616554833,
+      "postAcknowledgedNs": 26734626717500,
+      "terminalReadNs": 26734641815541
+    },
+    {
+      "caseId": "tomato-with-egg",
+      "arm": "B",
+      "operationId": "6b85f380-1b3e-4665-85b3-263711b0fefc",
+      "requestId": "56df01e9-bd70-46fc-99f5-429638e45740",
+      "jpegSha256": "6d70bc891bbb86674150cc44f9d24a9554055d4682084355e7e131a0b2ff62fd",
+      "width": 1198,
+      "height": 1091,
+      "resultFrameMs": null,
+      "postStartedNs": 26734644723500,
+      "postAcknowledgedNs": 26734652193375,
+      "terminalReadNs": 26734662183333
+    },
+    {
+      "caseId": "compact-example",
+      "arm": "B",
+      "operationId": "2c778a91-de9d-4cc7-a58a-1d5d0ca1035d",
+      "requestId": "cf540d8a-a44d-4291-bfe1-c11188ec9950",
+      "jpegSha256": "77cba7b71ddc190be16a27ddca5476b33a3e7bc29ac70901914c9a2f0dccf19d",
+      "width": 512,
+      "height": 512,
+      "resultFrameMs": null,
+      "postStartedNs": 26734664833916,
+      "postAcknowledgedNs": 26734668336458,
+      "terminalReadNs": 26734674574625
+    },
+    {
+      "caseId": "compact-example",
+      "arm": "A",
+      "operationId": "1662fac6-ffc0-4fa6-a23c-7e437e933eb3",
+      "requestId": "d972dd18-9066-481b-8c7f-5dc7bb59d37b",
+      "jpegSha256": "77cba7b71ddc190be16a27ddca5476b33a3e7bc29ac70901914c9a2f0dccf19d",
+      "width": 512,
+      "height": 512,
+      "resultFrameMs": null,
+      "postStartedNs": 26734677478208,
+      "postAcknowledgedNs": 26734682899208,
+      "terminalReadNs": 26734689526291
+    },
+    {
+      "caseId": "unreliable",
+      "arm": "A",
+      "operationId": "c6db073c-0ed5-4613-903c-e9da37267c21",
+      "requestId": "60d32d88-57db-42f7-8b06-a44ed2c5034b",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734692125083,
+      "postAcknowledgedNs": 26734695610041,
+      "terminalReadNs": 26734701684083
+    },
+    {
+      "caseId": "unreliable",
+      "arm": "B",
+      "operationId": "a4167367-8981-4f7c-8e70-6566a1186270",
+      "requestId": "b4d81419-485c-482c-a452-18047ee3b202",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734704174416,
+      "postAcknowledgedNs": 26734707109458,
+      "terminalReadNs": 26734712515666
+    },
+    {
+      "caseId": "clear-empty",
+      "arm": "B",
+      "operationId": "af0f2db2-ac7d-4a6c-a0d5-a964d071c22e",
+      "requestId": "bd54e2d2-5aa4-48a7-87a4-42fffe53b784",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734715681875,
+      "postAcknowledgedNs": 26734719886375,
+      "terminalReadNs": 26734725427291
+    },
+    {
+      "caseId": "clear-empty",
+      "arm": "A",
+      "operationId": "8551f4f6-5e60-4e4a-b2b2-27d411013c58",
+      "requestId": "ecc596a8-2564-4847-b4e0-beb8bae4db7d",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734727785041,
+      "postAcknowledgedNs": 26734730637666,
+      "terminalReadNs": 26734735992416
+    },
+    {
+      "caseId": "length",
+      "arm": "A",
+      "operationId": "b2f53bf8-4281-4ea3-9297-aebf2fd37c1d",
+      "requestId": "ed77b33f-48f0-4b2b-8550-2c397540792b",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734738921583,
+      "postAcknowledgedNs": 26734742514000,
+      "terminalReadNs": 26734749430666
+    },
+    {
+      "caseId": "length",
+      "arm": "B",
+      "operationId": "b8a90735-2a93-4cda-a8b0-17dd3ec94f8c",
+      "requestId": "27b22e46-fc43-4875-aeec-088378b09531",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734751821250,
+      "postAcknowledgedNs": 26734754807583,
+      "terminalReadNs": 26734761243541
+    },
+    {
+      "caseId": "invalid-json",
+      "arm": "B",
+      "operationId": "cbdaa3de-316e-499d-b36d-fc7c7695266a",
+      "requestId": "0e9cc05f-14a6-4897-8778-ebbd3c1f4a99",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734763675041,
+      "postAcknowledgedNs": 26734766839666,
+      "terminalReadNs": 26734772471750
+    },
+    {
+      "caseId": "invalid-json",
+      "arm": "A",
+      "operationId": "9dcc07b5-8610-42a5-b5fe-b355b7633299",
+      "requestId": "45c9206a-6b3e-47ab-a31a-254b2980a59c",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734774971041,
+      "postAcknowledgedNs": 26734778051416,
+      "terminalReadNs": 26734784928625
+    },
+    {
+      "caseId": "missing-portion",
+      "arm": "A",
+      "operationId": "cc78fe7d-f7a8-49ca-8574-afc4ee133a22",
+      "requestId": "94098255-4e39-4160-9502-6d7c444e0a66",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734787523958,
+      "postAcknowledgedNs": 26734790654333,
+      "terminalReadNs": 26734796371083
+    },
+    {
+      "caseId": "missing-portion",
+      "arm": "B",
+      "operationId": "80956e00-88a8-4b48-9c75-a646c1bdc34f",
+      "requestId": "7a12c5ae-390a-4ce4-a669-96a06cc7f96b",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734798824625,
+      "postAcknowledgedNs": 26734802734666,
+      "terminalReadNs": 26734808903041
+    },
+    {
+      "caseId": "timeout",
+      "arm": "B",
+      "operationId": "f7f5d490-9042-4d27-814d-431e17c194e3",
+      "requestId": "54a504ac-f53c-4538-a390-ee914047fcc9",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734811501083,
+      "postAcknowledgedNs": 26734815713083,
+      "terminalReadNs": 26734822235458
+    },
+    {
+      "caseId": "timeout",
+      "arm": "A",
+      "operationId": "bbb3ea63-3023-4690-b6aa-68127b3ae6ae",
+      "requestId": "686ab9c7-6bfc-497b-b538-aa379da22010",
+      "jpegSha256": "6d053101a77e290068b1434d7727441918e261c70f1b4e25e787ab388e16ff33",
+      "width": 2,
+      "height": 2,
+      "resultFrameMs": null,
+      "postStartedNs": 26734824913791,
+      "postAcknowledgedNs": 26734829053416,
+      "terminalReadNs": 26734834507291
+    }
+  ],
+  "worker": [
+    {
+      "event": "worker_finished",
+      "request_id": "2f8185c5-49d5-42d5-90fb-a35d43a7a41c",
+      "kind": "recognition",
+      "provider_latency_ms": 2,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"番茄炒鸡蛋\",\"visual_evidence\":\"红番茄和炒蛋\",\"estimated_portion_g\":150,\"portion_lower_g\":120,\"portion_upper_g\":180,\"kcal\":195,\"protein_g\":4,\"fat_g\":0.4,\"carbs_g\":42,\"portion\":{\"group\":\"a\",\"region\":\"碗\",\"scope\":\"meal\",\"kind\":\"mixed\",\"size\":\"medium\",\"basis\":\"碗和盛装深度\"},\"preparation\":\"炒\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 2
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "56df01e9-bd70-46fc-99f5-429638e45740",
+      "kind": "recognition",
+      "provider_latency_ms": 2,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"番茄炒鸡蛋\",\"visual_evidence\":\"红番茄和炒蛋\",\"estimated_portion_g\":150,\"portion_lower_g\":120,\"portion_upper_g\":180,\"kcal\":195,\"protein_g\":4,\"fat_g\":0.4,\"carbs_g\":42,\"portion\":{\"group\":\"a\",\"region\":\"碗\",\"scope\":\"meal\",\"kind\":\"mixed\",\"size\":\"medium\",\"basis\":\"碗和盛装深度\"},\"preparation\":\"炒\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 2
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "cf540d8a-a44d-4291-bfe1-c11188ec9950",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"水饺\",\"visual_evidence\":\"两色水饺\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"轮廓与筷子比对\"},\"preparation\":\"水煮\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"蘸料\",\"visual_evidence\":\"旁碟酱汁\",\"portion\":{\"group\":\"b\",\"region\":\"旁碟\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"可见碟内量\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"用量无据\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "d972dd18-9066-481b-8c7f-5dc7bb59d37b",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"水饺\",\"visual_evidence\":\"主盘白绿两色水饺混装，大小相近\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"两色同盘同做法，按可见轮廓和筷子比较\"},\"preparation\":\"水煮\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"蘸料\",\"visual_evidence\":\"旁碟浅层酱汁，无食用痕迹\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"旁碟\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"只看见供应量\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"蘸料用量无依据\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"蘸料用量不明\"]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "60d32d88-57db-42f7-8b06-a44ed2c5034b",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":true,\"uncertainty_notes\":[]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "b4d81419-485c-482c-a452-18047ee3b202",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":true,\"uncertainty_notes\":[]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "bd54e2d2-5aa4-48a7-87a4-42fffe53b784",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "ecc596a8-2564-4847-b4e0-beb8bae4db7d",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "ed77b33f-48f0-4b2b-8550-2c397540792b",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "failed",
+      "error_code": "response_parse",
+      "succeeded": false,
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"水饺\",\"visual_evidence\":\"主盘白绿两色水饺混装，大小相近\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"两色同盘同做法，按可见轮廓和筷子比较\"},\"preparation\":\"水煮\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"蘸料\",\"visual_evidence\":\"旁碟浅层酱汁，无食用痕迹\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"旁碟\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"只看见供应量\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"蘸料用量无依据\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"蘸料用量不明\"]}",
+        "model": "deepseek-flash",
+        "finish_reason": "length",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "27b22e46-fc43-4875-aeec-088378b09531",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "failed",
+      "error_code": "response_parse",
+      "succeeded": false,
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"水饺\",\"visual_evidence\":\"主盘白绿两色水饺混装，大小相近\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"两色同盘同做法，按可见轮廓和筷子比较\"},\"preparation\":\"水煮\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"蘸料\",\"visual_evidence\":\"旁碟浅层酱汁，无食用痕迹\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"旁碟\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"只看见供应量\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"蘸料用量无依据\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"蘸料用量不明\"]}",
+        "model": "deepseek-flash",
+        "finish_reason": "length",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "0e9cc05f-14a6-4897-8778-ebbd3c1f4a99",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "failed",
+      "error_code": "response_parse",
+      "succeeded": false,
+      "result": {
+        "content": "{broken",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "45c9206a-6b3e-47ab-a31a-254b2980a59c",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "failed",
+      "error_code": "response_parse",
+      "succeeded": false,
+      "result": {
+        "content": "{broken",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "94098255-4e39-4160-9502-6d7c444e0a66",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"水饺\",\"visual_evidence\":\"主盘白绿两色水饺混装，大小相近\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"preparation\":\"水煮\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"蘸料\",\"visual_evidence\":\"旁碟浅层酱汁，无食用痕迹\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"旁碟\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"只看见供应量\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"蘸料用量无依据\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"蘸料用量不明\"]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "7a12c5ae-390a-4ce4-a669-96a06cc7f96b",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": false,
+      "provider_error": null,
+      "settled": true,
+      "final_state": "succeeded",
+      "error_code": null,
+      "succeeded": true,
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"水饺\",\"visual_evidence\":\"主盘白绿两色水饺混装，大小相近\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"preparation\":\"水煮\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"蘸料\",\"visual_evidence\":\"旁碟浅层酱汁，无食用痕迹\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"旁碟\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"只看见供应量\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"蘸料用量无依据\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"蘸料用量不明\"]}",
+        "model": "deepseek-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "prompt_cache_hit_tokens": 40,
+          "prompt_cache_miss_tokens": 60,
+          "provider_latency_ms": 0
+        }
+      }
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "54a504ac-f53c-4538-a390-ee914047fcc9",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": true,
+      "provider_error": "timeout",
+      "settled": true,
+      "final_state": "delivery_uncertain",
+      "error_code": "provider_timeout",
+      "succeeded": false,
+      "result": null
+    },
+    {
+      "event": "worker_finished",
+      "request_id": "686ab9c7-6bfc-497b-b538-aa379da22010",
+      "kind": "recognition",
+      "provider_latency_ms": 0,
+      "provider_failed": true,
+      "provider_error": "timeout",
+      "settled": true,
+      "final_state": "delivery_uncertain",
+      "error_code": "provider_timeout",
+      "succeeded": false,
+      "result": null
+    }
+  ],
+  "wire": {
+    "A": {
+      "systemChars": 6165,
+      "systemBytes": 9359,
+      "systemSha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45"
+    },
+    "B": {
+      "systemChars": 2922,
+      "systemBytes": 4874,
+      "systemSha256": "88f8d3d135daa8a8c6e5169064080c1e4f16946743027221ca9d3d5e617f67f8"
+    }
+  }
+}

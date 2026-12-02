@@ -1,0 +1,22 @@
+2026-12-02 Asia/Shanghai  Offline recognition contract regression
+A master d806af0b983abe0e5fef70e409de3a3ded49d378
+B compact food_system in codex/vision-prompt-ab
+
+A backend SQLite  690 passed, 51 skipped (PostgreSQL-only), 0 failed
+A client Node  101 passed
+A client Jest  21 passed
+A client Jest timing with mocked gateway metadata  [info] recognition.timing {"prepareStartedMs":7,"photoPreparedMs":7,"postSentMs":7,"postAcknowledgedMs":7,"successObservedMs":509,"persistedMs":510,"resultFrameMs":522,"providerMs":321,"completionTokens":140,"promptCacheHitTokens":640}
+A legacy compatibility.mjs  ERR_MODULE_NOT_FOUND for removed visionRequest.ts
+
+B backend SQLite  692 passed, 51 skipped (PostgreSQL-only), 0 failed
+B client Node  101 passed
+B client Jest  21 passed
+B client Jest timing with mocked gateway metadata  [info] recognition.timing {"prepareStartedMs":9,"photoPreparedMs":9,"postSentMs":10,"postAcknowledgedMs":10,"successObservedMs":511,"persistedMs":511,"resultFrameMs":526,"providerMs":321,"completionTokens":140,"promptCacheHitTokens":640}
+B legacy compatibility.mjs  ERR_MODULE_NOT_FOUND for removed visionRequest.ts
+
+B paired ASGI/Worker HTTPS replay and historical probe gate  2 passed
+B direct client parser/estimator replay of backend/tests/fixtures.json  11 cases passed
+B aggregation verification  failure categories, paired P50/P95 and percentages,
+  dish regression attribution and duplicate request rejection passed on offline data
+B Ruff  all changed Python test files passed
+Fixture and wire check  only backend bundle food_system differs, identical JPEG per pair

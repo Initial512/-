@@ -87,7 +87,7 @@ def defaults():
 
 
 @pytest.fixture
-def state(tmp_path):
+def state(tmp_path, historical_probe_bundle):
     directory = tmp_path / "persistent"
     directory.mkdir(mode=0o700)
     return directory
@@ -250,13 +250,16 @@ def test_corrupt_existing_journal_is_never_reopened(state):
 
 
 @pytest.mark.parametrize("after_post", [False, True])
-def test_real_process_exit_never_reuses_a_reserved_slot(state, after_post):
+def test_real_process_exit_never_reuses_a_reserved_slot(
+    state, after_post, historical_probe_bundle
+):
     root = Path(__file__).resolve().parents[1]
     child_code = """
+import json
 import os
 from pathlib import Path
 import sys
-from test_m3b1_probe import ProbeStopped, calls, defaults, run_once
+from test_m3b1_probe import ProbeStopped, calls, defaults, probe, run_once
 
 def deny_connect(event, _):
     if event in ('socket.connect', 'socket.getaddrinfo'):
@@ -265,6 +268,9 @@ sys.addaudithook(deny_connect)
 
 state = Path(sys.argv[1])
 after_post = sys.argv[2] == 'True'
+probe.BACKEND = Path(sys.argv[3])
+frozen = json.loads((probe.BACKEND / 'prompts' / 'bundle.json').read_bytes())
+probe.BUNDLE['food_system'] = frozen['food_system']
 options = defaults()
 gate_count = 0
 
@@ -287,7 +293,14 @@ except ProbeStopped as exc:
     assert calls(options) == [0, 0]
     os._exit(89)
 """
-    command = [sys.executable, "-c", child_code, str(state), str(after_post)]
+    command = [
+        sys.executable,
+        "-c",
+        child_code,
+        str(state),
+        str(after_post),
+        str(historical_probe_bundle),
+    ]
     child_env = os.environ | {
         "PYTHONPATH": os.pathsep.join(map(str, (root, root / "tests")))
     }
