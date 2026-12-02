@@ -1,0 +1,28 @@
+INFO:     Started server process [53550]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:56297 (Press CTRL+C to quit)
+{"event": "http", "request_id": "61f82b04-a06f-4c65-8403-519f7d02d28f", "method": "GET", "route": "/health/live", "status": 200, "duration_ms": 7.5}
+{"event": "http", "request_id": "7ff9ab82-da9d-473e-970f-cb53079a40a6", "method": "GET", "route": "/health/ready", "status": 200, "duration_ms": 15.9}
+<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+  warnings.warn(
+{"event": "http", "request_id": "6d423152-30aa-4762-95f2-1020dc7bf37e", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 28.0}
+{"event": "http", "request_id": "9c2855f5-f9ae-448c-a945-e5c88b25a602", "method": "POST", "route": "/v1/sync/consent", "status": 200, "duration_ms": 5.8}
+{"event": "http", "request_id": "db6abe79-01a4-4d5f-b20b-47c6e2df8bbb", "method": "GET", "route": "/v1/sync/consent", "status": 200, "duration_ms": 2.5}
+{"event": "http", "request_id": "34e7d2bb-2e79-485b-973b-f29dede47608", "method": "POST", "route": "/v1/sync/push", "status": 200, "duration_ms": 34.0}
+{"event": "http", "request_id": "0b3f31b2-8049-471e-85d4-e9316df617d2", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 4.2}
+{"event": "http", "request_id": "d2d4c09b-b25c-4872-95c4-e9d4446e2d19", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 7.7}
+{"event": "http", "request_id": "84855d75-abe7-4998-aa21-1680a56980a7", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 5.6}
+{"event": "http", "request_id": "4adc95a3-71fa-4caf-8f9e-fb842cca4604", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 4.5}
+{"event": "http", "request_id": "bfecc41d-697b-42e3-94cf-897c17010ab0", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 15.4}
+{"event": "http", "request_id": "78185ef9-aa63-406e-b31c-662344bfba7d", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 3.0}
+{"event": "http", "request_id": "85fec500-f3a4-4ca6-ac0a-e3e55686d086", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 4.9}
+{"event": "http", "request_id": "04efd3ba-c347-47b1-9868-b11740c4c5df", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 8.2}
+{"event": "http", "request_id": "546edd71-8310-487c-bc5b-d1078c9ee2f3", "method": "POST", "route": "/v1/sync/push", "status": 200, "duration_ms": 5.9}
+{"event": "http", "request_id": "6f6aa063-2abe-4854-9e03-afe3078221b1", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 2.2}
+{"event": "http", "request_id": "c7de06c4-f003-45ff-9344-fea1afec4a69", "method": "POST", "route": "/v1/sync/photos/upload", "status": 200, "duration_ms": 4.3}
+{"event": "http", "request_id": "0439b84e-ce0d-44a0-95a7-0e7cb1c5da7f", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 12.1}
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [53550]

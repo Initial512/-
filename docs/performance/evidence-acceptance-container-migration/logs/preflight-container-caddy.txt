@@ -1,0 +1,113 @@
+# Container / Compose / Caddy Preflight (Read-Only, Sanitized)
+timestamp_utc=2026-12-02T03:57:26Z
+timestamp_cst=2026-12-02T11:57:26+0800
+worktree=/private/tmp/acceptance-container-migration
+head_sha=36d01024557434654e94f769a81913b6a5a5429c
+branch=codex/acceptance-container-migration
+
+--- [uname] ---
+$ uname -a
+Darwin <REDACTED_HOST> 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:45:26 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8152 arm64
+exit_code=0
+
+--- [sw_vers] ---
+$ sw_vers
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131
+exit_code=0
+
+--- [docker_version] ---
+$ docker version
+run_check:7: command not found: docker
+exit_code=127
+
+--- [docker_compose_version] ---
+$ docker compose version
+run_check:7: command not found: docker
+exit_code=127
+
+--- [docker_images] ---
+$ docker images --digests
+run_check:7: command not found: docker
+exit_code=127
+
+--- [docker_ps] ---
+$ docker ps -a
+run_check:7: command not found: docker
+exit_code=127
+
+--- [podman_version] ---
+$ podman --version
+run_check:7: command not found: podman
+exit_code=127
+
+--- [colima_version] ---
+$ colima version
+run_check:7: command not found: colima
+exit_code=127
+
+--- [orb_version] ---
+$ orb version
+run_check:7: command not found: orb
+exit_code=127
+
+--- [nerdctl_version] ---
+$ nerdctl --version
+run_check:7: command not found: nerdctl
+exit_code=127
+
+--- [lima_version] ---
+$ limactl --version
+run_check:7: command not found: limactl
+exit_code=127
+
+--- [caddy_version] ---
+$ caddy version
+run_check:7: command not found: caddy
+exit_code=127
+
+--- [caddy_adapt_validate] ---
+$ caddy adapt --config backend/ops/hk/Caddyfile --adapter caddyfile --validate
+run_check:7: command not found: caddy
+exit_code=127
+
+--- [docker_sockets] ---
+$ ls -la /var/run/docker.sock "$HOME/.docker/run/docker.sock" /private/tmp/docker.sock
+ls: <HOME>/.docker/run/docker.sock: No such file or directory
+ls: /private/tmp/docker.sock: No such file or directory
+ls: /var/run/docker.sock: No such file or directory
+exit_code=1
+
+--- [docker_host_env] ---
+$ env | grep -E "^(DOCKER_HOST|COMPOSE_PROJECT_NAME|QINGSHI_IMAGE_REF)=" || echo "(none set)"
+(none set)
+exit_code=0
+
+--- [local_python] ---
+$ <VENV_PYTHON> --version
+Python 3.12.16
+exit_code=0
+
+--- [local_pg_version] ---
+$ <PGBIN>/postgres --version
+postgres (PostgreSQL) 17.12
+exit_code=0
+
+--- [local_psql_version] ---
+$ <PGBIN>/psql --version
+psql (PostgreSQL) 17.12
+exit_code=0
+
+--- [photo_and_pool_settings] ---
+$ <VENV_PYTHON> -c '...check Settings & CHUNK_BYTES...'
+PHOTO_UPLOAD_CONCURRENCY=4
+CHUNK_BYTES=196608
+MAX_PHOTO_BYTES=8388608
+PHOTO_REQUEST_BYTES=270336
+DB_POOL_SIZE=10
+DB_MAX_OVERFLOW=10
+PEER_BODY_CONCURRENCY=32
+PREAUTH_CONCURRENCY=32
+exit_code=0
+

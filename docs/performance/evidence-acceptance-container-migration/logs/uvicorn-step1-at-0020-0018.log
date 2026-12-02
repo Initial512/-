@@ -1,0 +1,10 @@
+INFO:     Started server process [53627]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:56388 (Press CTRL+C to quit)
+{"event": "http", "request_id": "e27d4f0f-a790-4ce2-9ecf-d6d15a80de65", "method": "GET", "route": "/health/live", "status": 200, "duration_ms": 5.9}
+{"event": "http", "request_id": "841f6e76-ef3c-426b-aa99-19bf679763af", "method": "GET", "route": "/health/ready", "status": 503, "duration_ms": 14.9}
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [53627]

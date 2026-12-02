@@ -1,0 +1,1682 @@
+[
+  {
+    "label": "pg.initdb",
+    "command": "<PGBIN>/initdb -D <ISOLATED_LAB>/pgdata -U qingshi --encoding=UTF8 --auth=scram-sha-256 --pwfile=<REDACTED>",
+    "exit_code": 0,
+    "stdout": "The files belonging to this database system will be owned by user \"<REDACTED_USER>\".\nThis user must also own the server process.\n\nThe database cluster will be initialized with locale \"C.UTF-8\".\nThe default text search configuration will be set to \"english\".\n\nData page checksums are disabled.\n\ncreating directory <ISOLATED_LAB>/pgdata ... ok\ncreating subdirectories ... ok\nselecting dynamic shared memory implementation ... posix\nselecting default \"max_connections\" ... 100\nselecting default \"shared_buffers\" ... 128MB\nselecting default time zone ... Asia/Shanghai\ncreating configuration files ... ok\nrunning bootstrap script ... ok\nperforming post-bootstrap initialization ... ok\nsyncing data to disk ... ok\n\nSuccess. You can now start the database server using:\n\n    <HOME>/.kiro/crew/scratch/f872201c/pg17/bin/pg_ctl -D <ISOLATED_LAB>/pgdata -l logfile start",
+    "stderr": ""
+  },
+  {
+    "label": "pg.start",
+    "command": "<PGBIN>/pg_ctl -D <ISOLATED_LAB>/pgdata -l <ISOLATED_LAB>/postgres.log -o '-h 127.0.0.1 -p 56290 ...' start",
+    "exit_code": 0,
+    "stdout": "waiting for server to start.... done\nserver started",
+    "stderr": ""
+  },
+  {
+    "label": "pg.createdb",
+    "command": "<PGBIN>/psql -h 127.0.0.1 -p 56290 -U qingshi -d postgres -c 'CREATE DATABASE qingshi_accept'",
+    "exit_code": 0,
+    "stdout": "CREATE DATABASE",
+    "stderr": ""
+  },
+  {
+    "label": "dispatch_epoch.stage",
+    "command": "<VENV_PYTHON> -m ops.dispatch_epoch stage <ISOLATED_LAB>/dispatch",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_upgrade_0018",
+    "command": "[0018@615d153] alembic upgrade 0018",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_current_0018",
+    "command": "[0018@615d153] alembic current",
+    "exit_code": 0,
+    "stdout": "0018 (head)",
+    "stderr": ""
+  },
+  {
+    "label": "step1.0018_seed_synthetic",
+    "command": "[0018] ENVIRONMENT=test python -m ops.ai_maintenance seed-synthetic",
+    "exit_code": 0,
+    "stdout": "local AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "step1.0018_authorize_empty",
+    "command": "[0018] python -m ops.ai_maintenance authorize-empty --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "local AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "step1.worker_0018_baseline",
+    "command": "<VENV_PYTHON> -c '<worker run_one [step1.worker_0018_baseline]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"2c6bb1dd-9518-4022-a8c1-a81bee2f2acd\", \"kind\": \"recognition\", \"queue_wait_ms\": 0}\n{\"event\": \"worker_finished\", \"request_id\": \"2c6bb1dd-9518-4022-a8c1-a81bee2f2acd\", \"kind\": \"recognition\", \"provider_latency_ms\": 0, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0018\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n3|1128360|815617|1|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n5|815757\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_pre_0020_at_0018.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS total_payloads FROM ai_payloads'",
+    "exit_code": 0,
+    "stdout": "total_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_upgrade_0019",
+    "command": "[0020@4b21e3c] alembic upgrade 0019",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_current_0019",
+    "command": "[0020@4b21e3c] alembic current",
+    "exit_code": 0,
+    "stdout": "0019",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_upgrade_0020",
+    "command": "[0020@4b21e3c] alembic upgrade 0020",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_current_0020",
+    "command": "[0020@4b21e3c] alembic current",
+    "exit_code": 0,
+    "stdout": "0020 (head)",
+    "stderr": ""
+  },
+  {
+    "label": "step1.photo_quota_check_at_0020",
+    "command": "[0020@4b21e3c] python -m ops.photo_quota_check",
+    "exit_code": 0,
+    "stdout": "photo quota consistent: 2 scope rows",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0020\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n3|1128360|815617|1|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n5|815757\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|2|1128360|312743\nuser|1|2|1128360|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|3\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_upgrade_0020.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS total_payloads FROM ai_payloads'",
+    "exit_code": 0,
+    "stdout": "total_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1.photo_quota_check_after_0020_write",
+    "command": "[0020@4b21e3c] python -m ops.photo_quota_check",
+    "exit_code": 0,
+    "stdout": "photo quota consistent: 2 scope rows",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0020\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n1|3\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_after_0020_write.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS total_payloads FROM ai_payloads'",
+    "exit_code": 0,
+    "stdout": "total_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_downgrade_0019",
+    "command": "[0020@4b21e3c] alembic downgrade 0019",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_current_0019_after_down",
+    "command": "[0020@4b21e3c] alembic current",
+    "exit_code": 0,
+    "stdout": "0019",
+    "stderr": ""
+  },
+  {
+    "label": "step1.photo_quota_check_at_0019_rollback",
+    "command": "[0020@4b21e3c] python -m ops.photo_quota_check",
+    "exit_code": 0,
+    "stdout": "photo quota consistent: 2 scope rows",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0019\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0019.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS total_payloads FROM ai_payloads'",
+    "exit_code": 0,
+    "stdout": "total_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_downgrade_0018",
+    "command": "[0020@4b21e3c] alembic downgrade 0018",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_current_0018_after_down",
+    "command": "[0020@4b21e3c] alembic current",
+    "exit_code": 0,
+    "stdout": "0018",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0018\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_rollback_0018.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS total_payloads FROM ai_payloads'",
+    "exit_code": 0,
+    "stdout": "total_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_reupgrade_0020",
+    "command": "[0020@4b21e3c] alembic upgrade 0020",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step1.alembic_current_reupgrade_0020",
+    "command": "[0020@4b21e3c] alembic current",
+    "exit_code": 0,
+    "stdout": "0020 (head)",
+    "stderr": ""
+  },
+  {
+    "label": "step1.photo_quota_check_reupgrade_0020",
+    "command": "[0020@4b21e3c] python -m ops.photo_quota_check",
+    "exit_code": 0,
+    "stdout": "photo quota consistent: 2 scope rows",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0020\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step1_reupgraded_0020.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS total_payloads FROM ai_payloads'",
+    "exit_code": 0,
+    "stdout": "total_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.alembic_upgrade_0021",
+    "command": "[0021@36d0102] alembic upgrade 0021",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step2.alembic_current_0021",
+    "command": "[0021@36d0102] alembic current",
+    "exit_code": 0,
+    "stdout": "0021 (head)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|3|0\nsucceeded|1|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|3|24012288|0\nsettled|1|8004096|140\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|8|64032768\nsettle|2|280\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|48024576|280\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_before_workers.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n3|2|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.new_worker_dispatch_L1_json",
+    "command": "<VENV_PYTHON> -c '<worker run_one [step2.new_worker_dispatch_L1_json]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"9e6beefd-2803-41d6-bfb7-d4ce04c711b9\", \"kind\": \"recognition\", \"queue_wait_ms\": 2937}\n{\"event\": \"worker_finished\", \"request_id\": \"9e6beefd-2803-41d6-bfb7-d4ce04c711b9\", \"kind\": \"recognition\", \"provider_latency_ms\": 0, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|2|0\nsucceeded|2|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|2|16008192|0\nsettled|2|16008192|280\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|4|32015824\nreserve|8|64032768\nsettle|4|560\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|32016384|560\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_on_J1.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n2|2|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.old_worker_on_J1_jpegv1",
+    "command": "<VENV_PYTHON> -c '<worker run_one [step2.old_worker_on_J1_jpegv1]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": false, \"fault\": {\"status\": 503, \"code\": \"content_unavailable\"}}",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|2|0\nsucceeded|2|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|2|16008192|0\nsettled|2|16008192|280\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|4|32015824\nreserve|8|64032768\nsettle|4|560\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|32016384|560\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_on_J1.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n2|2|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.new_worker_recover_and_dispatch_J1",
+    "command": "<VENV_PYTHON> -c '<worker run_one [step2.new_worker_recover_and_dispatch_J1]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"a6b474d6-cb95-428f-8237-0e6e50c0b0c9\", \"kind\": \"recognition\", \"queue_wait_ms\": 201690}\n{\"event\": \"worker_finished\", \"request_id\": \"a6b474d6-cb95-428f-8237-0e6e50c0b0c9\", \"kind\": \"recognition\", \"provider_latency_ms\": 0, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step2.sql.task_states",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT id, state, error_code, fence FROM ai_requests WHERE id IN ('9e6beefd-2803-41d6-bfb7-d4ce04c711b9','a6b474d6-cb95-428f-8237-0e6e50c0b0c9','f209b956-3e5f-417a-b94e-e8393c5ba59a') ORDER BY created_at_ms\"",
+    "exit_code": 0,
+    "stdout": "id|state|error_code|fence\n9e6beefd-2803-41d6-bfb7-d4ce04c711b9|succeeded||1\na6b474d6-cb95-428f-8237-0e6e50c0b0c9|succeeded||3\nf209b956-3e5f-417a-b94e-e8393c5ba59a|queued||0\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|1|0\nsucceeded|3|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|8004096|0\nsettled|3|24012288|420\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|6|48023736\nreserve|8|64032768\nsettle|6|840\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|16008192|840\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n3\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n1|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_downgrade_0020_refused",
+    "command": "[0021@36d0102] alembic downgrade 0020",
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Traceback (most recent call last):\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/__main__.py\", line 4, in <module>\n    main(prog=\"alembic\")\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/config.py\", line 636, in main\n    CommandLine(prog=prog).main(argv=argv)\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/config.py\", line 626, in main\n    self.run_cmd(cfg, options)\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/config.py\", line 603, in run_cmd\n    fn(\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/command.py\", line 455, in downgrade\n    script.run_env()\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/script/base.py\", line 586, in run_env\n    util.load_python_file(self.dir, \"env.py\")\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/util/pyfiles.py\", line 95, in load_python_file\n    module = load_module_py(module_id, path)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/util/pyfiles.py\", line 113, in load_module_py\n    spec.loader.exec_module(module)  # type: ignore\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen importlib._bootstrap_external>\", line 999, in exec_module\n  File \"<frozen importlib._bootstrap>\", line 488, in _call_with_frames_removed\n  File \"<ISOLATED_LAB>/src-0021/backend/migrations/env.py\", line 15, in <module>\n    context.run_migrations()\n  File \"<string>\", line 8, in run_migrations\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/runtime/environment.py\", line 946, in run_migrations\n    self.get_context().run_migrations(**kw)\n  File \"<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/alembic/runtime/migration.py\", line 623, in run_migrations\n    step.migration_fn(**kw)\n  File \"<ISOLATED_LAB>/src-0021/backend/migrations/versions/0021_recognition_jpeg_payload.py\", line 46, in downgrade\n    raise RuntimeError(\"jpeg-v1 recognition payloads remain; drain them first\")\nRuntimeError: jpeg-v1 recognition payloads remain; drain them first"
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|1|0\nsucceeded|3|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|8004096|0\nsettled|3|24012288|420\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|6|48023736\nreserve|8|64032768\nsettle|6|840\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|16008192|840\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n3\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n1|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.new_worker_drain_J2",
+    "command": "<VENV_PYTHON> -c '<worker run_one [step3.new_worker_drain_J2]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"f209b956-3e5f-417a-b94e-e8393c5ba59a\", \"kind\": \"recognition\", \"queue_wait_ms\": 2664}\n{\"event\": \"worker_finished\", \"request_id\": \"f209b956-3e5f-417a-b94e-e8393c5ba59a\", \"kind\": \"recognition\", \"provider_latency_ms\": 0, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step3.sql.readme_drain_check",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS jpeg_payloads FROM ai_payloads WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1'\"",
+    "exit_code": 0,
+    "stdout": "jpeg_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_downgrade_0020_after_drain",
+    "command": "[0021@36d0102] alembic downgrade 0020",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_current_0020_after_drain",
+    "command": "[0021@36d0102] alembic current",
+    "exit_code": 0,
+    "stdout": "0020",
+    "stderr": ""
+  },
+  {
+    "label": "step3.old_worker_dispatch_L2_json",
+    "command": "<VENV_PYTHON> -c '<worker run_one [step3.old_worker_dispatch_L2_json]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"44c9b0a7-1811-435a-b5a0-3fac9e13b001\", \"kind\": \"recognition\", \"queue_wait_ms\": 0}\n{\"event\": \"worker_finished\", \"request_id\": \"44c9b0a7-1811-435a-b5a0-3fac9e13b001\", \"kind\": \"recognition\", \"provider_latency_ms\": 0, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0020\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|5|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|5|40020480|700\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|10|80039560\nreserve|10|80040960\nsettle|10|1400\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|0|1400\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n5\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS total_payloads FROM ai_payloads'",
+    "exit_code": 0,
+    "stdout": "total_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_reupgrade_0021",
+    "command": "[0021@36d0102] alembic upgrade 0021",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_current_reupgrade_0021",
+    "command": "[0021@36d0102] alembic current",
+    "exit_code": 0,
+    "stdout": "0021 (head)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.photo_quota_check_final_0021",
+    "command": "[0021@36d0102] python -m ops.photo_quota_check",
+    "exit_code": 0,
+    "stdout": "photo quota consistent: 2 scope rows",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|5|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|5|40020480|700\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|10|80039560\nreserve|10|80040960\nsettle|10|1400\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|0|1400\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n5\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_final_0021.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n0|0|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.rate_198_51_100_11",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '3e4b37b5c6aaf974bc503babcddbcb4ce96e8d5a555276349d253a83661332a7'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.rate_198_51_100_22",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '374c47b124770cb558f21a3bc827ec61afffd8b2528f20a43ae3899d4fee84cd'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.rate_127_0_0_1_before_untrusted",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '7ecbb3f86235660d6ce26b0783ed05280a29368ad2ffb1633607b0afec699e37'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.pg_stat_activity",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT state, COUNT(*) FROM pg_stat_activity WHERE datname='qingshi_accept' GROUP BY state ORDER BY state\"",
+    "exit_code": 0,
+    "stdout": "state|count\nactive|1\nidle|2\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.rate_spoofed_203",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '83159d887cef6b5a0361b714e862176562a1361e56a14354177cd4a538c464e0'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.rate_127_0_0_1_after_untrusted",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '7ecbb3f86235660d6ce26b0783ed05280a29368ad2ffb1633607b0afec699e37'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.worker_0021_timing_log",
+    "command": "<VENV_PYTHON> -c '<worker run_one [step4.worker_0021_timing_log]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"1fd4ba1e-4d29-4e0d-9636-15249596f48a\", \"kind\": \"recognition\", \"queue_wait_ms\": 415}\n{\"event\": \"worker_finished\", \"request_id\": \"1fd4ba1e-4d29-4e0d-9636-15249596f48a\", \"kind\": \"recognition\", \"provider_latency_ms\": 0, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "pg.createdb_pytest",
+    "command": "<PGBIN>/psql -h 127.0.0.1 -p 56290 -U qingshi -d postgres -c 'CREATE DATABASE qingshi_pytest'",
+    "exit_code": 0,
+    "stdout": "CREATE DATABASE",
+    "stderr": ""
+  },
+  {
+    "label": "pytest.migration_and_readiness_pg17",
+    "command": "QINGSHI_AUTH_TEST_DATABASE='postgresql+psycopg://qingshi:<REDACTED>@127.0.0.1:<PORT>/qingshi_pytest' <VENV_PYTHON> -m pytest -v -p no:cacheprovider tests/test_migration.py tests/test_readiness.py",
+    "exit_code": 0,
+    "stdout": "============================= test session starts ==============================\nplatform darwin -- Python 3.12.16, pytest-8.3.5, pluggy-1.7.0 -- <HOME>/Desktop/AI健康APP/backend/.venv/bin/python\nrootdir: <ISOLATED_LAB>/src-0021/backend\nconfigfile: pyproject.toml\nplugins: anyio-4.16.0\ncollecting ... collected 38 items\n\ntests/test_migration.py::test_migration PASSED                           [  2%]\ntests/test_migration.py::test_queue_and_auth_cleanup_indexes_downgrade PASSED [  5%]\ntests/test_migration.py::test_attempt_history_indexes_preserve_rows_during_upgrade_and_downgrade PASSED [  7%]\ntests/test_migration.py::test_agreement_upgrade_preserves_existing_account_and_ai_rows PASSED [ 10%]\ntests/test_migration.py::test_photo_quota_upgrade_backfills_counters_and_preserves_legacy_rows PASSED [ 13%]\ntests/test_migration.py::test_0018_upgrade_and_rollback_readiness_preserves_history_and_ledger PASSED [ 15%]\ntests/test_migration.py::test_0020_postgresql_write_fence_upgrade_rollback_and_readiness PASSED [ 18%]\ntests/test_migration.py::test_0021_jpeg_payload_switch_and_rollback_sqlite PASSED [ 21%]\ntests/test_migration.py::test_0021_jpeg_payload_switch_and_rollback_postgresql PASSED [ 23%]\ntests/test_migration.py::test_0021_downgrade_guard_sqlite PASSED         [ 26%]\ntests/test_migration.py::test_0021_downgrade_guard_postgresql PASSED     [ 28%]\ntests/test_readiness.py::test_ttl_cold_steady_and_expiry_sql_counts PASSED [ 31%]\ntests/test_readiness.py::test_live_and_contract_unchanged PASSED         [ 34%]\ntests/test_readiness.py::test_concurrent_refresh_is_merged[False] PASSED [ 36%]\ntests/test_readiness.py::test_concurrent_refresh_is_merged[True] PASSED  [ 39%]\ntests/test_readiness.py::test_database_outage_detected_immediately_and_recovers PASSED [ 42%]\ntests/test_readiness.py::test_vault_missing_detected_immediately_and_recovers PASSED [ 44%]\ntests/test_readiness.py::test_revision_mismatch_detected_immediately_and_recovers[['0019']] PASSED [ 47%]\ntests/test_readiness.py::test_revision_mismatch_detected_immediately_and_recovers[[]] PASSED [ 50%]\ntests/test_readiness.py::test_revision_mismatch_detected_immediately_and_recovers[['0021', '0019']] PASSED [ 52%]\ntests/test_readiness.py::test_revision_mismatch_detected_immediately_and_recovers[['0022']] PASSED [ 55%]\ntests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[column:ai_payloads.image] PASSED [ 57%]\ntests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[column:health_sync_consents.photo_receipt] PASSED [ 60%]\ntests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[column:meal_photo_backups.content_kid] PASSED [ 63%]\ntests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[table:health_sync_heads] PASSED [ 65%]\ntests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[table:photo_quotas] PASSED [ 68%]\ntests/test_readiness.py::test_schema_fault_on_cold_start_detected_immediately PASSED [ 71%]\ntests/test_readiness.py::test_connection_outage_wins_over_missing_vault PASSED [ 73%]\ntests/test_readiness.py::test_refresh_connection_exit_failure_fails_leader_and_waiters PASSED [ 76%]\ntests/test_readiness.py::test_refresh_started_before_failure_does_not_publish[False] PASSED [ 78%]\ntests/test_readiness.py::test_refresh_started_before_failure_does_not_publish[True] PASSED [ 81%]\ntests/test_readiness.py::test_recovery_refresh_waits_for_stale_refresh PASSED [ 84%]\ntests/test_readiness.py::test_recovery_wait_leaves_pool_slot_for_requests PASSED [ 86%]\ntests/test_readiness.py::test_failed_recovery_return_keeps_waiting_for_stale_refresh PASSED [ 89%]\ntests/test_readiness.py::test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[plain] PASSED [ 92%]\ntests/test_readiness.py::test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[reinvalidated] PASSED [ 94%]\ntests/test_readiness.py::test_two_failed_middle_rounds_keep_waiting_for_stale_refresh[immediate] PASSED [ 97%]\ntests/test_readiness.py::test_two_failed_middle_rounds_keep_waiting_for_stale_refresh[delayed-checkin] PASSED [100%]\n\n=============================== warnings summary ===============================\n../../../../..<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37\n  <HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.\n    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]\n\ntests/test_readiness.py::test_recovery_wait_leaves_pool_slot_for_requests\n  <HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.\n    warnings.warn(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n======================= 38 passed, 2 warnings in 15.87s ========================",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.alembic_version",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.meal_photo_backups",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE deleted) AS deleted_rows, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.meal_photo_chunks",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS chunk_rows, COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks'",
+    "exit_code": 0,
+    "stdout": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.ai_requests",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|6|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.ai_reservations",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|6|48024576|840\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.cost_ledger",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|12|96047472\nreserve|12|96049152\nsettle|12|1680\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.budget_accounts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS accounts, COALESCE(SUM(reserved_amount),0) AS reserved_sum, COALESCE(SUM(spent_amount),0) AS spent_sum FROM budget_accounts'",
+    "exit_code": 0,
+    "stdout": "accounts|reserved_sum|spent_sum\n2|0|1680\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.ai_attempts",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n6\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.photo_quotas_exists",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS exists_count FROM information_schema.tables WHERE table_schema='public' AND table_name='photo_quotas'\"",
+    "exit_code": 0,
+    "stdout": "exists_count\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.content_kid_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'\"",
+    "exit_code": 0,
+    "stdout": "content_kid_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.ai_payloads_image_column",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.photo_quotas",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.content_kid_non_null",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FILTER (WHERE content_kid IS NOT NULL) AS with_kid, COUNT(*) FILTER (WHERE content_kid IS NULL) AS without_kid FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "with_kid|without_kid\n0|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "final_before_shutdown.sql.ai_payloads_summary",
+    "command": "psql -U qingshi -d qingshi_accept -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n0|0|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "pg.stop",
+    "command": "<PGBIN>/pg_ctl -D <ISOLATED_LAB>/pgdata -m fast stop",
+    "exit_code": 0,
+    "stdout": "waiting for server to shut down.... done\nserver stopped",
+    "stderr": ""
+  },
+  {
+    "label": "pg.status_after_stop",
+    "command": "<PGBIN>/pg_ctl -D <ISOLATED_LAB>/pgdata status",
+    "exit_code": 3,
+    "stdout": "pg_ctl: no server running",
+    "stderr": ""
+  }
+]

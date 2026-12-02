@@ -1,0 +1,12 @@
+INFO:     Started server process [54097]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:56776 (Press CTRL+C to quit)
+{"event": "http", "request_id": "9c86e2f8-43e3-439d-8855-d73cf7fd80be", "method": "GET", "route": "/health/live", "status": 200, "duration_ms": 5.0}
+<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+  warnings.warn(
+{"event": "http", "request_id": "0ee9bda7-45a1-47b7-990d-2a476ece6114", "method": "POST", "route": "/v1/auth/login", "status": 401, "duration_ms": 35.6}
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [54097]

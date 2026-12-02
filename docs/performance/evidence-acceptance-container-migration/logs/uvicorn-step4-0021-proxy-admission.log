@@ -1,0 +1,31 @@
+INFO:     Started server process [54086]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:56742 (Press CTRL+C to quit)
+{"event": "http", "request_id": "abf04e49-1852-43a9-afa9-1aa151598d3a", "method": "GET", "route": "/health/live", "status": 200, "duration_ms": 4.4}
+{"event": "http", "request_id": "3fb87f2e-f113-4342-8f4a-49f4b41d4e9d", "method": "GET", "route": "/health/ready", "status": 200, "duration_ms": 18.8}
+<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+  warnings.warn(
+{"event": "http", "request_id": "cd3c3f2c-dbcd-4a91-b55e-43f9a3979a7c", "method": "POST", "route": "/v1/auth/login", "status": 401, "duration_ms": 23.7}
+{"event": "http", "request_id": "227bae7f-482f-46d3-8121-e4b744058b59", "method": "POST", "route": "/v1/auth/login", "status": 401, "duration_ms": 14.5}
+{"event": "http", "request_id": "89cceb9e-ae30-43de-910c-efac18a74048", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "378c8bd4-1687-4c38-9d98-c4ce7e7c3da1", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "daef503b-3f63-4814-ae9f-29ce16f4ea20", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "4270ee62-dc7a-4455-a156-7450eb9457de", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "6e272ae1-f012-43ea-ba3c-bb21949b7075", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "f2424972-c5aa-4964-8251-62d50380b3d8", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "85edb70c-1008-4cbc-a5a7-2e6d4f34ac38", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "99b1c665-a11a-47e3-99af-2a6887c3af75", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "1c0d08e1-5c49-4a94-8a7a-0ec0df1cb1ee", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "6f224cec-4e18-4d1a-abf9-8e47a103dd8d", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "923913a6-ee41-40a5-8add-cb28ad4db111", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "d5fd51da-5187-4639-9b9c-f482f931a6ab", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "58fc63d0-af1b-4881-b6b2-393af01683cf", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "ce8eaf57-1bcd-4857-97d4-545de7a1d32e", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 0.0}
+{"event": "http", "request_id": "a057a896-71f8-4378-896d-c7dbaf44bb55", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 9.1}
+{"event": "http", "request_id": "8194de9b-c138-4153-a387-cc699eb49d2e", "method": "POST", "route": "/v1/sync/photos/verify", "status": 200, "duration_ms": 12.7}
+{"event": "http", "request_id": "04b3d1d9-45ef-48e0-99ff-7c6b298f06c0", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 32.0}
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [54086]
