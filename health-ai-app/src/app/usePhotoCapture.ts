@@ -146,7 +146,13 @@ export function usePhotoCapture({
         setCameraSession(null); setCameraPhoto(null);
         if (first?.created && first.jobId) {
           if (deps.visionGateway) startRecognitionTiming(deps.db, first.jobId, confirmedAt);
-          void runQueue(deps, 'manual', first.jobId);
+          if (selected.source === 'camera' && first.photoId && first.relativePath) {
+            void runQueue(deps, 'manual', first.jobId, {
+              mealId: first.mealId, photoId: first.photoId, relativePath: first.relativePath,
+            });
+          } else {
+            void runQueue(deps, 'manual', first.jobId);
+          }
         }
       }
       await refresh(deps);

@@ -1,0 +1,27 @@
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "photoPersisted", "mono": 915042524.099373, "wall": 1796206410281, "photoId": "f9341786-00d0-487f-beb7-1521b5a945eb", "bytes": 456177}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "photoQueued", "mono": 915042532.617185, "wall": 1796206410290, "jobId": "ea2a1375-a3b2-487f-a9eb-c7a0e330781b", "photoId": "f9341786-00d0-487f-beb7-1521b5a945eb", "mealId": "2909bef6-a80e-4db4-a696-0087a67068e6", "source": "camera"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "shutter", "mono": 915042532.79255, "wall": 1796206410290, "jobId": "ea2a1375-a3b2-487f-a9eb-c7a0e330781b", "shutterMono": 915041907.413227}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "uploadPrepareStart", "mono": 915042604.17406, "wall": 1796206410361, "photoId": "f9341786-00d0-487f-beb7-1521b5a945eb"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "uploadPrepareEnd", "mono": 915042672.826352, "wall": 1796206410430, "photoId": "f9341786-00d0-487f-beb7-1521b5a945eb", "width": 1280, "height": 960}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "post", "mono": 915042686.831508, "wall": 1796206410444, "jobId": "ea2a1375-a3b2-487f-a9eb-c7a0e330781b"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "photoPersisted", "mono": 915046229.847757, "wall": 1796206413987, "photoId": "06dc35d2-a9ce-4c61-8da8-afa7eb13b087", "bytes": 456583}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "photoQueued", "mono": 915046237.035152, "wall": 1796206413994, "jobId": "a532533c-e919-4cc9-b09d-8310c8e47031", "photoId": "06dc35d2-a9ce-4c61-8da8-afa7eb13b087", "mealId": "7fc0f7e1-ba9d-49c5-b2d8-f52b6bc8a045", "source": "camera"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "shutter", "mono": 915046239.4776, "wall": 1796206413996, "jobId": "a532533c-e919-4cc9-b09d-8310c8e47031", "shutterMono": 915045575.020205}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "uploadPrepareStart", "mono": 915046240.7576, "wall": 1796206413998, "photoId": "06dc35d2-a9ce-4c61-8da8-afa7eb13b087"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "uploadPrepareEnd", "mono": 915046363.056663, "wall": 1796206414120, "photoId": "06dc35d2-a9ce-4c61-8da8-afa7eb13b087", "width": 1280, "height": 960}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "photoPersisted", "mono": 915049854.659734, "wall": 1796206417612, "photoId": "048419c5-35b2-436e-bd13-5b3e4e9b9b2a", "bytes": 457177}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "photoQueued", "mono": 915049862.805099, "wall": 1796206417620, "jobId": "6b277ee0-3228-46aa-864c-68d0491c8da6", "photoId": "048419c5-35b2-436e-bd13-5b3e4e9b9b2a", "mealId": "4412bfd4-53ba-4ec3-9585-eede8a826b52", "source": "camera"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "shutter", "mono": 915049863.028745, "wall": 1796206417620, "jobId": "6b277ee0-3228-46aa-864c-68d0491c8da6", "shutterMono": 915049213.335099}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "successObserved", "mono": 915054719.31192, "wall": 1796206422476, "jobId": "ea2a1375-a3b2-487f-a9eb-c7a0e330781b"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "resultPersisted", "mono": 915054737.843951, "wall": 1796206422495, "jobId": "ea2a1375-a3b2-487f-a9eb-c7a0e330781b"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "post", "mono": 915054812.25593, "wall": 1796206422569, "jobId": "a532533c-e919-4cc9-b09d-8310c8e47031"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "uploadPrepareStart", "mono": 915054815.389889, "wall": 1796206422572, "photoId": "048419c5-35b2-436e-bd13-5b3e4e9b9b2a"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "resultFrame", "mono": 915054887.939264, "wall": 1796206422645, "jobId": "ea2a1375-a3b2-487f-a9eb-c7a0e330781b", "resultFrameMs": 12981}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "uploadPrepareEnd", "mono": 915054921.871347, "wall": 1796206422679, "photoId": "048419c5-35b2-436e-bd13-5b3e4e9b9b2a", "width": 1280, "height": 960}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "successObserved", "mono": 915064845.41051, "wall": 1796206432602, "jobId": "a532533c-e919-4cc9-b09d-8310c8e47031"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "resultPersisted", "mono": 915064865.334625, "wall": 1796206432622, "jobId": "a532533c-e919-4cc9-b09d-8310c8e47031"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "post", "mono": 915064934.371968, "wall": 1796206432691, "jobId": "6b277ee0-3228-46aa-864c-68d0491c8da6"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "resultFrame", "mono": 915065002.347177, "wall": 1796206432759, "jobId": "a532533c-e919-4cc9-b09d-8310c8e47031", "resultFrameMs": 19427}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "successObserved", "mono": 915069964.220873, "wall": 1796206437721, "jobId": "6b277ee0-3228-46aa-864c-68d0491c8da6"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "resultPersisted", "mono": 915069980.427956, "wall": 1796206437737, "jobId": "6b277ee0-3228-46aa-864c-68d0491c8da6"}
+{"revision": "9d30432b1f4735040999f98c9a9feca2ebd3433f", "stage": "resultFrame", "mono": 915070063.099258, "wall": 1796206437820, "jobId": "6b277ee0-3228-46aa-864c-68d0491c8da6", "resultFrameMs": 20850}

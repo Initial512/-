@@ -24,9 +24,9 @@ export function startRecognitionTiming(db: SqlDatabaseSource, jobId: string, con
   if (jobs.size > MAX_TRACES && oldest !== undefined) jobs.delete(oldest);
 }
 
-export function markRecognitionTiming(db: SqlDatabaseSource, jobId: string, stage: Stage) {
+export function markRecognitionTiming(db: SqlDatabaseSource, jobId: string, stage: Stage, at?: number) {
   const timing = traces.get(db)?.get(jobId);
-  if (timing && timing[stage] === undefined) timing[stage] = performance.now();
+  if (timing && timing[stage] === undefined) timing[stage] = at ?? performance.now();
 }
 
 export function settleRecognitionTiming(db: SqlDatabaseSource, jobId: string, result: RecognitionResult) {

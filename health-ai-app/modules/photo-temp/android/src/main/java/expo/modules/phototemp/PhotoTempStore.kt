@@ -630,7 +630,7 @@ internal class PhotoTempStore(
 
   private fun recoverInternal(root: File, measure: Boolean = false): PhotoTempRecoveryStats {
     var stats = PhotoTempRecoveryStats()
-    val entries = root.listFiles() ?: return stats
+    val entries = root.listFiles() ?: return stats.copy(failures = 1)
     // After listing, wait for any in-process creation visible in that snapshot to finish locking.
     // Sessions created later have fresh directory names. Keep enumeration and deletion outside these locks.
     val current = synchronized(stateLock) { synchronized(sessionCreationLock) { activeSession } }

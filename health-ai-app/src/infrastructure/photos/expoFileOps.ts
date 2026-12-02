@@ -3,7 +3,7 @@ import { photoTempModule } from '../../../modules/photo-temp/index.ts';
 import { androidPhotoCacheBytes, clearAndroidPhotoCache, getAndroidPhotoTemp, releaseAndroidPhoto } from './androidPhotoTemp.ts';
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
-import { readDirectoryAsync, getInfoAsync } from 'expo-file-system/legacy';
+import { deleteAsync, readDirectoryAsync, getInfoAsync } from 'expo-file-system/legacy';
 import { listPhotoTree } from './photoTree.ts';
 
 import { MAX_SOURCE_PHOTO_BYTES, PHOTO_DIR, PHOTO_TMP_DIR, STORED_JPEG_QUALITY, STORED_MAX_EDGE_PX, THUMB_JPEG_QUALITY, THUMB_MAX_EDGE_PX, type FileOps } from './photoStore.ts';
@@ -125,7 +125,16 @@ async function rebuildThumbnail(path: string) {
 
 /** 基于 expo-file-system（SDK 58 面向对象 API）的私有目录文件操作 */
 return {
-  clearTemporaryCache: clearAndroidPhotoCache,
+  async clearTemporaryCache() {
+    if (Platform.OS === 'android') return clearAndroidPhotoCache();
+    if (Platform.OS !== 'ios') return;
+    // Expo saves these generated intermediates to its own cache directory.
+    const cache = Paths.cache.uri;
+    const generatedImages = 'ImageManipulator';
+    if (!(await readDirectoryAsync(cache)).includes(generatedImages)) return;
+    await deleteAsync(new Directory(cache, generatedImages).uri, { idempotent: true });
+    if ((await readDirectoryAsync(cache)).includes(generatedImages)) throw new Error('temporary_cache_cleanup_failed');
+  },
   temporaryCacheBytes: androidPhotoCacheBytes,
   async listCacheFiles(directory) {
     const dir = new Directory(base(), directory);

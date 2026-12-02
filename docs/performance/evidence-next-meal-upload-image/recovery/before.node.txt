@@ -1,0 +1,76 @@
+✔ queued camera prep waits for actual HTTP dispatch through a held credential refresh (659.978833ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","refresh:start","B:photo-saved","refresh:checkpoint-posts=0-B-encodes=0","refresh:reply","A:HTTP-POST","B:encode-start","B:source-read","B:temp-write","B:temp-written","B:temp-removed","B:cache-write","B:prepared","A:POST-reply","A:result-wait","A:result-returned","B:HTTP-POST","B:sees-A-completed-with-1-food"]
+✔ clearAllData drains an uncancellable queued JPEG before it reports success (527.269ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","A:HTTP-POST","A:POST-reply","A:result-wait","B:photo-saved","B:encode-start","B:source-read","clear:start","B:temp-write","B:temp-written","B:temp-removed","B:prepared","clear:scan","clear:success","A:result-returned","after-clear:temp-writes=0-cache-writes=0-B-POSTs=0"]
+✖ cancelling A before the recognition POST refunds the reservation and allows the same operation ID to send once (1016.0375ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","refresh:start","before-cancel:{\"state\":\"processing\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"reserved\",\"finished\":false}]}","cancel:while-refreshing","refresh:reply","after-cancel:{\"state\":\"processing\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"reserved\",\"finished\":false}]}","A:lookup-missing","auto-recovery:[{\"method\":\"GET\",\"operationId\":\"2c9c2d3b-0ac9-47ed-a225-3b83256f3758\"}]","manual-retry","A:lookup-missing","A:lookup-missing","after-manual-retry:{\"state\":\"processing\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"reserved\",\"finished\":false}]}","requests:[{\"method\":\"GET\",\"operationId\":\"2c9c2d3b-0ac9-47ed-a225-3b83256f3758\"},{\"method\":\"GET\",\"operationId\":\"2c9c2d3b-0ac9-47ed-a225-3b83256f3758\"},{\"method\":\"GET\",\"operationId\":\"2c9c2d3b-0ac9-47ed-a225-3b83256f3758\"}]"]
+✔ A keeps its reservation after HTTP starts and the POST is cancelled (14.196959ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","A:HTTP-POST","cancel:after-HTTP","after-interruption:{\"state\":\"processing\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"reserved\",\"finished\":false}]}","A:result-wait","A:result-returned","after-lookup:{\"state\":\"completed\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"succeeded\",\"finished\":true}]}","requests:[{\"method\":\"POST\",\"operationId\":\"ba110bed-319c-4935-9717-41efb7d9c3c6\",\"idempotencyKey\":\"ba110bed-319c-4935-9717-41efb7d9c3c6\"},{\"method\":\"GET\",\"operationId\":\"ba110bed-319c-4935-9717-41efb7d9c3c6\"}]"]
+✔ A keeps its reservation after HTTP starts and the POST is response-lost (12.4535ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","A:HTTP-POST","POST:response-lost","A:result-wait","after-interruption:{\"state\":\"processing\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"reserved\",\"finished\":false}]}","A:result-wait","A:result-returned","after-lookup:{\"state\":\"completed\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"succeeded\",\"finished\":true}]}","requests:[{\"method\":\"POST\",\"operationId\":\"556930f6-ab80-48e5-8e83-bd40e8349387\",\"idempotencyKey\":\"556930f6-ab80-48e5-8e83-bd40e8349387\"},{\"method\":\"GET\",\"operationId\":\"556930f6-ab80-48e5-8e83-bd40e8349387\"},{\"method\":\"GET\",\"operationId\":\"556930f6-ab80-48e5-8e83-bd40e8349387\"}]"]
+✖ fresh process never marks data clear complete while its old upload JPEG survives (521.279667ms)
+ℹ {"first":{"pid":88005,"asyncContext":true,"events":[{"step":"temp-written","bytes":14736},{"step":"delete-attempt","completed":null,"bytes":14736,"denied":true},{"step":"POST","operationId":"9f950353-4826-4006-8bc3-8634318640e6"},{"step":"delete-attempt","completed":0,"bytes":14736,"denied":true},{"step":"clear","result":"error","message":"数据已清除，照片清理待重试；请重启应用重试"},{"step":"clear:after","completed":0,"jpegBytes":14736,"photos":[],"meals":0}]},"second":{"pid":88009,"asyncContext":true,"events":[{"step":"reopened","completed":0,"jpegBytes":14736,"photos":[],"meals":0},{"step":"resume-denied","result":"success"},{"step":"resume-denied:after","completed":1,"jpegBytes":14736,"photos":[],"meals":0},{"step":"resume-retry","result":"success"},{"step":"resume-retry:after","completed":1,"jpegBytes":14736,"photos":[],"meals":0}]}}
+ℹ tests 6
+ℹ suites 0
+ℹ pass 4
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2789.20175
+
+✖ failing tests:
+
+test at __tests__/queued-upload-boundaries.test.ts:271:1
+✖ cancelling A before the recognition POST refunds the reservation and allows the same operation ID to send once (1016.0375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+  +   attempts: 1,
+  -   attempts: 0,
+      history: [
+        {
+  +       finished: false,
+  +       outcome: 'reserved'
+  -       finished: true,
+  -       outcome: 'not_sent'
+        }
+      ],
+  +   operation: 1,
+  +   remaining: 0,
+  +   state: 'processing'
+  -   operation: 0,
+  -   remaining: 1,
+  -   state: 'queued'
+    }
+
+      at TestContext.<anonymous> (file://<temporary-path>:303:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { state: 'processing', attempts: 1, remaining: 0, operation: 1, history: [ [Object] ] },
+    expected: { state: 'queued', attempts: 0, remaining: 1, operation: 0, history: [ [Object] ] },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at __tests__/upload-jpeg-restart.test.ts:10:1
+✖ fresh process never marks data clear complete while its old upload JPEG survives (521.279667ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  'success' !== 'error'
+
+      at TestContext.<anonymous> (file://<temporary-path>:34:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'success',
+    expected: 'error',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

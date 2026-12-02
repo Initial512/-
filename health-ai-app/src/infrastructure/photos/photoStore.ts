@@ -18,6 +18,7 @@ export interface FileOps {
   compressPhoto(fromRelative: string, mainRelative: string, thumbRelative: string): Promise<void>;
   /** Controlled Android sources are already staged by PhotoTempStore. */
   compressControlledPhoto?(sourceUri: string, mainRelative: string, thumbRelative: string): Promise<void>;
+  /** Recover temporary files from disk, even after restart. Reject incomplete cleanup. */
   clearTemporaryCache?(): Promise<void>;
   temporaryCacheBytes?(): Promise<number>;
   listCacheFiles?(directory: string): Promise<string[]>;

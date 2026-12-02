@@ -174,13 +174,14 @@ type ManagedRequest = { method: string; operationId: string; intent?: string };
 
 function useManagedGateway(respond: (request: ManagedRequest) => unknown | Promise<unknown>) {
   const requests: ManagedRequest[] = [];
-  env.deps.visionGateway = createVisionGateway(() => 'synthetic-account', async (path, body, method) => {
+  env.deps.visionGateway = createVisionGateway(() => 'synthetic-account', async (path, body, method, _signal, onHttpStart) => {
     const request = {
       method: method ?? 'GET',
       operationId: method === 'POST' ? (body as { operation_id: string }).operation_id : path.split('/').at(-1)!,
       intent: method === 'POST' ? (body as { intent?: string }).intent : undefined,
     };
     requests.push(request);
+    if (method === 'POST') onHttpStart?.();
     return respond(request);
   });
   return requests;

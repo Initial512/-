@@ -35,6 +35,7 @@ import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRe
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
 import { markRecognitionTiming, settleRecognitionTiming } from './recognitionTiming.ts';
+import { abortQueuedUploads, beginUploadPost, endUploadPost, prepareJobUpload } from './queuedUpload.ts';
 
 export interface RunOptions {
   trigger?: string;
@@ -69,10 +70,12 @@ type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: Err
 const jobControllers = new Map<string, { mealId: string; controller: AbortController }>();
 
 export function abortMealJobs(mealId: string): void {
+  abortQueuedUploads(mealId);
   for (const entry of jobControllers.values()) if (entry.mealId === mealId) entry.controller.abort();
 }
 
 export function abortAllJobs(): void {
+  abortQueuedUploads();
   for (const entry of jobControllers.values()) entry.controller.abort();
 }
 
@@ -116,7 +119,7 @@ function enqueue(work: () => Promise<RunSummary>, settle: () => void): Promise<R
     if (isMaintenanceActive()) { settle(); return { ...emptySummary(), stopReason: 'busy' as const }; }
     let started: Promise<RunSummary>;
     try { started = withLocalActivity(work); } catch (error) { settle(); throw error; }
-    activeRun = started.finally(() => { activeRun = null; settle(); });
+    activeRun = started.finally(() => { endUploadPost(); activeRun = null; settle(); });
     return activeRun;
   });
   tail = run.catch(() => undefined);
@@ -362,9 +365,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         notifyRecordsChanged(scoped, job.mealId);
         return { ...summary, processed: 1, failed: 1 };
       }
-      markRecognitionTiming(timingDb, job.jobId, 'prepareStarted');
-      const image = await deps.prepareImage(deps.files.toUri(job.relativePath));
-      markRecognitionTiming(timingDb, job.jobId, 'photoPrepared');
+      const image = await prepareJobUpload(deps, timingDb, job, identity);
       if (image.base64.length > UPLOAD_MAX_BASE64_CHARS) {
         await fail(deps, job, 'payload_too_large', '图片超过上传限制', {}, true);
         notifyRecordsChanged(scoped, job.mealId);
@@ -379,6 +380,8 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
       }
       let sending: Promise<VisionStatus> | undefined;
       let transportInvoked = false;
+      let httpStarted = false;
+      let submitError: unknown;
       try {
         if (!await checkConfiguration() || scoped.signal?.aborted || gateway.identity() !== identity) {
           await requeueUnsentJob(deps.db, job.jobId, deps.now());
@@ -388,9 +391,15 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         const started = await startReservedMealRequest(deps.db, job.jobId, deps.now, () => {
           if (scoped.signal?.aborted || gateway.identity() !== identity || isMaintenanceActive()) return false;
           transportInvoked = true;
-          markRecognitionTiming(timingDb, job.jobId, 'postSent');
           sending = gateway.submit(job.jobId, image.base64, image.sha256, job.userDescription,
-            job.isAppend ? 'append' : job.userDescription ? 'correction' : 'initial');
+            job.isAppend ? 'append' : job.userDescription ? 'correction' : 'initial', {
+              signal: scoped.signal,
+              onHttpStart: () => {
+                httpStarted = true;
+                markRecognitionTiming(timingDb, job.jobId, 'postSent');
+                beginUploadPost(timingDb, job.jobId, identity, scoped.signal);
+              },
+            });
           void sending.catch(() => undefined);
           return true;
         });
@@ -408,14 +417,23 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
           notifyRecordsChanged(scoped, job.mealId);
           return { ...summary, stopReason: 'local_error' };
         }
-        const rejection = classifyGatewayRejection(error);
-        if (rejection && error instanceof AccountError) {
-          await failGatewayRejection(deps, job, rejection, error.status);
+        submitError = error;
+      }
+      // The account transport checks the same abort signal after credential refresh.
+      if (scoped.signal?.aborted && gateway.tracksSubmitHttp && !httpStarted) {
+        await requeueUnsentJob(deps.db, job.jobId, deps.now());
+        notifyRecordsChanged(scoped, job.mealId);
+        return { ...summary, stopReason: 'cancelled' };
+      }
+      if (!scoped.signal?.aborted && submitError instanceof AccountError) {
+        const rejection = classifyGatewayRejection(submitError);
+        if (rejection) {
+          await failGatewayRejection(deps, job, rejection, submitError.status);
           notifyRecordsChanged(scoped, job.mealId);
           return { ...summary, processed: 1, failed: 1 };
         }
-        // Lost/aborted transport is ambiguous: keep the reservation and look up by ID.
       }
+      // After HTTP starts, interruption keeps the reservation and original operation.
     } catch {
       const recorded = (await gatewayPendingJobs(deps.db, job.jobId)).length > 0;
       if (!recorded) await fail(deps, job, 'photo_unreadable', '无法准备识别照片', {}, true);
@@ -435,6 +453,8 @@ async function runControlledGatewayJob(job: ResultJob, opts: RunOptions, work: (
   try { return await work({ ...opts, signal: controller.signal }); }
   finally {
     opts.signal?.removeEventListener('abort', abort);
+    // A credential refresh may still resolve after the round stops waiting.
+    abort();
     jobControllers.delete(job.jobId);
   }
 }

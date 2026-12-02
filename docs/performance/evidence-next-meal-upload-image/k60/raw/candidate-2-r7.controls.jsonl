@@ -1,0 +1,13 @@
+{"action": "openCamera", "slot": 1, "hostTapStartMs": 881.0701250000001, "hostTapReturnMs": 972.6069160000001}
+{"action": "shutter", "slot": 1, "hostTapStartMs": 3773.490083, "hostTapReturnMs": 3883.989541}
+{"action": "back", "slot": null, "hostTapStartMs": 4811.042916, "hostTapReturnMs": 4879.843250000001}
+{"action": "openCamera", "slot": 2, "hostTapStartMs": 5162.231583, "hostTapReturnMs": 5225.498958}
+{"action": "shutter", "slot": 2, "hostTapStartMs": 7426.954957999999, "hostTapReturnMs": 7498.81775}
+{"action": "back", "slot": null, "hostTapStartMs": 8491.922, "hostTapReturnMs": 8545.43925}
+{"action": "scrollRecent", "slot": 1, "hostTapStartMs": 9381.929832999998, "hostTapReturnMs": 9815.206583000001}
+{"action": "openRecentResult", "slot": 1, "hostTapStartMs": 10300.618708, "hostTapReturnMs": 10370.488875}
+{"action": "back", "slot": null, "hostTapStartMs": 16873.835333, "hostTapReturnMs": 16962.454999999998}
+{"action": "scrollRecent", "slot": 2, "hostTapStartMs": 17467.634374999998, "hostTapReturnMs": 17923.263708}
+{"action": "openRecentResult", "slot": 2, "hostTapStartMs": 18406.891125000002, "hostTapReturnMs": 18503.184250000002}
+{"action": "back", "slot": null, "hostTapStartMs": 26985.731541, "hostTapReturnMs": 27076.405041}
+{"action": "home", "slot": null, "hostTapStartMs": 27577.748875, "hostTapReturnMs": 27649.151291}

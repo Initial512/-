@@ -1,0 +1,18 @@
+full.node.log
+ℹ tests 989
+ℹ suites 13
+ℹ pass 989
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14319.126958
+full.no-async-context.log
+ℹ tests 989
+ℹ suites 13
+ℹ pass 989
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13088.630042

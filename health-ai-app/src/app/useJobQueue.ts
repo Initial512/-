@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { AppState } from 'react-native';
 import type { AppDeps } from '../application/deps.ts';
 import { runPendingJobs, type RunSummary } from '../application/jobRunner.ts';
+import { registerQueuedUpload, type QueuedUploadPhoto } from '../application/queuedUpload.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { currentRoute, type NavState } from './navigation/stack.ts';
 import type { useLocalSnapshot } from './useLocalSnapshot.ts';
@@ -65,7 +66,7 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
   const [operations, setOperations] = useState<Record<string, string>>({});
   // 每次只排一个后台恢复，明确启动的任务按顺序执行。
   const queuedBackground = useRef<{ deps: AppDeps; trigger: string } | null>(null);
-  const runQueue = useCallback(async (d: AppDeps, trigger: string, jobId?: string) => {
+  const runQueue = useCallback(async (d: AppDeps, trigger: string, jobId?: string, photo?: QueuedUploadPhoto) => {
     if ((jobId && active.current.has(jobId)) || !lifetime.current.alive) return;
     const lifecycle = lifetime.current.lifecycle;
     const execute = async (d: AppDeps, trigger: string) => {
@@ -125,11 +126,13 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
       return;
     }
     active.current.add(jobId);
+    const releaseUpload = registerQueuedUpload(d, jobId, photo);
     setOperations(previous => ({ ...previous, [jobId]: 'running' }));
     const task = chain.current.then(() => execute(d, trigger));
     chain.current = task.catch(() => undefined);
     try { await task; }
     finally {
+      releaseUpload();
       active.current.delete(jobId);
       if (lifetime.current.alive && lifetime.current.lifecycle === lifecycle) {
         setOperations(({ [jobId]: _finished, ...rest }) => rest);

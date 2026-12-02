@@ -1,0 +1,18 @@
+✔ B prepares its persisted upload JPEG while A is polling, and POSTs once after A settles (603.31475ms)
+✔ three saved photos prepare one ahead and POST in order exactly once (1115.453125ms)
+✔ cancelling B invalidates even a pre-render that finishes after the photo is deleted (631.532625ms)
+✔ retaking a failed photo clears its warmed JPEG and uploads the replacement JPEG (577.472583ms)
+✔ switching the gateway identity discards the queued image even at the same URI (561.621541ms)
+✔ a failed speculative render retries via normal preparation only at dequeue (560.226625ms)
+✔ queued camera prep waits for actual HTTP dispatch through a held credential refresh (652.720542ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","refresh:start","B:photo-saved","refresh:checkpoint-posts=0-B-encodes=0","refresh:reply","A:HTTP-POST","B:encode-start","B:source-read","B:temp-write","B:temp-written","B:temp-removed","B:cache-write","B:prepared","A:POST-reply","A:result-wait","A:result-returned","B:HTTP-POST","B:sees-A-completed-with-1-food"]
+✔ clearAllData drains an uncancellable queued JPEG before it reports success (584.467209ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","A:HTTP-POST","A:POST-reply","A:result-wait","B:photo-saved","B:encode-start","B:source-read","clear:start","B:temp-write","B:temp-written","B:temp-removed","B:prepared","clear:scan","clear:success","A:result-returned","after-clear:temp-writes=0-cache-writes=0-B-POSTs=0"]
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4441.114041

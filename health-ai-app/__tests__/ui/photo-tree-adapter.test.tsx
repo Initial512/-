@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { Directory, File } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { photoTempModule } from '../../modules/photo-temp/index.ts';
-import { getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
+import { deleteAsync, getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
 import { createExpoFileOps } from '../../src/infrastructure/photos/expoFileOps.ts';
 
 jest.mock('expo-crypto', () => {
@@ -16,12 +16,11 @@ jest.mock('expo-crypto', () => {
 
 jest.mock('expo-file-system', () => ({
   Directory: jest.fn((...paths: unknown[]) => ({ uri: paths.map(p => typeof p === 'object' && p && 'uri' in p ? p.uri : p).join('/') })),
-  File: jest.fn(), Paths: { document: { uri: 'file:///private/' } },
+  File: jest.fn(), Paths: { document: { uri: 'file:///private/' }, cache: { uri: 'file:///cache' } },
 }));
-jest.mock('../../modules/photo-temp/index.ts', () => ({ photoTempModule: { listPhotoFiles: jest.fn() } }));
-jest.mock('expo-file-system/legacy', () => ({ getInfoAsync: jest.fn(), readDirectoryAsync: jest.fn() }));
+jest.mock('../../modules/photo-temp/index.ts', () => ({ photoTempModule: { listPhotoFiles: jest.fn(), recoverStaleSessions: jest.fn() } }));
+jest.mock('expo-file-system/legacy', () => ({ deleteAsync: jest.fn(), getInfoAsync: jest.fn(), readDirectoryAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => ({ ImageManipulator: { manipulate: jest.fn() } }));
-jest.mock('../../src/infrastructure/photos/androidPhotoTemp.ts', () => ({ getAndroidPhotoTemp: jest.fn(), releaseAndroidPhoto: jest.fn() }));
 
 const nativeList = jest.mocked(photoTempModule!.listPhotoFiles!);
 const originalPlatform = Platform.OS;
@@ -90,6 +89,33 @@ test('C7 旧Android APK缺少可选批量接口时仍用完整异步回退，不
   filesAt('file:///private');
   expect((await createExpoFileOps().listAllPhotos()).length).toBe(2);
   expect(list).toHaveBeenCalledTimes(2); expect(info).toHaveBeenCalledTimes(4);
+});
+
+test('Android clears stale native photo sessions and propagates an incomplete cleanup', async () => {
+  Platform.OS = 'android';
+  const recover = jest.mocked(photoTempModule!.recoverStaleSessions);
+  const stats = { sessionsScanned: 1, staleSessionsRemoved: 0, activeSessionsSkipped: 0,
+    unknownEntriesSkipped: 0, partFilesRemoved: 0, completeFilesRemoved: 0, bytesRemoved: 0, failures: 1 };
+  recover.mockResolvedValueOnce(stats).mockResolvedValueOnce({ ...stats, staleSessionsRemoved: 1, failures: 0 });
+  const fileOps = createExpoFileOps();
+  await expect(fileOps.clearTemporaryCache!()).rejects.toThrow('temporary_cache_cleanup_failed');
+  await expect(fileOps.clearTemporaryCache!()).resolves.toBeUndefined();
+  expect(recover).toHaveBeenCalledTimes(2);
+});
+
+test('iOS verifies its generated image directory was removed and accepts one already absent', async () => {
+  Platform.OS = 'ios';
+  const remaining = ['ImageManipulator', 'unrelated-cache'];
+  const remove = jest.mocked(deleteAsync).mockResolvedValue(undefined);
+  list.mockResolvedValueOnce(remaining).mockResolvedValueOnce(remaining)
+    .mockResolvedValueOnce(remaining).mockResolvedValueOnce(['unrelated-cache'])
+    .mockResolvedValueOnce(['unrelated-cache']);
+  const fileOps = createExpoFileOps();
+  await expect(fileOps.clearTemporaryCache!()).rejects.toThrow('temporary_cache_cleanup_failed');
+  await expect(fileOps.clearTemporaryCache!()).resolves.toBeUndefined();
+  await expect(fileOps.clearTemporaryCache!()).resolves.toBeUndefined();
+  expect(remove.mock.calls).toEqual(Array(2).fill(['file:///cache/ImageManipulator', { idempotent: true }]));
+  expect(list).toHaveBeenCalledWith('file:///cache');
 });
 
 test('SDK 58 验证写入等待异步原生写入，保护现有目标与独立摘要契约', async () => {
