@@ -1,0 +1,39 @@
+
+INFO:     Started server process [1]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+{"event": "http", "request_id": "c61ed906-718a-4a27-b4dc-038449c96cb6", "method": "GET", "route": "/health/live", "status": 200, "duration_ms": 17.8}
+{"event": "http", "request_id": "50001e07-40c0-44c4-8bff-9c30db756c06", "method": "GET", "route": "/health/ready", "status": 200, "duration_ms": 19.0}
+{"event": "http", "request_id": "4a94955f-90f4-407e-a3b3-887e0584538b", "method": "GET", "route": "/health/live", "status": 200, "duration_ms": 0.5}
+{"event": "http", "request_id": "c2c57c59-73ac-44c5-8524-d24afef35c28", "method": "GET", "route": "/health/ready", "status": 200, "duration_ms": 1.3}
+/usr/local/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+  warnings.warn(
+{"event": "http", "request_id": "43cce9a8-19dc-49ed-99ba-6b2330053399", "method": "POST", "route": "/v1/auth/login", "status": 401, "duration_ms": 68.2}
+{"event": "http", "request_id": "bd846f1d-1504-4edd-84a5-f2b9e6abe0ae", "method": "POST", "route": "/v1/auth/login", "status": 401, "duration_ms": 35.6}
+{"event": "http", "request_id": "41c5a7ea-091c-4313-ade3-9d5d4f0da918", "method": "GET", "route": "/health/ready", "status": 200, "duration_ms": 1.2}
+{"event": "http", "request_id": "40da1750-3a5c-4a57-b697-d3c0b279c277", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 32.2}
+{"event": "http", "request_id": "4a4e84ee-06ed-4495-a572-85eb4fbf64d8", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 22.7}
+{"event": "http", "request_id": "876d6abb-96d4-4d71-ad84-be96b8f2018d", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 23.3}
+{"event": "http", "request_id": "e1b0e1c9-50f1-47ca-ae7f-b0f4e95950a0", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 43.6}
+{"event": "http", "request_id": "962ed670-21df-4523-acc1-26ddeec639f2", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 32.3}
+{"event": "http", "request_id": "6ac45463-f495-4f4f-a9e2-9152465713e8", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 17.9}
+{"event": "http", "request_id": "bf488a7b-0574-474e-a0fa-4657c137f7e2", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 19.0}
+{"event": "http", "request_id": "e089145e-715a-4eab-9836-9937923641b1", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 19.3}
+{"event": "http", "request_id": "f0eeacbe-60e5-42c2-831b-f2255c423ee9", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 14.3}
+{"event": "http", "request_id": "4027bd8f-854b-4996-88a8-43cf3fb39439", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 22.1}
+{"event": "http", "request_id": "702e85b2-075b-4298-990d-e28924178922", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 9.9}
+{"event": "http", "request_id": "83ef4c09-2881-48fb-b636-fb237460efd9", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 19.9}
+{"event": "http", "request_id": "ba756a31-bc5e-4813-a0c9-81e98fc67537", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 9.8}
+{"event": "http", "request_id": "e2e0ae55-826c-405d-8be6-e5e51bbbcf0d", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 26.9}
+{"event": "http", "request_id": "8c985261-741f-4f5d-ba36-7f0b5bc623f8", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 12.7}
+{"event": "http", "request_id": "1cdec6d0-374f-4cb9-9c13-dd701f8b1027", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 37.6}
+{"event": "http", "request_id": "944b34a8-ec8e-464a-8a28-520b79f91456", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 19.3}
+{"event": "http", "request_id": "18b1bfe0-8d75-46aa-8d3a-beda47597a8f", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 37.4}
+{"event": "http", "request_id": "b5790f9f-132a-462f-a473-626784cac0f6", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 29.7}
+{"event": "http", "request_id": "1e081810-762d-4f6a-8d35-7cddca562afd", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 37.5}
+{"event": "http", "request_id": "44b56e1e-7f43-43bf-b1ea-fe1ed58a7e0a", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 107.2}
+{"event": "http", "request_id": "577bcdc3-6923-4146-b799-8d84f30e1c5f", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 77.9}
+{"event": "http", "request_id": "fc10ffff-05d0-4f98-a6ed-765934aa9b71", "method": "POST", "route": "/v1/sync/photos/verify", "status": 429, "duration_ms": 78.3}
+{"event": "http", "request_id": "559b7b56-495b-4441-82e4-062eeb28b730", "method": "POST", "route": "/v1/sync/photos/verify", "status": 200, "duration_ms": 208.0}
+{"event": "http", "request_id": "e4d14211-d55c-4447-84f7-7452cae00b06", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 181.6}

@@ -1,0 +1,765 @@
+{
+  "mode": "official_server_container_acceptance_step2_4",
+  "timestamp_utc": "2026-12-02T04:44:48Z",
+  "compose_project": "qingshi-accept-d24-a95cdf28",
+  "isolation": {
+    "subnet": "172.30.92.0/24",
+    "gateway": "172.30.92.1",
+    "loopback_api_port": 46025,
+    "loopback_caddy_tls_port": 53901,
+    "postgres_image": "postgres@sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad",
+    "photo_upload_concurrency": 4,
+    "photo_account_concurrency": 1,
+    "chunk_bytes": 196608
+  },
+  "pinned_sources": {
+    "0020": "4b21e3caf708f63df215959c71e33b6b805f9d20",
+    "0021": "36d01024557434654e94f769a81913b6a5a5429c"
+  },
+  "pinned_images": {
+    "0020": {
+      "ref": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+      "id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+      "repo_digests": [
+        "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105"
+      ],
+      "repo_tags": [
+        "qingshi-accept-d1:0020-4b21e3c"
+      ]
+    },
+    "0021": {
+      "tag": "qingshi-accept-d24:0021-36d0102",
+      "ref": "qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba",
+      "id": "sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba",
+      "repo_digests": [
+        "qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba"
+      ],
+      "repo_tags": [
+        "qingshi-accept-d24:0021-36d0102"
+      ]
+    },
+    "postgres": {
+      "ref": "postgres@sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad"
+    }
+  },
+  "preflight_checks": {
+    "effective_settings_0021": {
+      "photo_upload_concurrency": 4,
+      "chunk_bytes": 196608,
+      "db_pool_size": 10,
+      "db_max_overflow": 10,
+      "peer_body_concurrency": 32,
+      "preauth_concurrency": 32,
+      "provider": "deepseek",
+      "allow_real_ai": true
+    }
+  },
+  "step2": {
+    "L1_id": "6202b0f3-930c-4be2-acc8-3db3110b3c0a",
+    "J1_id": "36eb2ac8-3f22-42e9-9247-526f20ad0e58",
+    "J2_id": "1ddd8154-5ec1-4537-8e75-cb8aa28429ea",
+    "readiness_0020_at_0020": {
+      "status": 200,
+      "body": {
+        "status": "ok"
+      },
+      "container": {
+        "container_id": "7169a0a56f29",
+        "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+        "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+        "status": "running"
+      }
+    },
+    "readiness_0020_at_0021": {
+      "status": 503,
+      "body": {
+        "request_id": "1f517a26-6b79-4e62-a947-60675743273d",
+        "error": {
+          "code": "schema_not_ready",
+          "message": "schema_not_ready",
+          "retryable": false,
+          "delivery": "not_sent"
+        }
+      }
+    },
+    "readiness_0021_at_0021": {
+      "status": 200,
+      "body": {
+        "status": "ok"
+      },
+      "container": {
+        "container_id": "5bd04d8d08ed",
+        "image_id": "sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba",
+        "config_image": "qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba",
+        "status": "running"
+      }
+    },
+    "new_worker_L1": {
+      "result": {
+        "worked": true,
+        "fault": null,
+        "upstream_calls": 1,
+        "request_body_sha256": [
+          "9981406ef2c4c873ecad1dccb90daf744e5cb3caebafdbc1b8fe131b4a2ca1bc"
+        ]
+      },
+      "stderr_logs": "{\"event\": \"ai_dispatch\", \"request_id\": \"6202b0f3-930c-4be2-acc8-3db3110b3c0a\", \"kind\": \"recognition\", \"queue_wait_ms\": 11820}\n{\"event\": \"worker_finished\", \"request_id\": \"6202b0f3-930c-4be2-acc8-3db3110b3c0a\", \"kind\": \"recognition\", \"provider_latency_ms\": 23, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+    },
+    "old_worker_J1_refused": {
+      "result": {
+        "worked": false,
+        "fault": {
+          "status": 503,
+          "code": "content_unavailable"
+        },
+        "upstream_calls": 0,
+        "request_body_sha256": []
+      },
+      "stderr_logs": ""
+    },
+    "old_worker_zero_side_effects_verified": true,
+    "new_worker_J1_recovered": {
+      "result": {
+        "worked": true,
+        "fault": null,
+        "upstream_calls": 1,
+        "request_body_sha256": [
+          "ce70b2f410e01821e41053cfb8c57b076de01b66602b05e86a5d450b4eab33c6"
+        ]
+      },
+      "stderr_logs": "{\"event\": \"ai_dispatch\", \"request_id\": \"1ddd8154-5ec1-4537-8e75-cb8aa28429ea\", \"kind\": \"recognition\", \"queue_wait_ms\": 209685}\n{\"event\": \"worker_finished\", \"request_id\": \"1ddd8154-5ec1-4537-8e75-cb8aa28429ea\", \"kind\": \"recognition\", \"provider_latency_ms\": 18, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+    },
+    "task_states": "id|state|error_code|fence\n6202b0f3-930c-4be2-acc8-3db3110b3c0a|succeeded||1\n36eb2ac8-3f22-42e9-9247-526f20ad0e58|queued||0\n1ddd8154-5ec1-4537-8e75-cb8aa28429ea|succeeded||3\n(3 rows)"
+  },
+  "step3": {
+    "fence_refusal_exit_code": 1,
+    "fence_refusal_message_matched": true,
+    "fence_data_unchanged_verified": true,
+    "drain_J2_worker": {
+      "result": {
+        "worked": true,
+        "fault": null,
+        "upstream_calls": 1,
+        "request_body_sha256": [
+          "1816822e6168d26d50c0b5032e025e50522a181283d5bd0a200f53a278966673"
+        ]
+      },
+      "stderr_logs": "{\"event\": \"ai_dispatch\", \"request_id\": \"36eb2ac8-3f22-42e9-9247-526f20ad0e58\", \"kind\": \"recognition\", \"queue_wait_ms\": 15716}\n{\"event\": \"worker_finished\", \"request_id\": \"36eb2ac8-3f22-42e9-9247-526f20ad0e58\", \"kind\": \"recognition\", \"provider_latency_ms\": 18, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+    },
+    "readme_drain_sql_output": "jpeg_payloads\n0\n(1 row)",
+    "readiness_0021_at_0020": {
+      "status": 503,
+      "body": {
+        "request_id": "b545c244-38d8-4ea0-84cf-197671ef6f05",
+        "error": {
+          "code": "schema_not_ready",
+          "message": "schema_not_ready",
+          "retryable": false,
+          "delivery": "not_sent"
+        }
+      }
+    },
+    "readiness_0020_at_0020_rb": {
+      "status": 200,
+      "body": {
+        "status": "ok"
+      },
+      "container": {
+        "container_id": "1919bf8319fb",
+        "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+        "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+        "status": "running"
+      }
+    },
+    "L2_id": "af390a46-1be7-45ee-8021-cfa773c4945b",
+    "old_worker_L2": {
+      "result": {
+        "worked": true,
+        "fault": null,
+        "upstream_calls": 1,
+        "request_body_sha256": [
+          "3a45d33f6ba2e01517241d6b9d30ffcb09be6ad2c06eb44e97c517e5fadfdcd0"
+        ]
+      },
+      "stderr_logs": "{\"event\": \"ai_dispatch\", \"request_id\": \"af390a46-1be7-45ee-8021-cfa773c4945b\", \"kind\": \"recognition\", \"queue_wait_ms\": 1104}\n{\"event\": \"worker_finished\", \"request_id\": \"af390a46-1be7-45ee-8021-cfa773c4945b\", \"kind\": \"recognition\", \"provider_latency_ms\": 24, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+    },
+    "readiness_0020_at_re21": {
+      "status": 503,
+      "body": {
+        "request_id": "d27a46c9-d7bb-44ad-abaf-bcf238735087",
+        "error": {
+          "code": "schema_not_ready",
+          "message": "schema_not_ready",
+          "retryable": false,
+          "delivery": "not_sent"
+        }
+      }
+    },
+    "readiness_0021_at_re21": {
+      "status": 200,
+      "body": {
+        "status": "ok"
+      },
+      "container": {
+        "container_id": "80f14486f7dc",
+        "image_id": "sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba",
+        "config_image": "qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba",
+        "status": "running"
+      }
+    }
+  },
+  "step4": {
+    "uptime_before": "04:46:03 up 9 days, 22:45,  1 user,  load average: 1.65, 0.71, 0.43",
+    "uptime_after": "04:46:07 up 9 days, 22:45,  1 user,  load average: 1.92, 0.78, 0.45",
+    "isolated_caddy_tls_port": 53901,
+    "tls_ready_status": 200,
+    "tls_security_headers": {
+      "strict-transport-security": "max-age=31536000",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      "cache-control": "no-store"
+    },
+    "non_backend_404_status": 404,
+    "trusted_proxy_auth_rate_hits": {
+      "real_tls_127_0_0_1": 1,
+      "real_tls_127_0_0_2": 1,
+      "spoofed_203_0_113_77": 0,
+      "spoofed_203_0_113_88": 0,
+      "bridge_gw_172_30_92_1": 0
+    },
+    "concurrent_tls_verify_status_counts": {
+      "429": 23,
+      "200": 1
+    },
+    "total_429_count": 23,
+    "all_429_have_retry_after_5": true,
+    "burst_request_records": [
+      {
+        "idx": 0,
+        "status": 429,
+        "duration_ms": 56.2,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "40da1750-3a5c-4a57-b697-d3c0b279c277"
+      },
+      {
+        "idx": 1,
+        "status": 200,
+        "duration_ms": 213.3,
+        "error_code": null,
+        "retry_after": null,
+        "request_id": "559b7b56-495b-4441-82e4-062eeb28b730"
+      },
+      {
+        "idx": 2,
+        "status": 429,
+        "duration_ms": 63.3,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "e1b0e1c9-50f1-47ca-ae7f-b0f4e95950a0"
+      },
+      {
+        "idx": 3,
+        "status": 429,
+        "duration_ms": 50.1,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "876d6abb-96d4-4d71-ad84-be96b8f2018d"
+      },
+      {
+        "idx": 4,
+        "status": 429,
+        "duration_ms": 63.2,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "962ed670-21df-4523-acc1-26ddeec639f2"
+      },
+      {
+        "idx": 5,
+        "status": 429,
+        "duration_ms": 72.7,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "6ac45463-f495-4f4f-a9e2-9152465713e8"
+      },
+      {
+        "idx": 6,
+        "status": 429,
+        "duration_ms": 47.1,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "4a4e84ee-06ed-4495-a572-85eb4fbf64d8"
+      },
+      {
+        "idx": 7,
+        "status": 429,
+        "duration_ms": 63.1,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "bf488a7b-0574-474e-a0fa-4657c137f7e2"
+      },
+      {
+        "idx": 8,
+        "status": 429,
+        "duration_ms": 146.5,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "44b56e1e-7f43-43bf-b1ea-fe1ed58a7e0a"
+      },
+      {
+        "idx": 9,
+        "status": 429,
+        "duration_ms": 56.5,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "f0eeacbe-60e5-42c2-831b-f2255c423ee9"
+      },
+      {
+        "idx": 10,
+        "status": 429,
+        "duration_ms": 56.5,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "e089145e-715a-4eab-9836-9937923641b1"
+      },
+      {
+        "idx": 11,
+        "status": 429,
+        "duration_ms": 65.0,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "4027bd8f-854b-4996-88a8-43cf3fb39439"
+      },
+      {
+        "idx": 12,
+        "status": 429,
+        "duration_ms": 57.9,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "e2e0ae55-826c-405d-8be6-e5e51bbbcf0d"
+      },
+      {
+        "idx": 13,
+        "status": 429,
+        "duration_ms": 45.0,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "83ef4c09-2881-48fb-b636-fb237460efd9"
+      },
+      {
+        "idx": 14,
+        "status": 429,
+        "duration_ms": 32.2,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "702e85b2-075b-4298-990d-e28924178922"
+      },
+      {
+        "idx": 15,
+        "status": 429,
+        "duration_ms": 55.6,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "1cdec6d0-374f-4cb9-9c13-dd701f8b1027"
+      },
+      {
+        "idx": 16,
+        "status": 429,
+        "duration_ms": 29.5,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "ba756a31-bc5e-4813-a0c9-81e98fc67537"
+      },
+      {
+        "idx": 17,
+        "status": 429,
+        "duration_ms": 40.2,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "8c985261-741f-4f5d-ba36-7f0b5bc623f8"
+      },
+      {
+        "idx": 18,
+        "status": 429,
+        "duration_ms": 69.3,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "18b1bfe0-8d75-46aa-8d3a-beda47597a8f"
+      },
+      {
+        "idx": 19,
+        "status": 429,
+        "duration_ms": 110.1,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "577bcdc3-6923-4146-b799-8d84f30e1c5f"
+      },
+      {
+        "idx": 20,
+        "status": 429,
+        "duration_ms": 45.7,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "944b34a8-ec8e-464a-8a28-520b79f91456"
+      },
+      {
+        "idx": 21,
+        "status": 429,
+        "duration_ms": 72.9,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "1e081810-762d-4f6a-8d35-7cddca562afd"
+      },
+      {
+        "idx": 22,
+        "status": 429,
+        "duration_ms": 61.6,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "b5790f9f-132a-462f-a473-626784cac0f6"
+      },
+      {
+        "idx": 23,
+        "status": 429,
+        "duration_ms": 107.7,
+        "error_code": "rate_limited",
+        "retry_after": "5",
+        "request_id": "fc10ffff-05d0-4f98-a6ed-765934aa9b71"
+      }
+    ],
+    "pool_config": {
+      "db_pool_size": 10,
+      "db_max_overflow": 10,
+      "pool_capacity": 20
+    },
+    "pg_stat_activity_summary": {
+      "sample_count": 2,
+      "max_total_conns": 7,
+      "max_active_conns": 0,
+      "max_lock_waiting": 0,
+      "samples": [
+        {
+          "t_ms": 1796186764890,
+          "total_conns": 7,
+          "active": 0,
+          "idle": 7,
+          "lock_waiting": 0
+        },
+        {
+          "t_ms": 1796186765307,
+          "total_conns": 7,
+          "active": 0,
+          "idle": 7,
+          "lock_waiting": 0
+        }
+      ]
+    },
+    "http_timing_event_count": 32,
+    "http_timing_samples": [
+      {
+        "event": "http",
+        "request_id": "c61ed906-718a-4a27-b4dc-038449c96cb6",
+        "method": "GET",
+        "route": "/health/live",
+        "status": 200,
+        "duration_ms": 17.8
+      },
+      {
+        "event": "http",
+        "request_id": "50001e07-40c0-44c4-8bff-9c30db756c06",
+        "method": "GET",
+        "route": "/health/ready",
+        "status": 200,
+        "duration_ms": 19.0
+      },
+      {
+        "event": "http",
+        "request_id": "4a94955f-90f4-407e-a3b3-887e0584538b",
+        "method": "GET",
+        "route": "/health/live",
+        "status": 200,
+        "duration_ms": 0.5
+      },
+      {
+        "event": "http",
+        "request_id": "c2c57c59-73ac-44c5-8524-d24afef35c28",
+        "method": "GET",
+        "route": "/health/ready",
+        "status": 200,
+        "duration_ms": 1.3
+      },
+      {
+        "event": "http",
+        "request_id": "43cce9a8-19dc-49ed-99ba-6b2330053399",
+        "method": "POST",
+        "route": "/v1/auth/login",
+        "status": 401,
+        "duration_ms": 68.2
+      },
+      {
+        "event": "http",
+        "request_id": "bd846f1d-1504-4edd-84a5-f2b9e6abe0ae",
+        "method": "POST",
+        "route": "/v1/auth/login",
+        "status": 401,
+        "duration_ms": 35.6
+      },
+      {
+        "event": "http",
+        "request_id": "41c5a7ea-091c-4313-ade3-9d5d4f0da918",
+        "method": "GET",
+        "route": "/health/ready",
+        "status": 200,
+        "duration_ms": 1.2
+      },
+      {
+        "event": "http",
+        "request_id": "40da1750-3a5c-4a57-b697-d3c0b279c277",
+        "method": "POST",
+        "route": "/v1/sync/photos/verify",
+        "status": 429,
+        "duration_ms": 32.2
+      },
+      {
+        "event": "http",
+        "request_id": "4a4e84ee-06ed-4495-a572-85eb4fbf64d8",
+        "method": "POST",
+        "route": "/v1/sync/photos/verify",
+        "status": 429,
+        "duration_ms": 22.7
+      },
+      {
+        "event": "http",
+        "request_id": "876d6abb-96d4-4d71-ad84-be96b8f2018d",
+        "method": "POST",
+        "route": "/v1/sync/photos/verify",
+        "status": 429,
+        "duration_ms": 23.3
+      },
+      {
+        "event": "http",
+        "request_id": "e1b0e1c9-50f1-47ca-ae7f-b0f4e95950a0",
+        "method": "POST",
+        "route": "/v1/sync/photos/verify",
+        "status": 429,
+        "duration_ms": 43.6
+      },
+      {
+        "event": "http",
+        "request_id": "962ed670-21df-4523-acc1-26ddeec639f2",
+        "method": "POST",
+        "route": "/v1/sync/photos/verify",
+        "status": 429,
+        "duration_ms": 32.3
+      }
+    ],
+    "S4_id": "d1731e91-295c-4378-b8d4-2b6e1ad979fc",
+    "worker_timing_result": {
+      "result": {
+        "worked": true,
+        "fault": null,
+        "upstream_calls": 1,
+        "request_body_sha256": [
+          "b45da342e1213a24cba1feb54d140c1194caf39298b6a22cff5d86b865219a89"
+        ]
+      },
+      "stderr_logs": "{\"event\": \"ai_dispatch\", \"request_id\": \"d1731e91-295c-4378-b8d4-2b6e1ad979fc\", \"kind\": \"recognition\", \"queue_wait_ms\": 1724}\n{\"event\": \"worker_finished\", \"request_id\": \"d1731e91-295c-4378-b8d4-2b6e1ad979fc\", \"kind\": \"recognition\", \"provider_latency_ms\": 20, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+    }
+  },
+  "reconciliations": {
+    "step2_pre_0021_at_0020": {
+      "stage": "step2_pre_0021_at_0020",
+      "alembic_version": "version_num\n0020\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|1|0\n(1 row)",
+      "ai_attempts": "attempt_rows\n0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|2200000000|0\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nreserve|2|4400000000\n(1 row)",
+      "budget_accounts": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|2200000000|0\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|2200000000|0\n(2 rows)",
+      "ai_send_limits": "id|kind|granted|used\nsends:recognition:any|recognition|10|0\n(1 row)",
+      "ai_send_consumptions": "consumed_rows\n0\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n0\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+      "ai_payloads_summary": "total_payloads\n1\n(1 row)"
+    },
+    "step2_queued_L1_J1_J2": {
+      "stage": "step2_queued_L1_J1_J2",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|3|0\n(1 row)",
+      "ai_attempts": "attempt_rows\n0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|3|6600000000|0\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nreserve|6|13200000000\n(1 row)",
+      "budget_accounts": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|6600000000|0\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|6600000000|0\n(2 rows)",
+      "ai_send_limits": "id|kind|granted|used\nsends:recognition:any|recognition|10|0\n(1 row)",
+      "ai_send_consumptions": "consumed_rows\n0\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n3|2|1\n(1 row)"
+    },
+    "step2_pre_old_worker_J1": {
+      "stage": "step2_pre_old_worker_J1",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|2|0\nsucceeded|1|0\n(2 rows)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|2|4400000000|0\nsettled|1|2200000000|520800\n(2 rows)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|4398958400\nreserve|6|13200000000\nsettle|2|1041600\n(3 rows)",
+      "budget_accounts": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|4400000000|520800\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|4400000000|520800\n(2 rows)",
+      "ai_send_limits": "id|kind|granted|used\nsends:recognition:any|recognition|10|1\n(1 row)",
+      "ai_send_consumptions": "consumed_rows\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n2|2|0\n(1 row)"
+    },
+    "step2_post_old_worker_J1": {
+      "stage": "step2_post_old_worker_J1",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|2|0\nsucceeded|1|0\n(2 rows)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|2|4400000000|0\nsettled|1|2200000000|520800\n(2 rows)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|4398958400\nreserve|6|13200000000\nsettle|2|1041600\n(3 rows)",
+      "budget_accounts": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|4400000000|520800\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|4400000000|520800\n(2 rows)",
+      "ai_send_limits": "id|kind|granted|used\nsends:recognition:any|recognition|10|1\n(1 row)",
+      "ai_send_consumptions": "consumed_rows\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n2|2|0\n(1 row)"
+    },
+    "step3_pre_fence_attempt": {
+      "stage": "step3_pre_fence_attempt",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|1|0\nsucceeded|2|0\n(2 rows)",
+      "ai_attempts": "attempt_rows\n2\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|2200000000|0\nsettled|2|4400000000|1041600\n(2 rows)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|4|8797916800\nreserve|6|13200000000\nsettle|4|2083200\n(3 rows)",
+      "budget_accounts": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|2200000000|1041600\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|2200000000|1041600\n(2 rows)",
+      "ai_send_limits": "id|kind|granted|used\nsends:recognition:any|recognition|10|2\n(1 row)",
+      "ai_send_consumptions": "consumed_rows\n2\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n1|1|0\n(1 row)"
+    },
+    "step3_post_fence_refusal": {
+      "stage": "step3_post_fence_refusal",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|1|0\nsucceeded|2|0\n(2 rows)",
+      "ai_attempts": "attempt_rows\n2\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|2200000000|0\nsettled|2|4400000000|1041600\n(2 rows)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|4|8797916800\nreserve|6|13200000000\nsettle|4|2083200\n(3 rows)",
+      "budget_accounts": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|2200000000|1041600\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|2200000000|1041600\n(2 rows)",
+      "ai_send_limits": "id|kind|granted|used\nsends:recognition:any|recognition|10|2\n(1 row)",
+      "ai_send_consumptions": "consumed_rows\n2\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n1|1|0\n(1 row)"
+    },
+    "step3_at_0020_after_L2": {
+      "stage": "step3_at_0020_after_L2",
+      "alembic_version": "version_num\n0020\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|4|0\n(1 row)",
+      "ai_attempts": "attempt_rows\n4\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|4|8800000000|2083200\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|8|17595833600\nreserve|8|17600000000\nsettle|8|4166400\n(3 rows)",
+      "budget_accounts": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|0|2083200\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|0|2083200\n(2 rows)",
+      "ai_send_limits": "id|kind|granted|used\nsends:recognition:any|recognition|10|4\n(1 row)",
+      "ai_send_consumptions": "consumed_rows\n4\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n0\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+      "ai_payloads_summary": "total_payloads\n0\n(1 row)"
+    },
+    "step3_reupgraded_0021": {
+      "stage": "step3_reupgraded_0021",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|4|0\n(1 row)",
+      "ai_attempts": "attempt_rows\n4\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|4|8800000000|2083200\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|8|17595833600\nreserve|8|17600000000\nsettle|8|4166400\n(3 rows)",
+      "budget_accounts": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|0|2083200\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|0|2083200\n(2 rows)",
+      "ai_send_limits": "id|kind|granted|used\nsends:recognition:any|recognition|10|4\n(1 row)",
+      "ai_send_consumptions": "consumed_rows\n4\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n0|0|0\n(1 row)"
+    },
+    "step4_final_0021": {
+      "stage": "step4_final_0021",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|5|0\n(1 row)",
+      "ai_attempts": "attempt_rows\n5\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|5|11000000000|2604000\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|10|21994792000\nreserve|10|22000000000\nsettle|10|5208000\n(3 rows)",
+      "budget_accounts": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|0|2604000\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|0|2604000\n(2 rows)",
+      "ai_send_limits": "id|kind|granted|used\nsends:recognition:any|recognition|10|5\n(1 row)",
+      "ai_send_consumptions": "consumed_rows\n5\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n0|0|0\n(1 row)"
+    }
+  },
+  "cleanup": {
+    "project": "qingshi-accept-d24-a95cdf28",
+    "work_dir_realpath": "/tmp/qingshi-accept-d24-a95cdf28-zlx_ji0m",
+    "ownership_verified": true,
+    "db_stop_verified": true,
+    "stop_called": true,
+    "down_v_called": true,
+    "work_dir_deleted": true,
+    "scene_preserved": false,
+    "stop_exit_code": 0,
+    "db_inspect_exit_code": 0,
+    "db_inspect_output": "false|exited|0",
+    "running_check_exit_code": 0,
+    "running_project_containers": "",
+    "down_v_exit_code": 0,
+    "residual_containers": "",
+    "residual_volumes": "",
+    "residual_networks": "",
+    "existing_running_containers": [
+      "qingshi-vc63-azure-f6fd32d2-api\tUp 4 days\t127.0.0.1:18463->8000/tcp",
+      "qingshi-vc63-azure-f6fd32d2-db\tUp 4 days\t5432/tcp",
+      "qingshi-stage-worker-1\tUp 5 days\t",
+      "qingshi-stage-account-maintenance-1\tUp 5 days\t",
+      "qingshi-stage-api-1\tUp 5 days (healthy)\t127.0.0.1:18042->8000/tcp",
+      "qingshi-stage-db-1\tUp 5 days (healthy)\t5432/tcp"
+    ],
+    "host_443_listener": "State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess\nLISTEN 0      4096               *:443             *:*",
+    "retained_pinned_images": [
+      "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+      "qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba"
+    ]
+  },
+  "overall_status": "PASSED",
+  "fixtures": {
+    "photo_verify.jpg": {
+      "bytes": 406313,
+      "sha256": "970891a94dc8aee6b9679aa407db1dd463bf5baf99c485f3eac2057cdf703133"
+    },
+    "L1.jpg": {
+      "bytes": 693,
+      "sha256": "e24c9715ef7c95783e671cbaea54ade16dc097b24142e824b42b5f8c192797d5"
+    },
+    "J1.jpg": {
+      "bytes": 692,
+      "sha256": "da24e8ec1adde42ab023770caebf817ec1f84669b08e30e06b9c6bf68659be47"
+    },
+    "J2.jpg": {
+      "bytes": 692,
+      "sha256": "9fc598fe9ffa1dbe5890dc7bc432b83a8542a6a0ba1a2504e8615ec557659d4b"
+    },
+    "L2.jpg": {
+      "bytes": 692,
+      "sha256": "3b706fcb52809b41527ca04a9071d13dc1aa24f4a6b58767ea8c732629be1349"
+    },
+    "S4.jpg": {
+      "bytes": 692,
+      "sha256": "b3a0e99145c3b6c3bea8e60685949f920c0837df8058b99ea4212eb813096fc3"
+    }
+  }
+}
