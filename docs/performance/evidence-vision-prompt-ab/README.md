@@ -1,6 +1,6 @@
 # AI 识图提示词配对 A/B
 
-2026-12-02，北京时间。A 是开工时本地 `master` 的已提交版本 `d806af0b983abe0e5fef70e409de3a3ded49d378`。B 在 `codex/vision-prompt-ab` 的原候选 `47411d6ecef7de2c0fae87fa5d077475aaeed3d3` 上完成三项 P2 修复。从候选工作树运行 `git log -1 --format=%H -- backend/prompts/bundle.json` 可取得修后完整 SHA。[B 提示词](../../../backend/prompts/bundle.json)
+2026-12-02，北京时间。A 基线为 `d806af0b983abe0e5fef70e409de3a3ded49d378`。B 提示词采用 `279188430727349c1240d40d3b13c83cb06b1752` 中的版本，本轮在 `codex/vision-prompt-ab` 补入队核对和版本完整率。从候选工作树运行 `git rev-parse HEAD` 可取得当前完整 SHA。[B 提示词](../../../backend/prompts/bundle.json)
 
 ## 真实 Provider 与真机
 
@@ -40,14 +40,28 @@ B 合并重复的分组、份量与排除说明，以一份完整示例保留主
 
 Worker 从传给 Provider 的系统提示词正文计算 UTF-8 SHA-256，随 `worker_finished` 记录。离线回放同时从 HTTPS 替身收到的 POST 体独立重算摘要并核对日志。汇总按业务 ID 验证两组各自固定摘要。未到达 Worker 的提交和失败继续纳入原始计数。[修前后回归记录](raw/regression.txt) · [固定摘要](../../../backend/tests/fixtures/recognition-prompt-ab-sha256.json)
 
+## 入队关联与版本完整率复核
+
+回放在 POST 返回后，通过独立数据库会话读取已提交的入队记录。汇总先用 `operation_id` 核对客户端 `request_id`，再用服务端业务 ID 关联 Worker 摘要。错配明细同时保留样本、组别、操作 ID、客户端报告 ID 和服务端入队 ID。
+
+| 场景 | 修前 | 修后 |
+|---|---|---|
+| 正常回放 | 8 对 | 8 对，A 4/8、B 4/8，B − A 为 0 个百分点 |
+| A 组两张图互换业务 ID，摘要均正确 | 8 对入选 | 6 对入选，报告两条具体错配 |
+| 两组实际使用 A | 0 对入选，仅有全量 B 1/1 | 版本 B 为 0/0、不可计算，全量 B 仍为 1/1 |
+| 正确配对混入错组和超时 | 仅有全量 A 4/8、B 3/8 | 版本 A 3/7、B 2/7，B − A 为 −14.29 个百分点。全量仍记录错组和每组 1 次超时 |
+
+缺少入队记录或 Worker 完成记录的提交保留在全量统计。完整响应仍由客户端必需字段校验，`length` 截断单独记为失败。[修前后数据与具体错配](raw/enqueue-json-review.json) · [回归记录](raw/regression.txt)
+
 ## 离线回放
 
-真实 ASGI 路由、队列、Worker 及 Provider 适配器接固定 HTTPS 回放，按 AB、BA 交替发送 8 对。每组的 8 个独立业务请求均与 Worker 日志对齐并通过摘要核验。结果用当前客户端解析器的 `requirePortion: true` 校验。
+真实 ASGI 路由、队列、Worker 及 Provider 适配器接固定 HTTPS 回放，按 AB、BA 交替发送 8 对。每组的 8 个独立业务请求均通过入队记录和 Worker 摘要核验。结果用当前客户端解析器的 `requirePortion: true` 校验。
 
 | 回放项 | A | B |
 |---|---:|---:|
-| 提交 / 与 Worker 对齐 | 8 / 8 | 8 / 8 |
-| JSON 完整 | 4 / 8 | 4 / 8 |
+| 提交 / 入队与 Worker 联合核验 | 8 / 8 | 8 / 8 |
+| JSON 完整（已核验配对） | 4 / 8 | 4 / 8 |
+| JSON 完整（全量提交） | 4 / 8 | 4 / 8 |
 | Provider 超时、截断、非法 JSON、必需字段失败 | 各 1 | 各 1 |
 | 结束原因 stop / length / 无响应 | 6 / 1 / 1 | 6 / 1 / 1 |
 | completionTokens / 提示词缓存命中次数 | 固定 20，7 / 7 | 固定 20，7 / 7 |
@@ -82,6 +96,8 @@ for replay in "$trial_dir"/pytest/test_recognition_prompt_ab_rep*/recognition-pr
   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$evidence_dir/summarize.mjs" "$replay" \
     > "$trial_dir/$(basename "$replay" .json)-summary.json"
 done
+node -e 'const r = require(process.argv[1]); console.log(r.validPairs, r.paired.json)' \
+  "$trial_dir/recognition-prompt-AB-summary.json"
 node --test "$evidence_dir/summarize.test.mjs"
 (
   cd health-ai-app

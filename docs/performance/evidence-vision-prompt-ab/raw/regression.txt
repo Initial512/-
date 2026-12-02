@@ -44,3 +44,42 @@ Ruff for changed Python files and git diff --check passed.
 A digest matches the original committed bundle. Non-prompt bundle entries match A.
 The previous compatibility.mjs import still targets the removed visionRequest.ts.
 Live provider and device A/B: 0 submissions in both arms.
+
+2026-12-02 Asia/Shanghai  Enqueue / version completeness follow-up
+Before 279188430727349c1240d40d3b13c83cb06b1752
+After codex/vision-prompt-ab
+
+Enqueue alignment before fix
+Two A submissions with correct A Worker digests swapped their client business IDs.
+The old summary counted 8 valid pairs where 6 were expected.
+One pair with a missing enqueue row was also accepted by the old summary.
+
+Enqueue alignment after fix
+16 committed ai_requests rows were read independently of the POST response.
+Of 8 normal pairs, all 8 passed the enqueue and Worker digest checks.
+When the two A client IDs were swapped, precisely those two pairs were excluded.
+Both submissions' client ID and correct server ID are in enqueue-json-review.json.
+An absent enqueue row, a missing Worker, and a lost client ID were exercised.
+They stay in submitted and failure counts, with raw results credited by server mapping.
+
+Version JSON completeness before fix
+The verified-pair JSON metric was absent in both targeted regressions.
+The same-A replay had zero valid pairs and raw B 1/1 complete.
+The mixed replay had seven valid pairs with raw A 4/8 and B 3/8 complete.
+
+Version JSON completeness after fix
+Normal: A 4/8, B 4/8, complete-count delta 0, rate delta 0 percentage points.
+Same A: 0 valid pairs, A and B 0/0, both rates and rate delta null.
+Mixed: 7 valid pairs, A 3/7, B 2/7, complete-count delta -1,
+  rate delta -14.285714 percentage points. Raw A 4/8, B 3/8.
+  The B digest mismatch and one Provider timeout per arm remain recorded.
+A parseable response marked length is incomplete.
+The 11 frozen client parser and estimator fixture outcomes were also verified.
+
+Targeted backend replay and frozen probe: 4 passed.
+Backend SQLite: 694 passed, 51 PostgreSQL-only skipped, 0 failed.
+Client Node recognition / deduplication contracts: 102 passed.
+Client Jest recognition UI to queue: 21 passed.
+Summary alignment, completeness, scoring and digest controls: 16 passed.
+Changed Python test Ruff and git diff --check passed.
+Live A/B submissions in this follow-up: 0.

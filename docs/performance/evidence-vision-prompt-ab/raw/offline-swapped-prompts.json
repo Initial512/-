@@ -19,34 +19,44 @@
     {
       "caseId": "tomato-with-egg",
       "arm": "A",
-      "operationId": "9873ba2c-af3c-4bab-b8cc-57a56f8eccd4",
-      "requestId": "90574265-4cdb-48f3-8e87-86b8e6667921",
+      "operationId": "8f140056-e122-46e1-8de0-13a4fe41033f",
+      "requestId": "b0ba0d73-cc6a-4946-acb3-a6bfa4c6c0bd",
       "jpegSha256": "6d70bc891bbb86674150cc44f9d24a9554055d4682084355e7e131a0b2ff62fd",
       "width": 1198,
       "height": 1091,
       "resultFrameMs": null,
-      "postStartedNs": 27568161345833,
-      "postAcknowledgedNs": 27568169590083,
-      "terminalReadNs": 27568181083916
+      "postStartedNs": 28573037710708,
+      "postAcknowledgedNs": 28573046807166,
+      "terminalReadNs": 28573060483458
     },
     {
       "caseId": "tomato-with-egg",
       "arm": "B",
-      "operationId": "c4998870-c1e9-47bd-a414-7c9ff52668ae",
-      "requestId": "6a48b1f1-ed1d-4819-b48f-00451a9ae7eb",
+      "operationId": "5e496f92-460a-4a5a-8de4-eb7aa2384ed9",
+      "requestId": "ab7a976d-5433-4629-800c-a5901ea96115",
       "jpegSha256": "6d70bc891bbb86674150cc44f9d24a9554055d4682084355e7e131a0b2ff62fd",
       "width": 1198,
       "height": 1091,
       "resultFrameMs": null,
-      "postStartedNs": 27568183775166,
-      "postAcknowledgedNs": 27568189953041,
-      "terminalReadNs": 27568197677958
+      "postStartedNs": 28573063303208,
+      "postAcknowledgedNs": 28573070865208,
+      "terminalReadNs": 28573096274625
+    }
+  ],
+  "enqueued": [
+    {
+      "operation_id": "8f140056-e122-46e1-8de0-13a4fe41033f",
+      "request_id": "b0ba0d73-cc6a-4946-acb3-a6bfa4c6c0bd"
+    },
+    {
+      "operation_id": "5e496f92-460a-4a5a-8de4-eb7aa2384ed9",
+      "request_id": "ab7a976d-5433-4629-800c-a5901ea96115"
     }
   ],
   "worker": [
     {
       "event": "worker_finished",
-      "request_id": "90574265-4cdb-48f3-8e87-86b8e6667921",
+      "request_id": "b0ba0d73-cc6a-4946-acb3-a6bfa4c6c0bd",
       "kind": "recognition",
       "food_system_sha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
       "provider_latency_ms": 2,
@@ -72,10 +82,10 @@
     },
     {
       "event": "worker_finished",
-      "request_id": "6a48b1f1-ed1d-4819-b48f-00451a9ae7eb",
+      "request_id": "ab7a976d-5433-4629-800c-a5901ea96115",
       "kind": "recognition",
       "food_system_sha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
-      "provider_latency_ms": 2,
+      "provider_latency_ms": 7,
       "provider_failed": false,
       "provider_error": null,
       "settled": true,
@@ -92,7 +102,7 @@
           "total_tokens": 120,
           "prompt_cache_hit_tokens": 40,
           "prompt_cache_miss_tokens": 60,
-          "provider_latency_ms": 2
+          "provider_latency_ms": 7
         }
       }
     }

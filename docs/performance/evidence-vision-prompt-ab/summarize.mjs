@@ -6,7 +6,7 @@ import { estimateRecognizedMeal } from '../../../health-ai-app/src/domain/recogn
 
 const data = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 assert(['live', 'offline'].includes(data.mode));
-const { cases, submissions, worker } = data;
+const { cases, submissions, enqueued = [], worker } = data;
 const expectedPromptSha256 = JSON.parse(readFileSync(new URL(
   '../../../backend/tests/fixtures/recognition-prompt-ab-sha256.json', import.meta.url), 'utf8'));
 for (const arm of ['A', 'B']) assert.match(expectedPromptSha256[arm], /^[a-f0-9]{64}$/);
@@ -92,9 +92,12 @@ if (data.mode === 'live') {
   }
 }
 const backend = indexBy(worker, 'request_id');
-const byRequest = indexBy(submissions.filter(row => row.requestId !== null), 'requestId');
-indexBy(submissions, 'operationId');
-const unmatchedWorkerRequestIds = [...backend.keys()].filter(id => !byRequest.has(id)).sort();
+const enqueuedByOperation = indexBy(enqueued, 'operation_id');
+const enqueuedByRequest = indexBy(enqueued, 'request_id');
+indexBy(submissions.filter(row => row.requestId !== null), 'requestId');
+const submittedByOperation = indexBy(submissions, 'operationId');
+const unmatchedWorkerRequestIds = [...backend.keys()]
+  .filter(id => !submittedByOperation.has(enqueuedByRequest.get(id)?.operation_id)).sort();
 assert(submissions.length <= cases.length * 2);
 
 const rows = submissions.map((submission, index) => {
@@ -110,12 +113,20 @@ const rows = submissions.map((submission, index) => {
   assert(Array.isArray(photo.labels) && photo.labels.every(
     aliases => Array.isArray(aliases) && aliases.length > 0 && aliases.every(alias => typeof alias === 'string' && alias.trim()),
   ));
-  const event = backend.get(submission.requestId);
+  const enqueuedRequestId = enqueuedByOperation.get(submission.operationId)?.request_id ?? null;
+  let enqueueVerification = 'verified';
+  if (enqueuedRequestId === null) enqueueVerification = 'missing_enqueue';
+  else if (submission.requestId === null) enqueueVerification = 'missing_client_request_id';
+  else if (enqueuedRequestId !== submission.requestId) enqueueVerification = 'request_id_mismatch';
+
+  // Attribute raw Worker outcomes by the server's mapping, including invalid pairs.
+  const event = backend.get(enqueuedRequestId);
   if (event) assert(event.event === 'worker_finished' && event.kind === 'recognition');
   const foodSystemSha256 = event?.food_system_sha256 ?? null;
-  let promptVerification = 'missing_worker';
-  if (event) {
-    if (!foodSystemSha256) promptVerification = 'missing_digest';
+  let promptVerification = 'unverified_enqueue';
+  if (enqueueVerification === 'verified') {
+    if (!event) promptVerification = 'missing_worker';
+    else if (!foodSystemSha256) promptVerification = 'missing_digest';
     else promptVerification = foodSystemSha256 === expectedPromptSha256[arm] ? 'verified' : 'digest_mismatch';
   }
   for (const value of [event?.provider_latency_ms, submission.resultFrameMs]) {
@@ -144,7 +155,7 @@ const rows = submissions.map((submission, index) => {
   }
   return {
     caseId: photo.id, arm, operationId: submission.operationId, requestId: submission.requestId,
-    foodSystemSha256, promptVerification,
+    enqueuedRequestId, enqueueVerification, foodSystemSha256, promptVerification,
     providerMs: event?.provider_latency_ms ?? null, resultFrameMs: submission.resultFrameMs ?? null,
     completionTokens: usage?.completion_tokens ?? null, promptCacheHitTokens: usage?.prompt_cache_hit_tokens ?? null,
     promptCacheMissTokens: usage?.prompt_cache_miss_tokens ?? null, finishReason, workerState: event?.final_state ?? null,
@@ -156,9 +167,13 @@ const rows = submissions.map((submission, index) => {
   };
 });
 
+const enqueueMismatches = rows.filter(row => row.enqueueVerification === 'request_id_mismatch')
+  .map(({ caseId, arm, operationId, requestId, enqueuedRequestId }) =>
+    ({ caseId, arm, operationId, requestId, enqueuedRequestId }));
 const submittedPairs = [...Map.groupBy(rows, row => row.caseId).values()]
   .filter(pair => pair.length === 2);
-const validPairs = submittedPairs.filter(pair => pair.every(row => row.promptVerification === 'verified'))
+const validPairs = submittedPairs.filter(pair => pair.every(row =>
+  row.enqueueVerification === 'verified' && row.promptVerification === 'verified'))
   .map(pair => pair.sort((a, b) => a.arm.localeCompare(b.arm)));
 
 function group(arm) {
@@ -174,11 +189,15 @@ function group(arm) {
   }
   const hit = results.filter(row => finite(row.promptCacheHitTokens));
   const complete = count(submitted, 'jsonComplete');
-  const promptVerification = { verified: 0, missing_worker: 0, missing_digest: 0, digest_mismatch: 0 };
-  for (const row of submitted) promptVerification[row.promptVerification]++;
+  const enqueueVerification = { verified: 0, missing_enqueue: 0, missing_client_request_id: 0, request_id_mismatch: 0 };
+  const promptVerification = { verified: 0, missing_worker: 0, missing_digest: 0, digest_mismatch: 0, unverified_enqueue: 0 };
+  for (const row of submitted) {
+    enqueueVerification[row.enqueueVerification]++;
+    promptVerification[row.promptVerification]++;
+  }
   return {
-    submitted: submitted.length, withWorker: submitted.length - promptVerification.missing_worker,
-    validPairedRequests: results.length, promptVerification,
+    submitted: submitted.length, withWorker: submitted.filter(row => backend.has(row.enqueuedRequestId)).length,
+    validPairedRequests: results.length, enqueueVerification, promptVerification,
     providerMs: percentiles(results.map(row => row.providerMs)),
     resultFrameMs: percentiles(results.map(row => row.resultFrameMs)),
     completionTokens: percentiles(results.map(row => row.completionTokens)), finishReasons,
@@ -196,6 +215,15 @@ function group(arm) {
 
 const A = group('A');
 const B = group('B');
+const denominator = validPairs.length;
+const completeA = validPairs.filter(([a]) => a.jsonComplete).length;
+const completeB = validPairs.filter(([, b]) => b.jsonComplete).length;
+const pairedJson = {
+  A: { complete: completeA, denominator, rate: ratio(completeA, denominator) },
+  B: { complete: completeB, denominator, rate: ratio(completeB, denominator) },
+  deltaComplete: completeB - completeA,
+  deltaPercentagePoints: ratio(100 * (completeB - completeA), denominator),
+};
 
 function pairedLatency(key) {
   const usable = validPairs.filter(pair => pair.every(row => finite(row[key])));
@@ -213,7 +241,7 @@ const regressions = validPairs.flatMap(([a, b]) => {
 });
 console.log(JSON.stringify({
   mode: data.mode, expectedPromptSha256, plannedPairs: cases.length,
-  submittedPairs: submittedPairs.length, validPairs: validPairs.length, unmatchedWorkerRequestIds,
-  A, B, paired: { providerMs: pairedLatency('providerMs'), resultFrameMs: pairedLatency('resultFrameMs') },
+  submittedPairs: submittedPairs.length, validPairs: validPairs.length, enqueueMismatches, unmatchedWorkerRequestIds,
+  A, B, paired: { providerMs: pairedLatency('providerMs'), resultFrameMs: pairedLatency('resultFrameMs'), json: pairedJson },
   regressions, rows,
 }, null, 2));

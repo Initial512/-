@@ -17,6 +17,7 @@ function firstPair() {
     mode: 'offline',
     cases: replay.cases.slice(0, 1),
     submissions: replay.submissions.slice(0, 2),
+    enqueued: replay.enqueued.slice(0, 2),
     worker: replay.worker.slice(0, 2),
     wire: replay.wire,
   });
@@ -135,6 +136,13 @@ test('实际同一提示词的两组不能形成有效配对', t => {
   const report = summarize(t, data);
   assertExcludedPair(report);
   assert.deepEqual(report.rows.map(row => row.promptVerification), ['verified', 'digest_mismatch']);
+  assert.equal(report.B.json.complete, 1);
+  assert.equal(report.B.json.rate, 1);
+  assert.deepEqual(report.paired.json, {
+    A: { complete: 0, denominator: 0, rate: null },
+    B: { complete: 0, denominator: 0, rate: null },
+    deltaComplete: 0, deltaPercentagePoints: null,
+  });
 });
 
 test('两组提示词串组不能形成有效配对', t => {
@@ -167,13 +175,52 @@ test('摘要正确但业务请求 ID 错配时排除配对', t => {
   assert.equal(report.rows[1].promptVerification, 'missing_worker');
 });
 
+test('同组两张不同照片交换客户端业务 ID 时仅排除这两对', t => {
+  const data = structuredClone(replay);
+  const [first, second] = data.submissions.filter(row => row.arm === 'A');
+  assert.notEqual(first.jpegSha256, second.jpegSha256);
+  const [firstId, secondId] = [first.requestId, second.requestId];
+  for (const requestId of [firstId, secondId]) {
+    assert.equal(data.worker.find(row => row.request_id === requestId).food_system_sha256, expectedSha256.A);
+  }
+  first.requestId = secondId;
+  second.requestId = firstId;
+  const report = summarize(t, data);
+  assert.equal(report.validPairs, 6);
+  assert.equal(report.submittedPairs, 8);
+  assert.equal(report.paired.providerMs.A.n, 6);
+  assert.equal(report.paired.providerMs.B.n, 6);
+  assert.deepEqual(report.unmatchedWorkerRequestIds, []);
+  assert.deepEqual(report.enqueueMismatches, [
+    { caseId: first.caseId, arm: 'A', operationId: first.operationId, requestId: secondId, enqueuedRequestId: firstId },
+    { caseId: second.caseId, arm: 'A', operationId: second.operationId, requestId: firstId, enqueuedRequestId: secondId },
+  ]);
+  assert.equal(report.rows.find(row => row.operationId === first.operationId).correct, 1);
+  assert.equal(report.rows.find(row => row.operationId === second.operationId).correct, 2);
+  assert.equal(report.A.json.complete, 4);
+  assert.equal(report.B.json.complete, 4);
+});
+
+test('缺少服务端入队记录时不凭客户端 ID 采信 Worker，保留原始提交', t => {
+  const data = firstPair();
+  const [submitted] = data.submissions;
+  data.enqueued.shift();
+  const report = summarize(t, data);
+  assertExcludedPair(report);
+  assert.equal(report.rows[0].enqueueVerification, 'missing_enqueue');
+  assert.deepEqual(report.unmatchedWorkerRequestIds, [submitted.requestId]);
+  assert.equal(report.A.json.responseMissing, 1);
+  assert.equal(report.A.json.complete, 0);
+});
+
 test('未到达 Worker 的超时仍计入提交、失败及 JSON 完整率分母', t => {
   const data = firstPair();
   data.worker.shift();
-  data.submissions[0].requestId = null;
   data.submissions[0].clientTimeout = true;
   const report = summarize(t, data);
   assertExcludedPair(report);
+  assert.equal(report.rows[0].enqueueVerification, 'verified');
+  assert.equal(report.rows[0].promptVerification, 'missing_worker');
   assert.equal(report.A.withWorker, 0);
   assert.equal(report.A.json.timeout, 1);
   assert.equal(report.A.json.clientTimeout, 1);
@@ -182,11 +229,28 @@ test('未到达 Worker 的超时仍计入提交、失败及 JSON 完整率分母
   assert.equal(report.B.json.rate, 1);
 });
 
+test('客户端未取得业务 ID 时保留可信服务端结果和客户端超时', t => {
+  const data = firstPair();
+  data.submissions[0].requestId = null;
+  data.submissions[0].clientTimeout = true;
+  const report = summarize(t, data);
+  assertExcludedPair(report);
+  assert.equal(report.rows[0].enqueueVerification, 'missing_client_request_id');
+  assert.equal(report.A.withWorker, 1);
+  assert.equal(report.A.json.complete, 1);
+  assert.equal(report.A.json.clientTimeout, 1);
+});
+
 test('有效配对从 Worker 请求 ID 对齐，单次摘要错配只排除当对', t => {
   const data = structuredClone(replay);
   data.worker.reverse();
   const all = summarize(t, data);
   assert.equal(all.validPairs, 8);
+  assert.deepEqual(all.paired.json, {
+    A: { complete: 4, denominator: 8, rate: 0.5 },
+    B: { complete: 4, denominator: 8, rate: 0.5 },
+    deltaComplete: 0, deltaPercentagePoints: 0,
+  });
   assert.deepEqual(all.expectedPromptSha256, expectedSha256);
   const wrong = data.worker.find(row => row.request_id === data.submissions[1].requestId);
   wrong.food_system_sha256 = expectedSha256.A;
@@ -199,11 +263,37 @@ test('有效配对从 Worker 请求 ID 对齐，单次摘要错配只排除当�
   assert.equal(partial.B.json.rate, all.B.json.rate);
 });
 
+test('版本 JSON 完整率只计正确配对，全量仍计错组和超时', t => {
+  const data = structuredClone(replay);
+  const [firstB, secondB] = data.submissions.filter(row => row.arm === 'B');
+  const truncated = data.worker.find(row => row.request_id === firstB.requestId);
+  truncated.result.finish_reason = 'length';
+  truncated.final_state = 'failed';
+  const wrong = data.worker.find(row => row.request_id === secondB.requestId);
+  wrong.food_system_sha256 = expectedSha256.A;
+  const report = summarize(t, data);
+  assert.equal(report.validPairs, 7);
+  assert.equal(report.B.promptVerification.digest_mismatch, 1);
+  assert.equal(report.A.submitted, 8);
+  assert.equal(report.B.submitted, 8);
+  assert.equal(report.A.json.complete, 4);
+  assert.equal(report.B.json.complete, 3);
+  assert.equal(report.B.json.truncated, 2);
+  assert.equal(report.A.json.timeout, 1);
+  assert.equal(report.B.json.timeout, 1);
+  assert.deepEqual(report.paired.json, {
+    A: { complete: 3, denominator: 7, rate: 3 / 7 },
+    B: { complete: 2, denominator: 7, rate: 2 / 7 },
+    deltaComplete: -1, deltaPercentagePoints: -100 / 7,
+  });
+});
+
 test('实测导入使用同一请求级摘要门槛', t => {
   const data = structuredClone(replay);
   data.mode = 'live';
   data.cases = data.cases.slice(0, 3);
   data.submissions = data.submissions.slice(0, 6);
+  data.enqueued = data.enqueued.slice(0, 6);
   data.worker = data.worker.slice(0, 6);
   for (const [i, photo] of data.cases.entries()) {
     photo.tags = [['single'], ['multi'], ['low-light']][i];

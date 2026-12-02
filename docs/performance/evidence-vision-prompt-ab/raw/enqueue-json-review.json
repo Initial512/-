@@ -1,0 +1,232 @@
+{
+  "beforeSha": "279188430727349c1240d40d3b13c83cb06b1752",
+  "scenarios": {
+    "normal": {
+      "before": {
+        "validPairs": 8,
+        "pairedJson": null,
+        "raw": {
+          "A": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          },
+          "B": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          }
+        },
+        "enqueueMismatches": null
+      },
+      "after": {
+        "validPairs": 8,
+        "pairedJson": {
+          "A": {
+            "complete": 4,
+            "denominator": 8,
+            "rate": 0.5
+          },
+          "B": {
+            "complete": 4,
+            "denominator": 8,
+            "rate": 0.5
+          },
+          "deltaComplete": 0,
+          "deltaPercentagePoints": 0
+        },
+        "raw": {
+          "A": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          },
+          "B": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          }
+        },
+        "enqueueMismatches": []
+      }
+    },
+    "sameArmSwap": {
+      "before": {
+        "validPairs": 8,
+        "pairedJson": null,
+        "raw": {
+          "A": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          },
+          "B": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          }
+        },
+        "enqueueMismatches": null
+      },
+      "after": {
+        "validPairs": 6,
+        "pairedJson": {
+          "A": {
+            "complete": 2,
+            "denominator": 6,
+            "rate": 0.3333333333333333
+          },
+          "B": {
+            "complete": 2,
+            "denominator": 6,
+            "rate": 0.3333333333333333
+          },
+          "deltaComplete": 0,
+          "deltaPercentagePoints": 0
+        },
+        "raw": {
+          "A": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          },
+          "B": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          }
+        },
+        "enqueueMismatches": [
+          {
+            "caseId": "tomato-with-egg",
+            "arm": "A",
+            "operationId": "1658149d-54ae-44e4-85c8-a11eb32a526e",
+            "requestId": "39779439-fb80-4f4e-ab9e-43ee1654568c",
+            "enqueuedRequestId": "1dc411f6-e6ca-4eef-bb1e-c6805d9eced3"
+          },
+          {
+            "caseId": "compact-example",
+            "arm": "A",
+            "operationId": "692dfa24-767c-46f4-a579-d7f61ca256f7",
+            "requestId": "1dc411f6-e6ca-4eef-bb1e-c6805d9eced3",
+            "enqueuedRequestId": "39779439-fb80-4f4e-ab9e-43ee1654568c"
+          }
+        ]
+      }
+    },
+    "samePrompt": {
+      "before": {
+        "validPairs": 0,
+        "pairedJson": null,
+        "raw": {
+          "A": {
+            "submitted": 1,
+            "complete": 1,
+            "timeout": 0,
+            "promptMismatch": 0
+          },
+          "B": {
+            "submitted": 1,
+            "complete": 1,
+            "timeout": 0,
+            "promptMismatch": 1
+          }
+        },
+        "enqueueMismatches": null
+      },
+      "after": {
+        "validPairs": 0,
+        "pairedJson": {
+          "A": {
+            "complete": 0,
+            "denominator": 0,
+            "rate": null
+          },
+          "B": {
+            "complete": 0,
+            "denominator": 0,
+            "rate": null
+          },
+          "deltaComplete": 0,
+          "deltaPercentagePoints": null
+        },
+        "raw": {
+          "A": {
+            "submitted": 1,
+            "complete": 1,
+            "timeout": 0,
+            "promptMismatch": 0
+          },
+          "B": {
+            "submitted": 1,
+            "complete": 1,
+            "timeout": 0,
+            "promptMismatch": 1
+          }
+        },
+        "enqueueMismatches": []
+      }
+    },
+    "mixed": {
+      "before": {
+        "validPairs": 7,
+        "pairedJson": null,
+        "raw": {
+          "A": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          },
+          "B": {
+            "submitted": 8,
+            "complete": 3,
+            "timeout": 1,
+            "promptMismatch": 1
+          }
+        },
+        "enqueueMismatches": null
+      },
+      "after": {
+        "validPairs": 7,
+        "pairedJson": {
+          "A": {
+            "complete": 3,
+            "denominator": 7,
+            "rate": 0.42857142857142855
+          },
+          "B": {
+            "complete": 2,
+            "denominator": 7,
+            "rate": 0.2857142857142857
+          },
+          "deltaComplete": -1,
+          "deltaPercentagePoints": -14.285714285714286
+        },
+        "raw": {
+          "A": {
+            "submitted": 8,
+            "complete": 4,
+            "timeout": 1,
+            "promptMismatch": 0
+          },
+          "B": {
+            "submitted": 8,
+            "complete": 3,
+            "timeout": 1,
+            "promptMismatch": 1
+          }
+        },
+        "enqueueMismatches": []
+      }
+    }
+  }
+}

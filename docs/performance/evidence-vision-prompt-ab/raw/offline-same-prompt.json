@@ -19,34 +19,44 @@
     {
       "caseId": "tomato-with-egg",
       "arm": "A",
-      "operationId": "cec8f36e-712a-45da-b92b-fe6d06cb056a",
-      "requestId": "338bce1b-8610-4917-b03f-69959aadcaab",
+      "operationId": "bc0f14dd-0acf-4ede-8869-291892558693",
+      "requestId": "d6815717-409c-44c4-ba3f-bc55fe79cc00",
       "jpegSha256": "6d70bc891bbb86674150cc44f9d24a9554055d4682084355e7e131a0b2ff62fd",
       "width": 1198,
       "height": 1091,
       "resultFrameMs": null,
-      "postStartedNs": 27568043812458,
-      "postAcknowledgedNs": 27568052176541,
-      "terminalReadNs": 27568062993083
+      "postStartedNs": 28572884297541,
+      "postAcknowledgedNs": 28572896399000,
+      "terminalReadNs": 28572915326500
     },
     {
       "caseId": "tomato-with-egg",
       "arm": "B",
-      "operationId": "8615fcf1-0d66-4499-83dd-815fc947ebd7",
-      "requestId": "00d915eb-4505-4038-9f1e-0ccee67584d0",
+      "operationId": "5316faf2-e21a-4a7e-bdd9-1bd1f4ecd282",
+      "requestId": "bee47c85-0072-48e0-88da-005074a97cfa",
       "jpegSha256": "6d70bc891bbb86674150cc44f9d24a9554055d4682084355e7e131a0b2ff62fd",
       "width": 1198,
       "height": 1091,
       "resultFrameMs": null,
-      "postStartedNs": 27568065697458,
-      "postAcknowledgedNs": 27568071271541,
-      "terminalReadNs": 27568079360541
+      "postStartedNs": 28572918755458,
+      "postAcknowledgedNs": 28572928753458,
+      "terminalReadNs": 28572941117916
+    }
+  ],
+  "enqueued": [
+    {
+      "operation_id": "bc0f14dd-0acf-4ede-8869-291892558693",
+      "request_id": "d6815717-409c-44c4-ba3f-bc55fe79cc00"
+    },
+    {
+      "operation_id": "5316faf2-e21a-4a7e-bdd9-1bd1f4ecd282",
+      "request_id": "bee47c85-0072-48e0-88da-005074a97cfa"
     }
   ],
   "worker": [
     {
       "event": "worker_finished",
-      "request_id": "338bce1b-8610-4917-b03f-69959aadcaab",
+      "request_id": "d6815717-409c-44c4-ba3f-bc55fe79cc00",
       "kind": "recognition",
       "food_system_sha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "provider_latency_ms": 2,
@@ -72,7 +82,7 @@
     },
     {
       "event": "worker_finished",
-      "request_id": "00d915eb-4505-4038-9f1e-0ccee67584d0",
+      "request_id": "bee47c85-0072-48e0-88da-005074a97cfa",
       "kind": "recognition",
       "food_system_sha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "provider_latency_ms": 2,

@@ -10,7 +10,10 @@ from time import monotonic_ns
 
 from PIL import Image
 import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.db import AIRequest
 from app.provider import BUNDLE
 from app.real_vision_provider import RealVisionProvider
 from app.worker import Worker
@@ -122,7 +125,13 @@ def test_recognition_prompt_ab_replay(
     caplog.set_level(logging.INFO, logger="qingshi.worker")
     key = str(key_file(tmp_path))
     blank = base64.b64decode(payload()["image"]["base64"])
-    report = {"mode": "offline", "cases": [], "submissions": [], "worker": []}
+    report = {
+        "mode": "offline",
+        "cases": [],
+        "submissions": [],
+        "enqueued": [],
+        "worker": [],
+    }
     wire = {}
     cases = cases_for(prompts, blank)
     if routing != "AB":
@@ -176,6 +185,24 @@ def test_recognition_prompt_ab_replay(
             post_ack = monotonic_ns()
             assert submitted.status_code == 202
             request_id = submitted.json()["request_id"]
+            # Read the committed enqueue independently of the response and Worker.
+            with Session(env.engine) as db:
+                enqueued = (
+                    db.execute(
+                        select(
+                            AIRequest.operation_id, AIRequest.id.label("request_id")
+                        ).where(
+                            AIRequest.user_id == env.user,
+                            AIRequest.kind == "recognition",
+                            AIRequest.operation_id == operation,
+                            AIRequest.state == "queued",
+                        )
+                    )
+                    .mappings()
+                    .one()
+                )
+            assert enqueued["request_id"] == request_id
+            report["enqueued"].append(dict(enqueued))
             with monkeypatch.context() as scoped:
                 scoped.setitem(BUNDLE, "food_system", prompts[actual_arm])
                 assert Worker(env.queue, provider).run_one()

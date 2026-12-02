@@ -7,16 +7,24 @@
   "plannedPairs": 8,
   "submittedPairs": 8,
   "validPairs": 8,
+  "enqueueMismatches": [],
   "unmatchedWorkerRequestIds": [],
   "A": {
     "submitted": 8,
     "withWorker": 8,
     "validPairedRequests": 8,
+    "enqueueVerification": {
+      "verified": 8,
+      "missing_enqueue": 0,
+      "missing_client_request_id": 0,
+      "request_id_mismatch": 0
+    },
     "promptVerification": {
       "verified": 8,
       "missing_worker": 0,
       "missing_digest": 0,
-      "digest_mismatch": 0
+      "digest_mismatch": 0,
+      "unverified_enqueue": 0
     },
     "providerMs": {
       "n": 8,
@@ -65,11 +73,18 @@
     "submitted": 8,
     "withWorker": 8,
     "validPairedRequests": 8,
+    "enqueueVerification": {
+      "verified": 8,
+      "missing_enqueue": 0,
+      "missing_client_request_id": 0,
+      "request_id_mismatch": 0
+    },
     "promptVerification": {
       "verified": 8,
       "missing_worker": 0,
       "missing_digest": 0,
-      "digest_mismatch": 0
+      "digest_mismatch": 0,
+      "unverified_enqueue": 0
     },
     "providerMs": {
       "n": 8,
@@ -154,6 +169,20 @@
         "change": null,
         "percent": null
       }
+    },
+    "json": {
+      "A": {
+        "complete": 4,
+        "denominator": 8,
+        "rate": 0.5
+      },
+      "B": {
+        "complete": 4,
+        "denominator": 8,
+        "rate": 0.5
+      },
+      "deltaComplete": 0,
+      "deltaPercentagePoints": 0
     }
   },
   "regressions": [],
@@ -161,8 +190,10 @@
     {
       "caseId": "tomato-with-egg",
       "arm": "A",
-      "operationId": "7525389f-3221-449d-bda8-97c461486e90",
-      "requestId": "52e09535-99b3-4b84-a734-bca4bcbc9f6c",
+      "operationId": "1658149d-54ae-44e4-85c8-a11eb32a526e",
+      "requestId": "1dc411f6-e6ca-4eef-bb1e-c6805d9eced3",
+      "enqueuedRequestId": "1dc411f6-e6ca-4eef-bb1e-c6805d9eced3",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "promptVerification": "verified",
       "providerMs": 2,
@@ -189,8 +220,10 @@
     {
       "caseId": "tomato-with-egg",
       "arm": "B",
-      "operationId": "89225566-c07a-45b9-ac5f-b71cf924f91d",
-      "requestId": "87188605-dfa6-40b2-94f7-0db5cb90f06e",
+      "operationId": "3728e43a-50fb-4c90-9ad4-ebb7f737eec9",
+      "requestId": "3d106d14-2f39-4b47-af44-cc18dcb0c620",
+      "enqueuedRequestId": "3d106d14-2f39-4b47-af44-cc18dcb0c620",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
       "promptVerification": "verified",
       "providerMs": 2,
@@ -217,8 +250,10 @@
     {
       "caseId": "compact-example",
       "arm": "B",
-      "operationId": "f9b16ff1-2e74-4483-87de-07ef5d0778b4",
-      "requestId": "6eb698b8-a18e-41c7-a148-2ca16a9b0a4e",
+      "operationId": "077e046d-419c-4ee2-97f6-c0781994876c",
+      "requestId": "6cc6fbcc-c6fc-4fa1-982f-2e237eb82bc4",
+      "enqueuedRequestId": "6cc6fbcc-c6fc-4fa1-982f-2e237eb82bc4",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -245,8 +280,10 @@
     {
       "caseId": "compact-example",
       "arm": "A",
-      "operationId": "d1a40448-895c-484e-a3fb-605266d5d4e2",
-      "requestId": "5604bf4d-bb54-4989-bbde-c23779c1669d",
+      "operationId": "692dfa24-767c-46f4-a579-d7f61ca256f7",
+      "requestId": "39779439-fb80-4f4e-ab9e-43ee1654568c",
+      "enqueuedRequestId": "39779439-fb80-4f4e-ab9e-43ee1654568c",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -273,8 +310,10 @@
     {
       "caseId": "unreliable",
       "arm": "A",
-      "operationId": "a2e12a63-6025-46e5-a49a-4f6282e011c0",
-      "requestId": "30791342-09df-4257-b92e-142958220d5c",
+      "operationId": "0c6a0201-3c34-41e9-b7a7-1fe2ed126d98",
+      "requestId": "f28d733a-56fd-41eb-a2e9-484e91d1234f",
+      "enqueuedRequestId": "f28d733a-56fd-41eb-a2e9-484e91d1234f",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -301,8 +340,10 @@
     {
       "caseId": "unreliable",
       "arm": "B",
-      "operationId": "8b0f3ed4-8fb1-46a6-8af3-0dec56f53410",
-      "requestId": "1446516d-fb3e-4be5-99ac-4f858f1f294b",
+      "operationId": "a59d613a-8f15-4e29-811c-f500246fc128",
+      "requestId": "e3186f24-5590-430f-9f02-d7a1fcaf147f",
+      "enqueuedRequestId": "e3186f24-5590-430f-9f02-d7a1fcaf147f",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -329,8 +370,10 @@
     {
       "caseId": "clear-empty",
       "arm": "B",
-      "operationId": "a8ad8edb-ec70-4221-8328-6fbdbd1dce7a",
-      "requestId": "0da209ec-b1a9-4e7a-8c81-08c5618c2db7",
+      "operationId": "baa51c51-8a80-4d10-b160-035e6ad97279",
+      "requestId": "cdafcf59-972a-4864-92cb-fd67d1cce3c7",
+      "enqueuedRequestId": "cdafcf59-972a-4864-92cb-fd67d1cce3c7",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -357,8 +400,10 @@
     {
       "caseId": "clear-empty",
       "arm": "A",
-      "operationId": "3470af6b-bdc4-4c18-a265-5887115aae78",
-      "requestId": "cd161e95-b027-4981-8ab2-e91a1cff911d",
+      "operationId": "00b67248-380a-4657-8158-9afdbbfed823",
+      "requestId": "8fb80299-7580-47f8-bf72-6c94f9038e34",
+      "enqueuedRequestId": "8fb80299-7580-47f8-bf72-6c94f9038e34",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -385,8 +430,10 @@
     {
       "caseId": "length",
       "arm": "A",
-      "operationId": "3b04971f-dd08-45a3-92da-3698617ca958",
-      "requestId": "9886ccf4-6d03-4ad3-a72a-030c07327ebc",
+      "operationId": "61d7ff7a-7844-4c05-8b61-63a9883551c5",
+      "requestId": "f98b6731-4783-4f0f-911d-464f558825de",
+      "enqueuedRequestId": "f98b6731-4783-4f0f-911d-464f558825de",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -415,8 +462,10 @@
     {
       "caseId": "length",
       "arm": "B",
-      "operationId": "b0efa0ac-541f-4fb6-be56-ce9e1cca23b9",
-      "requestId": "422dbfc6-70bc-4d9c-99f0-71d85fddcd8b",
+      "operationId": "e72ab90e-0b23-4da4-938b-488353f4f8f8",
+      "requestId": "aee673ff-fb97-40b6-a032-7ffec4bafba4",
+      "enqueuedRequestId": "aee673ff-fb97-40b6-a032-7ffec4bafba4",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -445,8 +494,10 @@
     {
       "caseId": "invalid-json",
       "arm": "B",
-      "operationId": "7ba86af1-ce81-4810-acba-865f22a1a2f4",
-      "requestId": "bc1c2f82-1383-49b7-8ab2-a0bf871b7c00",
+      "operationId": "e4317bae-afef-489c-a609-a1e0c92ed7a5",
+      "requestId": "b95cbaec-faed-42d3-b263-1f874837e265",
+      "enqueuedRequestId": "b95cbaec-faed-42d3-b263-1f874837e265",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -475,8 +526,10 @@
     {
       "caseId": "invalid-json",
       "arm": "A",
-      "operationId": "7a3475f9-2aaf-4b57-8145-74c314fb98ad",
-      "requestId": "da9688ff-0c24-4d21-ba07-aa1de41c3984",
+      "operationId": "011889b9-4f3f-4756-bead-7530417e41bd",
+      "requestId": "c15f35ac-1577-48fd-b988-35b257c2eaed",
+      "enqueuedRequestId": "c15f35ac-1577-48fd-b988-35b257c2eaed",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -505,8 +558,10 @@
     {
       "caseId": "missing-portion",
       "arm": "A",
-      "operationId": "b494ef30-8dc1-4007-b485-7946bff371d2",
-      "requestId": "bb8f8841-9fdd-4314-9efb-f757bce3e82b",
+      "operationId": "aab6d3fb-7684-4ec9-9f81-ec1c82191880",
+      "requestId": "7322f1fb-7157-4c6c-9df3-2f47c4f2b2d2",
+      "enqueuedRequestId": "7322f1fb-7157-4c6c-9df3-2f47c4f2b2d2",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -535,8 +590,10 @@
     {
       "caseId": "missing-portion",
       "arm": "B",
-      "operationId": "79e4899c-0074-4eb0-85f8-b26fdaad2cf5",
-      "requestId": "a2e801ff-1649-4317-b207-1aa0e7b237a8",
+      "operationId": "01a11ca1-48a3-444b-aca0-1f1a51480550",
+      "requestId": "8099db8e-9da1-4e89-b849-8db78df2fa2f",
+      "enqueuedRequestId": "8099db8e-9da1-4e89-b849-8db78df2fa2f",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -565,8 +622,10 @@
     {
       "caseId": "timeout",
       "arm": "B",
-      "operationId": "b2a4fee3-b82e-4b86-ad41-b020f0aebe4f",
-      "requestId": "f3ad05ff-2a46-4615-9272-a219fd218b0f",
+      "operationId": "58f9e00c-db16-4786-a4a4-8596b448e167",
+      "requestId": "40eab4ab-3c9c-4504-b701-8c0a3dfcd14a",
+      "enqueuedRequestId": "40eab4ab-3c9c-4504-b701-8c0a3dfcd14a",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
       "promptVerification": "verified",
       "providerMs": 0,
@@ -595,8 +654,10 @@
     {
       "caseId": "timeout",
       "arm": "A",
-      "operationId": "c7f6c2d3-eaeb-4592-80d4-84d93ce178cb",
-      "requestId": "b26f9fd2-aa34-4b5d-a936-22bbfb3febb0",
+      "operationId": "cd366dec-a101-40b0-89ef-9ee558fb8f1c",
+      "requestId": "ec4ee097-a0dd-4d2e-9124-82c1c7296a06",
+      "enqueuedRequestId": "ec4ee097-a0dd-4d2e-9124-82c1c7296a06",
+      "enqueueVerification": "verified",
       "foodSystemSha256": "34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45",
       "promptVerification": "verified",
       "providerMs": 0,
