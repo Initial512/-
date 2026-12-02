@@ -1,0 +1,14 @@
+ssh -i <KEY> <AUTHORIZED_SERVER> python3 -B - < scoped transport cleanup
+sudo -n docker ps -aq --filter label=com.docker.compose.project=qingshi-accept-d4-9897f8fd exit=0 empty
+sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-9897f8fd exit=0 empty
+sudo -n docker network ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-9897f8fd exit=0 empty
+sudo -n docker network ls -q --filter name=^qingshi-accept-d4-9897f8fd_ exit=0 empty
+test absent /tmp/qingshi-accept-d4-9897f8fd-denyxfsp exit=0
+owned transfer directory removed /tmp/d4-followup-20261202-a exit=0
+sudo -n docker ps -aq --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23 exit=0 empty
+sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23 exit=0 empty
+sudo -n docker network ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23 exit=0 empty
+sudo -n docker network ls -q --filter name=^qingshi-accept-d4-3b60cf23_ exit=0 empty
+test absent /tmp/qingshi-accept-d4-3b60cf23-oeqbpb9w exit=0
+owned transfer directory removed /tmp/d4-followup-20261202-b exit=0
+ssh_exit_code=0

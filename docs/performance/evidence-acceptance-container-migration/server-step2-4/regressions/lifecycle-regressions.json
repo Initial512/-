@@ -1,0 +1,193 @@
+{
+  "suite": "p1_p2_lifecycle_regressions",
+  "total": 6,
+  "passed": 6,
+  "failed": 0,
+  "cases": [
+    {
+      "name": "p1_existing_compose_resource_preflight",
+      "status": "PASSED",
+      "refused": true,
+      "error": "Refusing to start: pre-existing Docker resources match project 'qingshi-accept-d24-dup': {'p1.pre_containers_label': 'existing-cid-111', 'p1.pre_volumes_name': 'qingshi-accept-d24-dup_pgdata'}",
+      "temp_dir_created": false,
+      "calls": [
+        {
+          "label": "p1.pre_containers_label",
+          "cmd": [
+            "docker",
+            "ps",
+            "-aq",
+            "--filter",
+            "label=com.docker.compose.project=qingshi-accept-d24-dup"
+          ]
+        },
+        {
+          "label": "p1.pre_containers_name",
+          "cmd": [
+            "docker",
+            "ps",
+            "-aq",
+            "--filter",
+            "name=^/qingshi-accept-d24-dup[-_]"
+          ]
+        },
+        {
+          "label": "p1.pre_volumes_label",
+          "cmd": [
+            "docker",
+            "volume",
+            "ls",
+            "-q",
+            "--filter",
+            "label=com.docker.compose.project=qingshi-accept-d24-dup"
+          ]
+        },
+        {
+          "label": "p1.pre_volumes_name",
+          "cmd": [
+            "docker",
+            "volume",
+            "ls",
+            "-q",
+            "--filter",
+            "name=^qingshi-accept-d24-dup_"
+          ]
+        },
+        {
+          "label": "p1.pre_networks_label",
+          "cmd": [
+            "docker",
+            "network",
+            "ls",
+            "-q",
+            "--filter",
+            "label=com.docker.compose.project=qingshi-accept-d24-dup"
+          ]
+        },
+        {
+          "label": "p1.pre_networks_name",
+          "cmd": [
+            "docker",
+            "network",
+            "ls",
+            "-q",
+            "--filter",
+            "name=^qingshi-accept-d24-dup_"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "p1_unowned_container_before_cleanup",
+      "status": "PASSED",
+      "cleanup_ok": false,
+      "stop_calls": 0,
+      "down_v_calls": 0,
+      "work_dir_preserved": true,
+      "info": {
+        "project": "qingshi-accept-d24-486c6b09",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-p1b/qingshi-accept-d24-486c6b09-doky7ooy",
+        "ownership_verified": false,
+        "db_stop_verified": false,
+        "stop_called": false,
+        "down_v_called": false,
+        "work_dir_deleted": false,
+        "scene_preserved": true,
+        "error": "Refusing cleanup: unexpected container unowned-foreign-cid-999 found under project qingshi-accept-d24-486c6b09 (not owned by this run)"
+      }
+    },
+    {
+      "name": "p1_path_alias_to_existing_dir",
+      "status": "PASSED",
+      "cleanup_ok": false,
+      "stop_calls": 0,
+      "down_v_calls": 0,
+      "existing_dir_intact": true,
+      "sentinel_intact": true,
+      "info": {
+        "project": "qingshi-accept-d24-1f32d59a",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-p1c/qingshi-accept-d24-1f32d59a-jtxjitwc",
+        "ownership_verified": false,
+        "db_stop_verified": false,
+        "stop_called": false,
+        "down_v_called": false,
+        "work_dir_deleted": false,
+        "scene_preserved": true,
+        "error": "Refusing cleanup: work_dir path is a symlink/alias: <REGRESSION_SANDBOX>/tmp-p1c/alias-to-existing"
+      }
+    },
+    {
+      "name": "p2_db_nonzero_exit_137",
+      "status": "PASSED",
+      "cleanup_ok": false,
+      "stop_calls": 1,
+      "down_v_calls": 0,
+      "work_dir_preserved": true,
+      "diag_preserved": true,
+      "info": {
+        "project": "qingshi-accept-d24-aee49296",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-p2a/qingshi-accept-d24-aee49296-410ssraj",
+        "ownership_verified": true,
+        "db_stop_verified": false,
+        "stop_called": true,
+        "down_v_called": false,
+        "work_dir_deleted": false,
+        "scene_preserved": true,
+        "stop_exit_code": 0,
+        "db_inspect_exit_code": 0,
+        "db_inspect_output": "false|exited|137",
+        "error": "DB did not exit cleanly with code 0 (expected 'false|exited|0', got 'false|exited|137')"
+      }
+    },
+    {
+      "name": "p2_db_status_check_failed",
+      "status": "PASSED",
+      "cleanup_ok": false,
+      "stop_calls": 1,
+      "down_v_calls": 0,
+      "work_dir_preserved": true,
+      "info": {
+        "project": "qingshi-accept-d24-c6de6b82",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-p2b/qingshi-accept-d24-c6de6b82-eh8ruir5",
+        "ownership_verified": true,
+        "db_stop_verified": false,
+        "stop_called": true,
+        "down_v_called": false,
+        "work_dir_deleted": false,
+        "scene_preserved": true,
+        "stop_exit_code": 0,
+        "db_inspect_exit_code": 1,
+        "db_inspect_output": "",
+        "error": "DB status inspect failed rc=1: Error: No such object"
+      }
+    },
+    {
+      "name": "normal_exit_0_control",
+      "status": "PASSED",
+      "cleanup_ok": true,
+      "stop_calls": 1,
+      "down_v_calls": 1,
+      "work_dir_deleted": true,
+      "external_output_intact": true,
+      "info": {
+        "project": "qingshi-accept-d24-81d117ad",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-ctrl/qingshi-accept-d24-81d117ad-9n057eza",
+        "ownership_verified": true,
+        "db_stop_verified": true,
+        "stop_called": true,
+        "down_v_called": true,
+        "work_dir_deleted": true,
+        "scene_preserved": false,
+        "stop_exit_code": 0,
+        "db_inspect_exit_code": 0,
+        "db_inspect_output": "false|exited|0",
+        "running_check_exit_code": 0,
+        "running_project_containers": "",
+        "down_v_exit_code": 0,
+        "residual_containers": "",
+        "residual_volumes": "",
+        "residual_networks": ""
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+$ python3 server-step2-4/test_lifecycle_regressions.py --report-out server-step2-4/regressions/lifecycle-regressions.json
+PASS p1_existing_compose_resource_preflight
+PASS p1_unowned_container_before_cleanup
+PASS p1_path_alias_to_existing_dir
+PASS p2_db_nonzero_exit_137
+PASS p2_db_status_check_failed
+PASS normal_exit_0_control
+LIFECYCLE_REGRESSIONS_OK (6/6)
+exit_code=0

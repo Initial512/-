@@ -1,0 +1,534 @@
+[
+  {
+    "label": "preflight.host.containers",
+    "command": "sudo -n docker ps --no-trunc --format {{.ID}}|{{.Names}}",
+    "exit_code": 0,
+    "stdout": "94b19e31ceaaf7d4b894cb2bf24951324d56e5bc46b6ac3c5d82fd408d1739fb|qingshi-vc63-azure-f6fd32d2-api\n247941d6286f846f6f5b71e7fa78ca02ae573ce8289d2c704954a3cea2a77a42|qingshi-vc63-azure-f6fd32d2-db\nde55c7f571eb08f7ba03222639b9a06933150cd9b7e2d94b017854654d6c70d0|qingshi-stage-worker-1\n43770730c4587fcb8174493e5d6ce01a86cd7353c18e945a0c7617d97bc47362|qingshi-stage-account-maintenance-1\nb1529e1f2b42821bc78e5440934ec35e371aa5c40c6d3f5ca9abbb91a6731648|qingshi-stage-api-1\nd040b718d79accd8832b4b8db17458506fdb1842024658f1ff3fddc2c2c052a8|qingshi-stage-db-1",
+    "stderr": ""
+  },
+  {
+    "label": "preflight.host.container_started_at",
+    "command": "sudo -n docker inspect --format {{.Id}}|{{.State.Running}}|{{.State.StartedAt}} 94b19e31ceaaf7d4b894cb2bf24951324d56e5bc46b6ac3c5d82fd408d1739fb 247941d6286f846f6f5b71e7fa78ca02ae573ce8289d2c704954a3cea2a77a42 de55c7f571eb08f7ba03222639b9a06933150cd9b7e2d94b017854654d6c70d0 43770730c4587fcb8174493e5d6ce01a86cd7353c18e945a0c7617d97bc47362 b1529e1f2b42821bc78e5440934ec35e371aa5c40c6d3f5ca9abbb91a6731648 d040b718d79accd8832b4b8db17458506fdb1842024658f1ff3fddc2c2c052a8",
+    "exit_code": 0,
+    "stdout": "94b19e31ceaaf7d4b894cb2bf24951324d56e5bc46b6ac3c5d82fd408d1739fb|true|2026-11-27T08:52:14.582156688Z\n247941d6286f846f6f5b71e7fa78ca02ae573ce8289d2c704954a3cea2a77a42|true|2026-11-27T08:48:43.468816862Z\nde55c7f571eb08f7ba03222639b9a06933150cd9b7e2d94b017854654d6c70d0|true|2026-11-26T08:25:03.135889823Z\n43770730c4587fcb8174493e5d6ce01a86cd7353c18e945a0c7617d97bc47362|true|2026-11-26T07:50:20.779632512Z\nb1529e1f2b42821bc78e5440934ec35e371aa5c40c6d3f5ca9abbb91a6731648|true|2026-11-26T07:50:17.09299728Z\nd040b718d79accd8832b4b8db17458506fdb1842024658f1ff3fddc2c2c052a8|true|2026-11-26T07:49:30.324414258Z",
+    "stderr": ""
+  },
+  {
+    "label": "preflight.host.listener",
+    "command": "sudo -n ss -H -lntp sport = :443",
+    "exit_code": 0,
+    "stdout": "LISTEN 0      4096   *:443 *:* users:((\"caddy\",pid=61171,fd=4))",
+    "stderr": ""
+  },
+  {
+    "label": "preflight.uptime",
+    "command": "uptime",
+    "exit_code": 0,
+    "stdout": "04:58:22 up 9 days, 22:57,  1 user,  load average: 0.31, 0.31, 0.34",
+    "stderr": ""
+  },
+  {
+    "label": "preflight.pinned_image",
+    "command": "sudo -n docker image inspect qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba --format {{.Id}}|{{json .RepoDigests}}",
+    "exit_code": 0,
+    "stdout": "sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|[\"qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba\"]",
+    "stderr": ""
+  },
+  {
+    "label": "preflight.pinned_image",
+    "command": "sudo -n docker image inspect postgres@sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad --format {{.Id}}|{{json .RepoDigests}}",
+    "exit_code": 0,
+    "stdout": "sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad|[\"postgres@sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad\"]",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_containers_label",
+    "command": "sudo -n docker ps -aq --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_containers_name",
+    "command": "sudo -n docker ps -aq --filter name=^/qingshi-accept-d4-3b60cf23[-_]",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_volumes_label",
+    "command": "sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_volumes_name",
+    "command": "sudo -n docker volume ls -q --filter name=^qingshi-accept-d4-3b60cf23_",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_networks_label",
+    "command": "sudo -n docker network ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_networks_name",
+    "command": "sudo -n docker network ls -q --filter name=^qingshi-accept-d4-3b60cf23_",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "setup.chown_private_files",
+    "command": "sudo -n chown 10001:10001 private-state/{content.key,health-content.key,deepseek-state/policy.json,deepseek-key/api.key}",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "setup.up_db",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc up -d --no-build --pull never --wait db",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Network qingshi-accept-d4-3b60cf23_default  Creating\n Network qingshi-accept-d4-3b60cf23_default  Created\n Volume qingshi-accept-d4-3b60cf23_pgdata  Creating\n Volume qingshi-accept-d4-3b60cf23_pgdata  Created\n Container qingshi-accept-d4-3b60cf23-db-1  Creating\n Container qingshi-accept-d4-3b60cf23-db-1  Created\n Container qingshi-accept-d4-3b60cf23-db-1  Starting\n Container qingshi-accept-d4-3b60cf23-db-1  Started\n Container qingshi-accept-d4-3b60cf23-db-1  Waiting\n Container qingshi-accept-d4-3b60cf23-db-1  Healthy"
+  },
+  {
+    "label": "setup.db_container_id",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc ps -q db",
+    "exit_code": 0,
+    "stdout": "e1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9",
+    "stderr": ""
+  },
+  {
+    "label": "setup.db_actual_network_and_volume",
+    "command": "sudo -n docker inspect e1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9 --format {{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}|{{range .Mounts}}{{if eq .Destination \"/var/lib/postgresql/data\"}}{{.Name}}{{end}}{{end}}",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070|qingshi-accept-d4-3b60cf23_pgdata",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_networks_label",
+    "command": "sudo -n docker network ls -q --no-trunc --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_networks_name",
+    "command": "sudo -n docker network ls -q --no-trunc --filter name=^qingshi-accept-d4-3b60cf23_",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_network_identity",
+    "command": "sudo -n docker network inspect 61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070 --format {{.Id}}|{{.Name}}|{{index .Labels \"com.docker.compose.project\"}}",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070|qingshi-accept-d4-3b60cf23_default|qingshi-accept-d4-3b60cf23",
+    "stderr": ""
+  },
+  {
+    "label": "setup.migrate_fresh_db",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint alembic api upgrade 0021",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "setup.verify_0021",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -XAt -v ON_ERROR_STOP=1 -c SELECT version_num FROM alembic_version",
+    "exit_code": 0,
+    "stdout": "0021",
+    "stderr": ""
+  },
+  {
+    "label": "setup.seed_tariff",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance seed-cny-real --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "local AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "setup.grant_global",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance grant-budget --operation-id 8c1a115d-41fb-4c33-bb4f-98bb7bf6654d --scope global --period 2026-12 --amount-nanos 50000000000 --reason monthly_allocation --reviewer acceptance_d4 --review-ref d4-offline --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "grant: 8c1a115d-41fb-4c33-bb4f-98bb7bf6654d\nlocal AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "setup.grant_user_daily_default",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance grant-budget --operation-id db3eddc2-f8a1-4b21-b446-7d0d7790a8c2 --scope user_daily_default --period 2026-12-02 --amount-nanos 50000000000 --reason daily_default --reviewer acceptance_d4 --review-ref d4-offline --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "grant: db3eddc2-f8a1-4b21-b446-7d0d7790a8c2\nlocal AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "setup.grant_sends",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance grant-sends --operation-id d6907e6e-d707-4d85-85a2-3334f4bd7999 --kind recognition --sends 10 --reason acceptance_test --reviewer acceptance_d4 --review-ref d4-offline --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "send grant: d6907e6e-d707-4d85-85a2-3334f4bd7999\nlocal AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "setup.authorize_dispatch",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance authorize-empty --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "local AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "setup.generate_fixtures",
+    "command": "docker run --rm --pull never --network none qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba -c <synthetic JPEG fixtures>",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "setup.effective_settings",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python api -c <report settings from fixed image>",
+    "exit_code": 0,
+    "stdout": "{\"chunk_bytes\": 196608, \"photo_upload_concurrency\": 4, \"db_pool_size\": 10, \"db_max_overflow\": 10}",
+    "stderr": ""
+  },
+  {
+    "label": "setup.up_api",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc up -d --no-deps --no-build --pull never api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d4-3b60cf23-api-1  Creating\n Container qingshi-accept-d4-3b60cf23-api-1  Created\n Container qingshi-accept-d4-3b60cf23-api-1  Starting\n Container qingshi-accept-d4-3b60cf23-api-1  Started"
+  },
+  {
+    "label": "setup.api_container_id",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc ps -q api",
+    "exit_code": 0,
+    "stdout": "dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4",
+    "stderr": ""
+  },
+  {
+    "label": "setup.api_image",
+    "command": "sudo -n docker inspect dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4 --format {{.Image}}|{{.Config.Image}}|{{.State.Status}}",
+    "exit_code": 0,
+    "stdout": "sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|running",
+    "stderr": ""
+  },
+  {
+    "label": "step4.generate_self_signed_tls_cert",
+    "command": "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1,IP:127.0.0.2' ...",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "-----"
+  },
+  {
+    "label": "step4.caddy_adapt_validate",
+    "command": "/opt/qingshi-stage/bin/caddy adapt --config <isolated_caddyfile> --adapter caddyfile --validate",
+    "exit_code": 0,
+    "stdout": "<VALIDATED_ISOLATED_CADDY_JSON>",
+    "stderr": "{\"level\":\"warn\",\"ts\":1796187519.083694,\"logger\":\"caddyfile\",\"msg\":\"Unnecessary header_up X-Forwarded-For: the reverse proxy's default behavior is to pass headers to the upstream\"}\n{\"level\":\"warn\",\"ts\":1796187519.0837157,\"logger\":\"caddyfile\",\"msg\":\"Unnecessary header_up X-Forwarded-Proto: the reverse proxy's default behavior is to pass headers to the upstream\"}\n{\"level\":\"warn\",\"ts\":1796187519.0837195,\"logger\":\"caddyfile\",\"msg\":\"Unnecessary header_up X-Forwarded-Host: the reverse proxy's default behavior is to pass headers to the upstream\"}\n{\"level\":\"info\",\"ts\":1796187519.0855544,\"logger\":\"http.auto_https\",\"msg\":\"automatic HTTPS is completely disabled for server\",\"server_name\":\"srv0\"}\n{\"level\":\"info\",\"ts\":1796187519.0858061,\"logger\":\"tls.cache.maintenance\",\"msg\":\"started background certificate maintenance\",\"cache\":\"0x2d6b0a2db380\"}\n{\"level\":\"info\",\"ts\":1796187519.0859709,\"logger\":\"tls.cache.maintenance\",\"msg\":\"stopped background certificate maintenance\",\"cache\":\"0x2d6b0a2db380\"}\n{\"level\":\"info\",\"ts\":1796187519.0860014,\"logger\":\"http\",\"msg\":\"servers shutting down with eternal grace period\"}"
+  },
+  {
+    "label": "step4.trusted_proxy_127.0.0.1",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -XAt -v ON_ERROR_STOP=1 -c SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '21dd4fe08d22b9196b9a0765e8fd483a458a9aca52c12ab268e7a3f59e71da01'), 0)",
+    "exit_code": 0,
+    "stdout": "1",
+    "stderr": ""
+  },
+  {
+    "label": "step4.trusted_proxy_127.0.0.2",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -XAt -v ON_ERROR_STOP=1 -c SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = 'e253d45fb68b68970ea345926d38bbf63721a1aac692dd86b72aa331cf248509'), 0)",
+    "exit_code": 0,
+    "stdout": "1",
+    "stderr": ""
+  },
+  {
+    "label": "step4.trusted_proxy_203.0.113.77",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -XAt -v ON_ERROR_STOP=1 -c SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '66a7b37de385828d7c99b1af88ad570e9c003d8ed48b531cf29ff3e598e2dbb6'), 0)",
+    "exit_code": 0,
+    "stdout": "0",
+    "stderr": ""
+  },
+  {
+    "label": "step4.trusted_proxy_203.0.113.88",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -XAt -v ON_ERROR_STOP=1 -c SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '36e7f27c5211052cec06951e38b1f95b64225c9f1d45612e289035fc2bbabdf2'), 0)",
+    "exit_code": 0,
+    "stdout": "0",
+    "stderr": ""
+  },
+  {
+    "label": "step4.trusted_proxy_172.30.92.1",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -XAt -v ON_ERROR_STOP=1 -c SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '77b90d1cbe6a83311e091aaf38458f7b09a90a659632531caf288ae266088a98'), 0)",
+    "exit_code": 0,
+    "stdout": "0",
+    "stderr": ""
+  },
+  {
+    "label": "step4.c_group_before_1",
+    "command": "sudo -n docker ps --filter name=^/qingshi-photo-cap- --format {{.Names}}",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step4.pg_sampler_1",
+    "command": "sudo -n docker exec -i --env PGAPPNAME=d4-pg-sampler e1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9 psql -U qingshi -d qingshi -XAt -v ON_ERROR_STOP=1 < persistent SQL: SELECT (extract(epoch from statement_timestamp()) * 1000000)::bigint,        count(*), count(*) FILTER (WHERE state = 'active'),        count(*) FILTER (WHERE state = 'idle'),        count(*) FILTER (WHERE wait_event_type = 'Lock'),        (extract(epoch from clock_timestamp()) * 1000000)::bigint FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid();",
+    "exit_code": 0,
+    "stdout": "260 samples archived",
+    "stderr": ""
+  },
+  {
+    "label": "step4.c_group_after_1",
+    "command": "sudo -n docker ps --filter name=^/qingshi-photo-cap- --format {{.Names}}",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step4.capture_api_logs",
+    "command": "sudo -n docker logs dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4",
+    "exit_code": 0,
+    "stdout": "<archived logs>",
+    "stderr": "<archived logs>"
+  },
+  {
+    "label": "step4.capture_api_logs",
+    "command": "sudo -n docker logs dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4",
+    "exit_code": 0,
+    "stdout": "<archived logs>",
+    "stderr": "<archived logs>"
+  },
+  {
+    "label": "step4.caddy_run",
+    "command": "/opt/qingshi-stage/bin/caddy run --config /tmp/qingshi-accept-d4-3b60cf23-oeqbpb9w/caddy/Caddyfile --adapter caddyfile",
+    "exit_code": 0,
+    "stdout": "<archived logs>",
+    "stderr": "<archived logs>"
+  },
+  {
+    "label": "p1.verify_containers_before_cleanup",
+    "command": "sudo -n docker ps -aq --no-trunc --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4\ne1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_volumes_before_cleanup",
+    "command": "sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "qingshi-accept-d4-3b60cf23_pgdata",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_networks_label",
+    "command": "sudo -n docker network ls -q --no-trunc --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_networks_name",
+    "command": "sudo -n docker network ls -q --no-trunc --filter name=^qingshi-accept-d4-3b60cf23_",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_network_identity",
+    "command": "sudo -n docker network inspect 61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070 --format {{.Id}}|{{.Name}}|{{index .Labels \"com.docker.compose.project\"}}",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070|qingshi-accept-d4-3b60cf23_default|qingshi-accept-d4-3b60cf23",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_container_networks",
+    "command": "sudo -n docker container inspect --format {{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}} dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4 e1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070 \n61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "step4.stop_api_before_worker",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc stop api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d4-3b60cf23-api-1  Stopping\n Container qingshi-accept-d4-3b60cf23-api-1  Stopped"
+  },
+  {
+    "label": "step4.worker_timing",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python worker -c <offline DeepSeek transport, 20 ms>",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null, \"upstream_calls\": 1, \"request_body_sha256\": [\"92914f7cc728f4e501315ab789294abf029d7d9ceaf20fcecf81365a56ea9954\"]}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"f9595ef7-cedc-461d-bd0b-bc1347808b05\", \"kind\": \"recognition\", \"queue_wait_ms\": 1718}\n{\"event\": \"worker_finished\", \"request_id\": \"f9595ef7-cedc-461d-bd0b-bc1347808b05\", \"kind\": \"recognition\", \"provider_latency_ms\": 20, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step4.uptime_after",
+    "command": "uptime",
+    "exit_code": 0,
+    "stdout": "04:58:45 up 9 days, 22:58,  1 user,  load average: 0.49, 0.35, 0.36",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_containers_before_cleanup",
+    "command": "sudo -n docker ps -aq --no-trunc --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4\ne1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_volumes_before_cleanup",
+    "command": "sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "qingshi-accept-d4-3b60cf23_pgdata",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_networks_label",
+    "command": "sudo -n docker network ls -q --no-trunc --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_networks_name",
+    "command": "sudo -n docker network ls -q --no-trunc --filter name=^qingshi-accept-d4-3b60cf23_",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_network_identity",
+    "command": "sudo -n docker network inspect 61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070 --format {{.Id}}|{{.Name}}|{{index .Labels \"com.docker.compose.project\"}}",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070|qingshi-accept-d4-3b60cf23_default|qingshi-accept-d4-3b60cf23",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_container_networks",
+    "command": "sudo -n docker container inspect --format {{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}} dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4 e1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070 \n61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "cleanup.stop",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc stop api db",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d4-3b60cf23-api-1  Stopping\n Container qingshi-accept-d4-3b60cf23-api-1  Stopped\n Container qingshi-accept-d4-3b60cf23-db-1  Stopping\n Container qingshi-accept-d4-3b60cf23-db-1  Stopped"
+  },
+  {
+    "label": "p2.verify_db_stopped_exact_zero",
+    "command": "sudo -n docker inspect e1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9 --format {{.State.Running}}|{{.State.Status}}|{{.State.ExitCode}}",
+    "exit_code": 0,
+    "stdout": "false|exited|0",
+    "stderr": ""
+  },
+  {
+    "label": "p2.verify_no_running_project_containers",
+    "command": "sudo -n docker ps -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_containers_before_cleanup",
+    "command": "sudo -n docker ps -aq --no-trunc --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4\ne1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_volumes_before_cleanup",
+    "command": "sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "qingshi-accept-d4-3b60cf23_pgdata",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_networks_label",
+    "command": "sudo -n docker network ls -q --no-trunc --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_networks_name",
+    "command": "sudo -n docker network ls -q --no-trunc --filter name=^qingshi-accept-d4-3b60cf23_",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_network_identity",
+    "command": "sudo -n docker network inspect 61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070 --format {{.Id}}|{{.Name}}|{{index .Labels \"com.docker.compose.project\"}}",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070|qingshi-accept-d4-3b60cf23_default|qingshi-accept-d4-3b60cf23",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_container_networks",
+    "command": "sudo -n docker container inspect --format {{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}} dd5fecb356eb41cf134da3e1c87328685f7590f24898a918e9ab2d8d88eb6bf4 e1d3348b8ec4fd496f0f672f7a9b868889be34aebe2a4289226054d047997be9",
+    "exit_code": 0,
+    "stdout": "61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070 \n61b3308ccf9577e04f3aa5f0895cfa62a23a8d6a84ac9032151f7485aaef1070",
+    "stderr": ""
+  },
+  {
+    "label": "cleanup.down_v",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc down -v --remove-orphans",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d4-3b60cf23-api-1  Stopping\n Container qingshi-accept-d4-3b60cf23-api-1  Stopped\n Container qingshi-accept-d4-3b60cf23-api-1  Removing\n Container qingshi-accept-d4-3b60cf23-api-1  Removed\n Container qingshi-accept-d4-3b60cf23-db-1  Stopping\n Container qingshi-accept-d4-3b60cf23-db-1  Stopped\n Container qingshi-accept-d4-3b60cf23-db-1  Removing\n Container qingshi-accept-d4-3b60cf23-db-1  Removed\n Volume qingshi-accept-d4-3b60cf23_pgdata  Removing\n Network qingshi-accept-d4-3b60cf23_default  Removing\n Volume qingshi-accept-d4-3b60cf23_pgdata  Removed\n Network qingshi-accept-d4-3b60cf23_default  Removed"
+  },
+  {
+    "label": "p2.verify_no_containers",
+    "command": "sudo -n docker ps -aq --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p2.verify_no_volumes",
+    "command": "sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p2.verify_no_networks",
+    "command": "sudo -n docker network ls -q --filter label=com.docker.compose.project=qingshi-accept-d4-3b60cf23",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p2.verify_no_network_names",
+    "command": "sudo -n docker network ls -q --filter name=^qingshi-accept-d4-3b60cf23_",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "cleanup.host.containers",
+    "command": "sudo -n docker ps --no-trunc --format {{.ID}}|{{.Names}}",
+    "exit_code": 0,
+    "stdout": "94b19e31ceaaf7d4b894cb2bf24951324d56e5bc46b6ac3c5d82fd408d1739fb|qingshi-vc63-azure-f6fd32d2-api\n247941d6286f846f6f5b71e7fa78ca02ae573ce8289d2c704954a3cea2a77a42|qingshi-vc63-azure-f6fd32d2-db\nde55c7f571eb08f7ba03222639b9a06933150cd9b7e2d94b017854654d6c70d0|qingshi-stage-worker-1\n43770730c4587fcb8174493e5d6ce01a86cd7353c18e945a0c7617d97bc47362|qingshi-stage-account-maintenance-1\nb1529e1f2b42821bc78e5440934ec35e371aa5c40c6d3f5ca9abbb91a6731648|qingshi-stage-api-1\nd040b718d79accd8832b4b8db17458506fdb1842024658f1ff3fddc2c2c052a8|qingshi-stage-db-1",
+    "stderr": ""
+  },
+  {
+    "label": "cleanup.host.container_started_at",
+    "command": "sudo -n docker inspect --format {{.Id}}|{{.State.Running}}|{{.State.StartedAt}} 94b19e31ceaaf7d4b894cb2bf24951324d56e5bc46b6ac3c5d82fd408d1739fb 247941d6286f846f6f5b71e7fa78ca02ae573ce8289d2c704954a3cea2a77a42 de55c7f571eb08f7ba03222639b9a06933150cd9b7e2d94b017854654d6c70d0 43770730c4587fcb8174493e5d6ce01a86cd7353c18e945a0c7617d97bc47362 b1529e1f2b42821bc78e5440934ec35e371aa5c40c6d3f5ca9abbb91a6731648 d040b718d79accd8832b4b8db17458506fdb1842024658f1ff3fddc2c2c052a8",
+    "exit_code": 0,
+    "stdout": "94b19e31ceaaf7d4b894cb2bf24951324d56e5bc46b6ac3c5d82fd408d1739fb|true|2026-11-27T08:52:14.582156688Z\n247941d6286f846f6f5b71e7fa78ca02ae573ce8289d2c704954a3cea2a77a42|true|2026-11-27T08:48:43.468816862Z\nde55c7f571eb08f7ba03222639b9a06933150cd9b7e2d94b017854654d6c70d0|true|2026-11-26T08:25:03.135889823Z\n43770730c4587fcb8174493e5d6ce01a86cd7353c18e945a0c7617d97bc47362|true|2026-11-26T07:50:20.779632512Z\nb1529e1f2b42821bc78e5440934ec35e371aa5c40c6d3f5ca9abbb91a6731648|true|2026-11-26T07:50:17.09299728Z\nd040b718d79accd8832b4b8db17458506fdb1842024658f1ff3fddc2c2c052a8|true|2026-11-26T07:49:30.324414258Z",
+    "stderr": ""
+  },
+  {
+    "label": "cleanup.host.listener",
+    "command": "sudo -n ss -H -lntp sport = :443",
+    "exit_code": 0,
+    "stdout": "LISTEN 0      4096   *:443 *:* users:((\"caddy\",pid=61171,fd=4))",
+    "stderr": ""
+  }
+]

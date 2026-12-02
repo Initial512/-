@@ -1,0 +1,592 @@
+{
+  "mode": "supplementary_non_container_isolated_pg17",
+  "run_id": "qingshi-accept-pg17-1c15990d",
+  "pinned_commits": {
+    "0018": "615d153a0cd79ffb1180dafdc0c6eae870738a93",
+    "0020": "4b21e3caf708f63df215959c71e33b6b805f9d20",
+    "0021": "36d01024557434654e94f769a81913b6a5a5429c"
+  },
+  "pg_port": 56290,
+  "stages": [
+    {
+      "stage": "step1.0018_initial",
+      "db_revision": "0018",
+      "readiness": {
+        "0018": {
+          "status": 200,
+          "body": {
+            "status": "ok"
+          }
+        }
+      }
+    },
+    {
+      "stage": "step1.intermediate_0019",
+      "db_revision": "0019",
+      "readiness": {
+        "0020": {
+          "code_rev": "0020",
+          "sha": "4b21e3caf708f63df215959c71e33b6b805f9d20",
+          "http_status": 503,
+          "body": {
+            "request_id": "4086498d-9720-47de-a37a-94595df3d731",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        },
+        "0018": {
+          "code_rev": "0018",
+          "sha": "615d153a0cd79ffb1180dafdc0c6eae870738a93",
+          "http_status": 503,
+          "body": {
+            "request_id": "cf473fe8-b10f-4001-b97c-cd92dee9937e",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "step1.upgraded_0020",
+      "db_revision": "0020",
+      "readiness": {
+        "0020": {
+          "code_rev": "0020",
+          "sha": "4b21e3caf708f63df215959c71e33b6b805f9d20",
+          "http_status": 200,
+          "body": {
+            "status": "ok"
+          }
+        },
+        "0018": {
+          "code_rev": "0018",
+          "sha": "615d153a0cd79ffb1180dafdc0c6eae870738a93",
+          "http_status": 503,
+          "body": {
+            "request_id": "841f6e76-ef3c-426b-aa99-19bf679763af",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        },
+        "0021": {
+          "code_rev": "0021",
+          "sha": "36d01024557434654e94f769a81913b6a5a5429c",
+          "http_status": 503,
+          "body": {
+            "request_id": "729895c1-b820-4157-9500-ef518bcb4fa1",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "step1.rollback_0018",
+      "db_revision": "0018",
+      "readiness": {
+        "0018": {
+          "code_rev": "0018",
+          "sha": "615d153a0cd79ffb1180dafdc0c6eae870738a93",
+          "http_status": 200,
+          "body": {
+            "status": "ok"
+          }
+        },
+        "0020": {
+          "code_rev": "0020",
+          "sha": "4b21e3caf708f63df215959c71e33b6b805f9d20",
+          "http_status": 503,
+          "body": {
+            "request_id": "9de017b8-4a2d-46b1-a1cc-5454c716b2bd",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "step1.reupgraded_0020",
+      "db_revision": "0020",
+      "readiness": {
+        "0020": {
+          "code_rev": "0020",
+          "sha": "4b21e3caf708f63df215959c71e33b6b805f9d20",
+          "http_status": 200,
+          "body": {
+            "status": "ok"
+          }
+        }
+      }
+    },
+    {
+      "stage": "step2.upgraded_0021",
+      "db_revision": "0021",
+      "readiness": {
+        "0021": {
+          "code_rev": "0021",
+          "sha": "36d01024557434654e94f769a81913b6a5a5429c",
+          "http_status": 200,
+          "body": {
+            "status": "ok"
+          }
+        },
+        "0020": {
+          "code_rev": "0020",
+          "sha": "4b21e3caf708f63df215959c71e33b6b805f9d20",
+          "http_status": 503,
+          "body": {
+            "request_id": "f0600854-01c8-4db7-869c-8be19acf0111",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "step3.rollback_0020_after_drain",
+      "db_revision": "0020",
+      "readiness": {
+        "0020": {
+          "code_rev": "0020",
+          "sha": "4b21e3caf708f63df215959c71e33b6b805f9d20",
+          "http_status": 200,
+          "body": {
+            "status": "ok"
+          }
+        },
+        "0021": {
+          "code_rev": "0021",
+          "sha": "36d01024557434654e94f769a81913b6a5a5429c",
+          "http_status": 503,
+          "body": {
+            "request_id": "17c2da0f-5db4-4f9d-a105-983f1831df4f",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "step3.reupgraded_0021",
+      "db_revision": "0021",
+      "readiness": {
+        "0021": {
+          "code_rev": "0021",
+          "sha": "36d01024557434654e94f769a81913b6a5a5429c",
+          "http_status": 200,
+          "body": {
+            "status": "ok"
+          }
+        },
+        "0020": {
+          "code_rev": "0020",
+          "sha": "4b21e3caf708f63df215959c71e33b6b805f9d20",
+          "http_status": 503,
+          "body": {
+            "request_id": "c8821fed-cfef-43d6-9248-5b960f59dbc5",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "reconciliations": {
+    "step1_pre_0020_at_0018": {
+      "stage": "step1_pre_0020_at_0018",
+      "alembic_version": "version_num\n0018\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n3|1128360|815617|1|1\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n5|815757\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n0\n(1 row)",
+      "content_kid_column": "content_kid_columns\n0\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n0\n(1 row)",
+      "ai_payloads_summary": "total_payloads\n0\n(1 row)"
+    },
+    "step1_after_upgrade_0020": {
+      "stage": "step1_after_upgrade_0020",
+      "alembic_version": "version_num\n0020\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n3|1128360|815617|1|1\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n5|815757\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n0\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|2|1128360|312743\nuser|1|2|1128360|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|3\n(1 row)",
+      "ai_payloads_summary": "total_payloads\n0\n(1 row)"
+    },
+    "step1_after_0020_write": {
+      "stage": "step1_after_0020_write",
+      "alembic_version": "version_num\n0020\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n0\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n1|3\n(1 row)",
+      "ai_payloads_summary": "total_payloads\n0\n(1 row)"
+    },
+    "step1_rollback_0019": {
+      "stage": "step1_rollback_0019",
+      "alembic_version": "version_num\n0019\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n0\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n0\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "ai_payloads_summary": "total_payloads\n0\n(1 row)"
+    },
+    "step1_rollback_0018": {
+      "stage": "step1_rollback_0018",
+      "alembic_version": "version_num\n0018\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n0\n(1 row)",
+      "content_kid_column": "content_kid_columns\n0\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n0\n(1 row)",
+      "ai_payloads_summary": "total_payloads\n0\n(1 row)"
+    },
+    "step1_reupgraded_0020": {
+      "stage": "step1_reupgraded_0020",
+      "alembic_version": "version_num\n0020\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n0\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)",
+      "ai_payloads_summary": "total_payloads\n0\n(1 row)"
+    },
+    "step2_before_workers": {
+      "stage": "step2_before_workers",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|3|0\nsucceeded|1|0\n(2 rows)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|3|24012288|0\nsettled|1|8004096|140\n(2 rows)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|8|64032768\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|48024576|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n3|2|1\n(1 row)"
+    },
+    "step2_pre_old_worker_on_J1": {
+      "stage": "step2_pre_old_worker_on_J1",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|2|0\nsucceeded|2|0\n(2 rows)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|2|16008192|0\nsettled|2|16008192|280\n(2 rows)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|4|32015824\nreserve|8|64032768\nsettle|4|560\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|32016384|560\n(1 row)",
+      "ai_attempts": "attempt_rows\n2\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n2|2|0\n(1 row)"
+    },
+    "step2_post_old_worker_on_J1": {
+      "stage": "step2_post_old_worker_on_J1",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|2|0\nsucceeded|2|0\n(2 rows)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|2|16008192|0\nsettled|2|16008192|280\n(2 rows)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|4|32015824\nreserve|8|64032768\nsettle|4|560\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|32016384|560\n(1 row)",
+      "ai_attempts": "attempt_rows\n2\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n2|2|0\n(1 row)"
+    },
+    "step3_pre_fence_attempt": {
+      "stage": "step3_pre_fence_attempt",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|1|0\nsucceeded|3|0\n(2 rows)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|8004096|0\nsettled|3|24012288|420\n(2 rows)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|6|48023736\nreserve|8|64032768\nsettle|6|840\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|16008192|840\n(1 row)",
+      "ai_attempts": "attempt_rows\n3\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n1|1|0\n(1 row)"
+    },
+    "step3_post_fence_refusal": {
+      "stage": "step3_post_fence_refusal",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nqueued|1|0\nsucceeded|3|0\n(2 rows)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|8004096|0\nsettled|3|24012288|420\n(2 rows)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|6|48023736\nreserve|8|64032768\nsettle|6|840\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|16008192|840\n(1 row)",
+      "ai_attempts": "attempt_rows\n3\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n1|1|0\n(1 row)"
+    },
+    "step3_at_0020_after_L2": {
+      "stage": "step3_at_0020_after_L2",
+      "alembic_version": "version_num\n0020\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|5|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|5|40020480|700\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|10|80039560\nreserve|10|80040960\nsettle|10|1400\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|1400\n(1 row)",
+      "ai_attempts": "attempt_rows\n5\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n0\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)",
+      "ai_payloads_summary": "total_payloads\n0\n(1 row)"
+    },
+    "step3_final_0021": {
+      "stage": "step3_final_0021",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|5|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|5|40020480|700\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|10|80039560\nreserve|10|80040960\nsettle|10|1400\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|1400\n(1 row)",
+      "ai_attempts": "attempt_rows\n5\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n0|0|0\n(1 row)"
+    },
+    "final_before_shutdown": {
+      "stage": "final_before_shutdown",
+      "alembic_version": "version_num\n0021\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381605|1068862|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069058\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|6|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|6|48024576|840\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|12|96047472\nreserve|12|96049152\nsettle|12|1680\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|1680\n(1 row)",
+      "ai_attempts": "attempt_rows\n6\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "ai_payloads_image_column": "image_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381605|312743\nuser|1|3|1381605|312743\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)",
+      "ai_payloads_summary": "total_payloads|jpeg_v1_payloads|json_payloads\n0|0|0\n(1 row)"
+    }
+  },
+  "step4_non_caddy": {
+    "caddy_tls_status": "SKIPPED_BLOCKED (caddy and docker not installed on host)",
+    "trusted_proxy_forwarded_allow_127_0_0_1": {
+      "198.51.100.11": 1,
+      "198.51.100.22": 1,
+      "127.0.0.1": 0
+    },
+    "untrusted_proxy_forwarded_allow_172_30_47_1": {
+      "spoofed_203.0.113.99": 0,
+      "actual_127.0.0.1": 1
+    },
+    "concurrent_verify_status_counts": {
+      "429": 15,
+      "200": 1
+    },
+    "entry_429_retry_after": [
+      "5"
+    ],
+    "pg_stat_activity_during_api": "state|count\nactive|1\nidle|2\n(2 rows)",
+    "http_event_count": 21,
+    "http_event_samples": [
+      {
+        "event": "http",
+        "request_id": "abf04e49-1852-43a9-afa9-1aa151598d3a",
+        "method": "GET",
+        "route": "/health/live",
+        "status": 200,
+        "duration_ms": 4.4
+      },
+      {
+        "event": "http",
+        "request_id": "3fb87f2e-f113-4342-8f4a-49f4b41d4e9d",
+        "method": "GET",
+        "route": "/health/ready",
+        "status": 200,
+        "duration_ms": 18.8
+      },
+      {
+        "event": "http",
+        "request_id": "cd3c3f2c-dbcd-4a91-b55e-43f9a3979a7c",
+        "method": "POST",
+        "route": "/v1/auth/login",
+        "status": 401,
+        "duration_ms": 23.7
+      },
+      {
+        "event": "http",
+        "request_id": "227bae7f-482f-46d3-8121-e4b744058b59",
+        "method": "POST",
+        "route": "/v1/auth/login",
+        "status": 401,
+        "duration_ms": 14.5
+      },
+      {
+        "event": "http",
+        "request_id": "89cceb9e-ae30-43de-910c-efac18a74048",
+        "method": "POST",
+        "route": "/v1/sync/photos/verify",
+        "status": 429,
+        "duration_ms": 0.0
+      },
+      {
+        "event": "http",
+        "request_id": "378c8bd4-1687-4c38-9d98-c4ce7e7c3da1",
+        "method": "POST",
+        "route": "/v1/sync/photos/verify",
+        "status": 429,
+        "duration_ms": 0.0
+      },
+      {
+        "event": "http",
+        "request_id": "daef503b-3f63-4814-ae9f-29ce16f4ea20",
+        "method": "POST",
+        "route": "/v1/sync/photos/verify",
+        "status": 429,
+        "duration_ms": 0.0
+      },
+      {
+        "event": "http",
+        "request_id": "4270ee62-dc7a-4455-a156-7450eb9457de",
+        "method": "POST",
+        "route": "/v1/sync/photos/verify",
+        "status": 429,
+        "duration_ms": 0.0
+      }
+    ],
+    "worker_timing_stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"1fd4ba1e-4d29-4e0d-9636-15249596f48a\", \"kind\": \"recognition\", \"queue_wait_ms\": 415}\n{\"event\": \"worker_finished\", \"request_id\": \"1fd4ba1e-4d29-4e0d-9636-15249596f48a\", \"kind\": \"recognition\", \"provider_latency_ms\": 0, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  "pytest_pg17": {
+    "exit_code": 0,
+    "summary_line": "======================= 38 passed, 2 warnings in 15.87s ========================"
+  },
+  "final_state": {
+    "compose_project": null,
+    "docker_containers": "none (docker unavailable)",
+    "docker_volumes": "none (docker unavailable)",
+    "isolated_pg17_stop_exit_code": 0,
+    "isolated_pg17_status_exit_code": 3,
+    "isolated_pg17_status_output": "pg_ctl: no server running",
+    "temp_lab_cleaned": true
+  },
+  "step2_worker_checks": {
+    "L1_id": "9e6beefd-2803-41d6-bfb7-d4ce04c711b9",
+    "J1_id": "a6b474d6-cb95-428f-8237-0e6e50c0b0c9",
+    "J2_id": "f209b956-3e5f-417a-b94e-e8393c5ba59a",
+    "new_worker_L1": {
+      "result": {
+        "worked": true,
+        "fault": null
+      },
+      "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"9e6beefd-2803-41d6-bfb7-d4ce04c711b9\", \"kind\": \"recognition\", \"queue_wait_ms\": 2937}\n{\"event\": \"worker_finished\", \"request_id\": \"9e6beefd-2803-41d6-bfb7-d4ce04c711b9\", \"kind\": \"recognition\", \"provider_latency_ms\": 0, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+    },
+    "old_worker_J1_blocked": {
+      "result": {
+        "worked": false,
+        "fault": {
+          "status": 503,
+          "code": "content_unavailable"
+        }
+      },
+      "stderr": ""
+    },
+    "new_worker_J1_after_lease_recovery": {
+      "result": {
+        "worked": true,
+        "fault": null
+      },
+      "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"a6b474d6-cb95-428f-8237-0e6e50c0b0c9\", \"kind\": \"recognition\", \"queue_wait_ms\": 201690}\n{\"event\": \"worker_finished\", \"request_id\": \"a6b474d6-cb95-428f-8237-0e6e50c0b0c9\", \"kind\": \"recognition\", \"provider_latency_ms\": 0, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+    },
+    "task_states": "id|state|error_code|fence\n9e6beefd-2803-41d6-bfb7-d4ce04c711b9|succeeded||1\na6b474d6-cb95-428f-8237-0e6e50c0b0c9|succeeded||3\nf209b956-3e5f-417a-b94e-e8393c5ba59a|queued||0\n(3 rows)"
+  }
+}

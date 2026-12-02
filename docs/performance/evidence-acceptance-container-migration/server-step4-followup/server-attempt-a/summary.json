@@ -1,0 +1,69 @@
+{
+  "status": "FAILED",
+  "pinned_source": "36d01024557434654e94f769a81913b6a5a5429c",
+  "started_ns": 1796187421053982590,
+  "host_before": {
+    "containers": [
+      "247941d6286f846f6f5b71e7fa78ca02ae573ce8289d2c704954a3cea2a77a42|true|2026-11-27T08:48:43.468816862Z",
+      "43770730c4587fcb8174493e5d6ce01a86cd7353c18e945a0c7617d97bc47362|true|2026-11-26T07:50:20.779632512Z",
+      "94b19e31ceaaf7d4b894cb2bf24951324d56e5bc46b6ac3c5d82fd408d1739fb|true|2026-11-27T08:52:14.582156688Z",
+      "b1529e1f2b42821bc78e5440934ec35e371aa5c40c6d3f5ca9abbb91a6731648|true|2026-11-26T07:50:17.09299728Z",
+      "d040b718d79accd8832b4b8db17458506fdb1842024658f1ff3fddc2c2c052a8|true|2026-11-26T07:49:30.324414258Z",
+      "de55c7f571eb08f7ba03222639b9a06933150cd9b7e2d94b017854654d6c70d0|true|2026-11-26T08:25:03.135889823Z"
+    ],
+    "listener": "LISTEN 0 4096 *:443 *:* users:((\"caddy\",pid=61171,fd=4))"
+  },
+  "preflight_uptime": "04:57:01 up 9 days, 22:56,  1 user,  load average: 0.20, 0.29, 0.34",
+  "pinned_images": {
+    "qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba": "sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba",
+    "postgres@sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad": "sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad"
+  },
+  "source_archive_sha256": "141c535197dc8d0f8f498b6f95e776d12aa3428307a224cc08c2e120617f025d",
+  "isolation": {
+    "project": "qingshi-accept-d4-9897f8fd",
+    "work_dir": "/tmp/qingshi-accept-d4-9897f8fd-denyxfsp",
+    "subnet": "172.30.92.0/24",
+    "gateway": "172.30.92.1",
+    "api_port": 39879,
+    "tls_port": 38263,
+    "network_id": "4e0c31fe96ddd990e899a6e5274591cc1b1a38a6455dd739bc24734edcd52001",
+    "db_container_id": "3ddf4793826cefd68db7ae2b99895b996e210cd4fa5be6332c60ba4e4123d006",
+    "pg_volume": "qingshi-accept-d4-9897f8fd_pgdata"
+  },
+  "alembic_version": "0021",
+  "error": "Command failed [setup.authorize_dispatch] rc=1\nstdout=\nstderr=dispatch_isolated",
+  "cleanup": {
+    "project": "qingshi-accept-d4-9897f8fd",
+    "work_dir_realpath": "/tmp/qingshi-accept-d4-9897f8fd-denyxfsp",
+    "ownership_verified": true,
+    "db_stop_verified": true,
+    "ownership_reverified_before_down": true,
+    "registered_network_id": "4e0c31fe96ddd990e899a6e5274591cc1b1a38a6455dd739bc24734edcd52001",
+    "stop_called": true,
+    "down_v_called": true,
+    "work_dir_deleted": true,
+    "scene_preserved": false,
+    "stop_exit_code": 0,
+    "db_inspect_exit_code": 0,
+    "db_inspect_output": "false|exited|0",
+    "running_check_exit_code": 0,
+    "running_project_containers": "",
+    "down_v_exit_code": 0,
+    "residual_containers": "",
+    "residual_volumes": "",
+    "residual_networks": ""
+  },
+  "host_after": {
+    "containers": [
+      "247941d6286f846f6f5b71e7fa78ca02ae573ce8289d2c704954a3cea2a77a42|true|2026-11-27T08:48:43.468816862Z",
+      "43770730c4587fcb8174493e5d6ce01a86cd7353c18e945a0c7617d97bc47362|true|2026-11-26T07:50:20.779632512Z",
+      "94b19e31ceaaf7d4b894cb2bf24951324d56e5bc46b6ac3c5d82fd408d1739fb|true|2026-11-27T08:52:14.582156688Z",
+      "b1529e1f2b42821bc78e5440934ec35e371aa5c40c6d3f5ca9abbb91a6731648|true|2026-11-26T07:50:17.09299728Z",
+      "d040b718d79accd8832b4b8db17458506fdb1842024658f1ff3fddc2c2c052a8|true|2026-11-26T07:49:30.324414258Z",
+      "de55c7f571eb08f7ba03222639b9a06933150cd9b7e2d94b017854654d6c70d0|true|2026-11-26T08:25:03.135889823Z"
+    ],
+    "listener": "LISTEN 0 4096 *:443 *:* users:((\"caddy\",pid=61171,fd=4))"
+  },
+  "host_preserved": true,
+  "ended_ns": 1796187435184917726
+}

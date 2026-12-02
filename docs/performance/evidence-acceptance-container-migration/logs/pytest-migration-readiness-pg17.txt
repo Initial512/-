@@ -1,0 +1,58 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.16, pytest-8.3.5, pluggy-1.7.0 -- <HOME>/Desktop/AI健康APP/backend/.venv/bin/python
+rootdir: <ISOLATED_LAB>/src-0021/backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 38 items
+
+tests/test_migration.py::test_migration PASSED                           [  2%]
+tests/test_migration.py::test_queue_and_auth_cleanup_indexes_downgrade PASSED [  5%]
+tests/test_migration.py::test_attempt_history_indexes_preserve_rows_during_upgrade_and_downgrade PASSED [  7%]
+tests/test_migration.py::test_agreement_upgrade_preserves_existing_account_and_ai_rows PASSED [ 10%]
+tests/test_migration.py::test_photo_quota_upgrade_backfills_counters_and_preserves_legacy_rows PASSED [ 13%]
+tests/test_migration.py::test_0018_upgrade_and_rollback_readiness_preserves_history_and_ledger PASSED [ 15%]
+tests/test_migration.py::test_0020_postgresql_write_fence_upgrade_rollback_and_readiness PASSED [ 18%]
+tests/test_migration.py::test_0021_jpeg_payload_switch_and_rollback_sqlite PASSED [ 21%]
+tests/test_migration.py::test_0021_jpeg_payload_switch_and_rollback_postgresql PASSED [ 23%]
+tests/test_migration.py::test_0021_downgrade_guard_sqlite PASSED         [ 26%]
+tests/test_migration.py::test_0021_downgrade_guard_postgresql PASSED     [ 28%]
+tests/test_readiness.py::test_ttl_cold_steady_and_expiry_sql_counts PASSED [ 31%]
+tests/test_readiness.py::test_live_and_contract_unchanged PASSED         [ 34%]
+tests/test_readiness.py::test_concurrent_refresh_is_merged[False] PASSED [ 36%]
+tests/test_readiness.py::test_concurrent_refresh_is_merged[True] PASSED  [ 39%]
+tests/test_readiness.py::test_database_outage_detected_immediately_and_recovers PASSED [ 42%]
+tests/test_readiness.py::test_vault_missing_detected_immediately_and_recovers PASSED [ 44%]
+tests/test_readiness.py::test_revision_mismatch_detected_immediately_and_recovers[['0019']] PASSED [ 47%]
+tests/test_readiness.py::test_revision_mismatch_detected_immediately_and_recovers[[]] PASSED [ 50%]
+tests/test_readiness.py::test_revision_mismatch_detected_immediately_and_recovers[['0021', '0019']] PASSED [ 52%]
+tests/test_readiness.py::test_revision_mismatch_detected_immediately_and_recovers[['0022']] PASSED [ 55%]
+tests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[column:ai_payloads.image] PASSED [ 57%]
+tests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[column:health_sync_consents.photo_receipt] PASSED [ 60%]
+tests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[column:meal_photo_backups.content_kid] PASSED [ 63%]
+tests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[table:health_sync_heads] PASSED [ 65%]
+tests/test_readiness.py::test_schema_fault_detected_by_ttl_expiry_and_recovers[table:photo_quotas] PASSED [ 68%]
+tests/test_readiness.py::test_schema_fault_on_cold_start_detected_immediately PASSED [ 71%]
+tests/test_readiness.py::test_connection_outage_wins_over_missing_vault PASSED [ 73%]
+tests/test_readiness.py::test_refresh_connection_exit_failure_fails_leader_and_waiters PASSED [ 76%]
+tests/test_readiness.py::test_refresh_started_before_failure_does_not_publish[False] PASSED [ 78%]
+tests/test_readiness.py::test_refresh_started_before_failure_does_not_publish[True] PASSED [ 81%]
+tests/test_readiness.py::test_recovery_refresh_waits_for_stale_refresh PASSED [ 84%]
+tests/test_readiness.py::test_recovery_wait_leaves_pool_slot_for_requests PASSED [ 86%]
+tests/test_readiness.py::test_failed_recovery_return_keeps_waiting_for_stale_refresh PASSED [ 89%]
+tests/test_readiness.py::test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[plain] PASSED [ 92%]
+tests/test_readiness.py::test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[reinvalidated] PASSED [ 94%]
+tests/test_readiness.py::test_two_failed_middle_rounds_keep_waiting_for_stale_refresh[immediate] PASSED [ 97%]
+tests/test_readiness.py::test_two_failed_middle_rounds_keep_waiting_for_stale_refresh[delayed-checkin] PASSED [100%]
+
+=============================== warnings summary ===============================
+../../../../..<HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  <HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_readiness.py::test_recovery_wait_leaves_pool_slot_for_requests
+  <HOME>/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 38 passed, 2 warnings in 15.87s ========================
+

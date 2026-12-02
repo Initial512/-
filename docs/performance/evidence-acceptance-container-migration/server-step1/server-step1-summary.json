@@ -1,0 +1,503 @@
+{
+  "mode": "official_server_container_acceptance_step1",
+  "timestamp_utc": "2026-12-02T04:25:46Z",
+  "compose_project": "qingshi-accept-d1-1e8c89bb",
+  "isolation": {
+    "subnet": "172.30.91.0/24",
+    "gateway": "172.30.91.1",
+    "loopback_api_port": 36123,
+    "postgres_image": "postgres@sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad",
+    "python_base_digest": "sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db",
+    "photo_upload_concurrency": 4,
+    "photo_account_concurrency": 1,
+    "chunk_bytes": 196608
+  },
+  "pinned_sources": {
+    "0018": "615d153a0cd79ffb1180dafdc0c6eae870738a93",
+    "0020": "4b21e3caf708f63df215959c71e33b6b805f9d20"
+  },
+  "pinned_images": {
+    "0018": {
+      "tag": "qingshi-accept-d1:0018-615d153",
+      "id": "sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+      "ref": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+      "repo_digests": [
+        "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216"
+      ],
+      "repo_tags": [
+        "qingshi-accept-d1:0018-615d153"
+      ]
+    },
+    "0020": {
+      "tag": "qingshi-accept-d1:0020-4b21e3c",
+      "id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+      "ref": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+      "repo_digests": [
+        "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105"
+      ],
+      "repo_tags": [
+        "qingshi-accept-d1:0020-4b21e3c"
+      ]
+    },
+    "postgres": {
+      "ref": "postgres@sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad"
+    }
+  },
+  "preflight_checks": {
+    "isolated_compose_config_0020": {
+      "exit_code": 0,
+      "verified": true,
+      "image_ref": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+      "subnet": "172.30.91.0/24",
+      "api_port": 36123
+    },
+    "isolated_compose_config_0018": {
+      "exit_code": 0,
+      "verified": true,
+      "image_ref": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+      "subnet": "172.30.91.0/24",
+      "api_port": 36123
+    },
+    "effective_settings": {
+      "photo_upload_concurrency": 4,
+      "chunk_bytes": 196608,
+      "max_photo_bytes": 8388608,
+      "photo_request_bytes": 270336,
+      "db_pool_size": 10,
+      "db_max_overflow": 10,
+      "peer_body_concurrency": 32,
+      "preauth_concurrency": 32
+    }
+  },
+  "stages": [
+    {
+      "stage": "1_0018_initial",
+      "db_revision": "0018",
+      "active_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+      "containers": [
+        {
+          "service": "api",
+          "container_id": "f598f3f9bc24",
+          "image_id": "sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "config_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "status": "running"
+        },
+        {
+          "service": "worker",
+          "container_id": "09f70aada2b8",
+          "image_id": "sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "config_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "status": "running"
+        },
+        {
+          "service": "account-maintenance",
+          "container_id": "82478fc98354",
+          "image_id": "sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "config_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "status": "running"
+        }
+      ],
+      "readiness": {
+        "0018": {
+          "status": 200,
+          "body": {
+            "status": "ok"
+          }
+        }
+      }
+    },
+    {
+      "stage": "2_intermediate_0019",
+      "db_revision": "0019",
+      "writers_kept_stopped": true,
+      "readiness": {
+        "0020": {
+          "image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "container": {
+            "service": "api",
+            "container_id": "34af082fdbe4",
+            "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+            "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+            "status": "running"
+          },
+          "status": 503,
+          "body": {
+            "request_id": "dea377c6-2cab-4486-b37e-e4e3239abb7b",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        },
+        "0018": {
+          "image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "container": {
+            "service": "api",
+            "container_id": "2df421468670",
+            "image_id": "sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+            "config_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+            "status": "running"
+          },
+          "status": 503,
+          "body": {
+            "request_id": "49747f68-377b-408c-9d9f-21d4d746c40f",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "3_upgraded_0020",
+      "db_revision": "0020",
+      "active_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+      "containers": [
+        {
+          "service": "api",
+          "container_id": "61c8bbd0e330",
+          "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "status": "running"
+        },
+        {
+          "service": "worker",
+          "container_id": "6c2044ea8b95",
+          "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "status": "running"
+        },
+        {
+          "service": "account-maintenance",
+          "container_id": "ec29766f07c0",
+          "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "status": "running"
+        }
+      ],
+      "readiness": {
+        "0020": {
+          "image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "status": 200,
+          "body": {
+            "status": "ok"
+          }
+        },
+        "0018": {
+          "image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "container": {
+            "service": "api",
+            "container_id": "2df421468670",
+            "image_id": "sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+            "config_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+            "status": "running"
+          },
+          "status": 503,
+          "body": {
+            "request_id": "7ab662f7-0fae-4e64-83f8-7272deba8c7a",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "4_rollback_0019",
+      "db_revision": "0019",
+      "writers_kept_stopped": true,
+      "readiness": {
+        "0020": {
+          "image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "container": {
+            "service": "api",
+            "container_id": "61c8bbd0e330",
+            "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+            "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+            "status": "running"
+          },
+          "status": 503,
+          "body": {
+            "request_id": "dfe34e4e-7283-4145-810a-f35f6129c2c0",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "5_rollback_0018",
+      "db_revision": "0018",
+      "active_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+      "containers": [
+        {
+          "service": "api",
+          "container_id": "3636425fc867",
+          "image_id": "sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "config_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "status": "running"
+        },
+        {
+          "service": "worker",
+          "container_id": "b26012b7d5f8",
+          "image_id": "sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "config_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "status": "running"
+        },
+        {
+          "service": "account-maintenance",
+          "container_id": "defd79681ef4",
+          "image_id": "sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "config_image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "status": "running"
+        }
+      ],
+      "readiness": {
+        "0018": {
+          "image": "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+          "status": 200,
+          "body": {
+            "status": "ok"
+          }
+        },
+        "0020": {
+          "image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "container": {
+            "service": "api",
+            "container_id": "61c8bbd0e330",
+            "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+            "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+            "status": "running"
+          },
+          "status": 503,
+          "body": {
+            "request_id": "1738f1dc-acef-4653-ae40-341559aa7645",
+            "error": {
+              "code": "schema_not_ready",
+              "message": "schema_not_ready",
+              "retryable": false,
+              "delivery": "not_sent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "stage": "6_reupgraded_0020",
+      "db_revision": "0020",
+      "active_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+      "containers": [
+        {
+          "service": "api",
+          "container_id": "47a0f6260369",
+          "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "status": "running"
+        },
+        {
+          "service": "worker",
+          "container_id": "f856dc6ce16b",
+          "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "status": "running"
+        },
+        {
+          "service": "account-maintenance",
+          "container_id": "4a60955d5975",
+          "image_id": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "config_image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "status": "running"
+        }
+      ],
+      "readiness": {
+        "0020": {
+          "image": "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105",
+          "status": 200,
+          "body": {
+            "status": "ok"
+          }
+        }
+      }
+    }
+  ],
+  "reconciliations": {
+    "1_pre_0020_at_0018": {
+      "stage": "1_pre_0020_at_0018",
+      "alembic_version": "version_num\n0018\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n3|1127928|815491|1|1\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n5|815631\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n0\n(1 row)",
+      "content_kid_column": "content_kid_columns\n0\n(1 row)"
+    },
+    "2_intermediate_0019": {
+      "stage": "2_intermediate_0019",
+      "alembic_version": "version_num\n0019\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n3|1127928|815491|1|1\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n5|815631\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n0\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|2|1127928|312437\nuser|1|2|1127928|312437\n(2 rows)"
+    },
+    "3a_after_upgrade_0020": {
+      "stage": "3a_after_upgrade_0020",
+      "alembic_version": "version_num\n0020\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n3|1127928|815491|1|1\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n5|815631\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|2|1127928|312437\nuser|1|2|1127928|312437\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|3\n(1 row)"
+    },
+    "3b_after_0020_write": {
+      "stage": "3b_after_0020_write",
+      "alembic_version": "version_num\n0020\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381273|1068836|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069032\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381273|312437\nuser|1|3|1381273|312437\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n1|3\n(1 row)"
+    },
+    "4_rollback_0019": {
+      "stage": "4_rollback_0019",
+      "alembic_version": "version_num\n0019\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381273|1068836|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069032\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n0\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381273|312437\nuser|1|3|1381273|312437\n(2 rows)"
+    },
+    "5_rollback_0018": {
+      "stage": "5_rollback_0018",
+      "alembic_version": "version_num\n0018\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381273|1068836|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069032\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n0\n(1 row)",
+      "content_kid_column": "content_kid_columns\n0\n(1 row)"
+    },
+    "6_reupgraded_0020": {
+      "stage": "6_reupgraded_0020",
+      "alembic_version": "version_num\n0020\n(1 row)",
+      "meal_photo_backups": "photo_rows|byte_size|received|deleted_rows|verified_rows\n4|1381273|1068836|1|2\n(1 row)",
+      "meal_photo_chunks": "chunk_rows|content_bytes\n7|1069032\n(1 row)",
+      "ai_requests": "state|req_rows|errored_rows\nsucceeded|1|0\n(1 row)",
+      "ai_reservations": "state|reservation_rows|reserved_amount|actual_amount\nsettled|1|8004096|140\n(1 row)",
+      "cost_ledger": "event|ledger_rows|ledger_amount\nrelease|2|16007912\nreserve|2|16008192\nsettle|2|280\n(3 rows)",
+      "budget_accounts": "accounts|reserved_sum|spent_sum\n2|0|280\n(1 row)",
+      "ai_attempts": "attempt_rows\n1\n(1 row)",
+      "photo_quotas_exists": "exists_count\n1\n(1 row)",
+      "content_kid_column": "content_kid_columns\n1\n(1 row)",
+      "photo_quotas": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|3|1381273|312437\nuser|1|3|1381273|312437\n(2 rows)",
+      "content_kid_non_null": "with_kid|without_kid\n0|4\n(1 row)"
+    }
+  },
+  "usability_checks": {
+    "at_0020_upgrade": {
+      "legacy_photo_verify_confirmed": [
+        "9b8e3472-f3fc-476e-a581-7ecc2398d17e"
+      ],
+      "legacy_photo_download_sha256_match": true,
+      "new_0020_photo_complete": true
+    },
+    "at_0018_rollback": {
+      "photos_verify_confirmed_count": 2,
+      "legacy_photo_download_sha256_match": true,
+      "photo0020_download_sha256_match": true,
+      "baseline_ai_request_state": "succeeded"
+    },
+    "at_0020_reupgrade": {
+      "legacy_photo_download_sha256_match": true,
+      "baseline_ai_request_state": "succeeded"
+    }
+  },
+  "cleanup": {
+    "project": "qingshi-accept-d1-1e8c89bb",
+    "db_stop_verified": true,
+    "scene_preserved_on_failure": false,
+    "stop_exit_code": 0,
+    "db_inspect_after_stop": "false|exited|0",
+    "running_project_containers_after_stop": "",
+    "down_v_exit_code": 0,
+    "residual_containers": "",
+    "residual_volumes": "",
+    "residual_networks": "",
+    "existing_running_containers": [
+      "qingshi-vc63-azure-f6fd32d2-api\tUp 4 days\t127.0.0.1:18463->8000/tcp",
+      "qingshi-vc63-azure-f6fd32d2-db\tUp 4 days\t5432/tcp",
+      "qingshi-stage-worker-1\tUp 5 days\t",
+      "qingshi-stage-account-maintenance-1\tUp 5 days\t",
+      "qingshi-stage-api-1\tUp 5 days (healthy)\t127.0.0.1:18042->8000/tcp",
+      "qingshi-stage-db-1\tUp 5 days (healthy)\t5432/tcp"
+    ],
+    "ephemeral_work_dir_removed": true,
+    "retained_pinned_images_for_next_step": [
+      "qingshi-accept-d1@sha256:1967a45adb2b289c5df10c587d4ee78499b9d8ad1ae044d133de77d4d2c7c216",
+      "qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105"
+    ]
+  },
+  "overall_status": "PASSED",
+  "fixtures": {
+    "verified.jpg": {
+      "bytes": 618883,
+      "sha256": "28b478eaa6fc612a12cdbbbd31cd44246dd89d0b0c2daf47124ecd31a7e312bd"
+    },
+    "deleted.jpg": {
+      "bytes": 380264,
+      "sha256": "8135df269cc75c510f939ad2a1e87fa589ef4f38648dca3f20d65d577b7e3a7d"
+    },
+    "pending.jpg": {
+      "bytes": 509045,
+      "sha256": "a525c027bd8ec0257a28e5ac8717fc845e329e7eaeb0aaad2cda5d27e357e9c2"
+    },
+    "photo0020.jpg": {
+      "bytes": 253345,
+      "sha256": "b7e7069729189fa80f5f0aaeabd6f9fbffa3cbdf4f2a2e89644edc6619efdd80"
+    },
+    "ai0018.jpg": {
+      "bytes": 665,
+      "sha256": "3d648f332d18d604f0bf1ccbc0b35c038be85d1cac705e561b72a137de8f96cc"
+    }
+  }
+}

@@ -1,0 +1,341 @@
+{
+  "suite": "p1_p2_lifecycle_regressions",
+  "total": 8,
+  "passed": 8,
+  "failed": 0,
+  "cases": [
+    {
+      "name": "p1_existing_compose_resource_preflight",
+      "status": "PASSED",
+      "refused": true,
+      "error": "Refusing to start: pre-existing Docker resources match project 'qingshi-accept-d24-dup': {'p1.pre_containers_label': 'existing-cid-111', 'p1.pre_volumes_name': 'qingshi-accept-d24-dup_pgdata'}",
+      "temp_dir_created": false,
+      "calls": [
+        {
+          "label": "p1.pre_containers_label",
+          "cmd": [
+            "docker",
+            "ps",
+            "-aq",
+            "--filter",
+            "label=com.docker.compose.project=qingshi-accept-d24-dup"
+          ]
+        },
+        {
+          "label": "p1.pre_containers_name",
+          "cmd": [
+            "docker",
+            "ps",
+            "-aq",
+            "--filter",
+            "name=^/qingshi-accept-d24-dup[-_]"
+          ]
+        },
+        {
+          "label": "p1.pre_volumes_label",
+          "cmd": [
+            "docker",
+            "volume",
+            "ls",
+            "-q",
+            "--filter",
+            "label=com.docker.compose.project=qingshi-accept-d24-dup"
+          ]
+        },
+        {
+          "label": "p1.pre_volumes_name",
+          "cmd": [
+            "docker",
+            "volume",
+            "ls",
+            "-q",
+            "--filter",
+            "name=^qingshi-accept-d24-dup_"
+          ]
+        },
+        {
+          "label": "p1.pre_networks_label",
+          "cmd": [
+            "docker",
+            "network",
+            "ls",
+            "-q",
+            "--filter",
+            "label=com.docker.compose.project=qingshi-accept-d24-dup"
+          ]
+        },
+        {
+          "label": "p1.pre_networks_name",
+          "cmd": [
+            "docker",
+            "network",
+            "ls",
+            "-q",
+            "--filter",
+            "name=^qingshi-accept-d24-dup_"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "p1_unowned_container_before_cleanup",
+      "status": "PASSED",
+      "cleanup_ok": false,
+      "stop_calls": 0,
+      "down_v_calls": 0,
+      "work_dir_preserved": true,
+      "info": {
+        "project": "qingshi-accept-d24-a79a533e",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-p1b/qingshi-accept-d24-a79a533e-9iofmmza",
+        "ownership_verified": false,
+        "db_stop_verified": false,
+        "ownership_reverified_before_down": false,
+        "registered_network_id": null,
+        "stop_called": false,
+        "down_v_called": false,
+        "work_dir_deleted": false,
+        "scene_preserved": true,
+        "error": "Refusing cleanup: unexpected container unowned-foreign-cid-999 found under project qingshi-accept-d24-a79a533e (not owned by this run)"
+      }
+    },
+    {
+      "name": "p1_path_alias_to_existing_dir",
+      "status": "PASSED",
+      "cleanup_ok": false,
+      "stop_calls": 0,
+      "down_v_calls": 0,
+      "existing_dir_intact": true,
+      "sentinel_intact": true,
+      "info": {
+        "project": "qingshi-accept-d24-bd2617b3",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-p1c/qingshi-accept-d24-bd2617b3-lpde807r",
+        "ownership_verified": false,
+        "db_stop_verified": false,
+        "ownership_reverified_before_down": false,
+        "registered_network_id": null,
+        "stop_called": false,
+        "down_v_called": false,
+        "work_dir_deleted": false,
+        "scene_preserved": true,
+        "error": "Refusing cleanup: work_dir path is a symlink/alias: <REGRESSION_SANDBOX>/tmp-p1c/alias-to-existing"
+      }
+    },
+    {
+      "name": "p2_db_nonzero_exit_137",
+      "status": "PASSED",
+      "cleanup_ok": false,
+      "stop_calls": 1,
+      "down_v_calls": 0,
+      "work_dir_preserved": true,
+      "diag_preserved": true,
+      "info": {
+        "project": "qingshi-accept-d24-fa4ff0a7",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-p2a/qingshi-accept-d24-fa4ff0a7-y38hie2l",
+        "ownership_verified": true,
+        "db_stop_verified": false,
+        "ownership_reverified_before_down": false,
+        "registered_network_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "stop_called": true,
+        "down_v_called": false,
+        "work_dir_deleted": false,
+        "scene_preserved": true,
+        "stop_exit_code": 0,
+        "db_inspect_exit_code": 0,
+        "db_inspect_output": "false|exited|137",
+        "error": "DB did not exit cleanly with code 0 (expected 'false|exited|0', got 'false|exited|137')"
+      }
+    },
+    {
+      "name": "p2_db_status_check_failed",
+      "status": "PASSED",
+      "cleanup_ok": false,
+      "stop_calls": 1,
+      "down_v_calls": 0,
+      "work_dir_preserved": true,
+      "info": {
+        "project": "qingshi-accept-d24-9a35f4cd",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-p2b/qingshi-accept-d24-9a35f4cd-958ttl6d",
+        "ownership_verified": true,
+        "db_stop_verified": false,
+        "ownership_reverified_before_down": false,
+        "registered_network_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "stop_called": true,
+        "down_v_called": false,
+        "work_dir_deleted": false,
+        "scene_preserved": true,
+        "stop_exit_code": 0,
+        "db_inspect_exit_code": 1,
+        "db_inspect_output": "",
+        "error": "DB status inspect failed rc=1: Error: No such object"
+      }
+    },
+    {
+      "name": "normal_exit_0_control",
+      "status": "PASSED",
+      "cleanup_ok": true,
+      "stop_calls": 1,
+      "down_v_calls": 1,
+      "work_dir_deleted": true,
+      "external_output_intact": true,
+      "info": {
+        "project": "qingshi-accept-d24-bc60153c",
+        "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-ctrl/qingshi-accept-d24-bc60153c-s0h_k2ie",
+        "ownership_verified": true,
+        "db_stop_verified": true,
+        "ownership_reverified_before_down": true,
+        "registered_network_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "stop_called": true,
+        "down_v_called": true,
+        "work_dir_deleted": true,
+        "scene_preserved": false,
+        "stop_exit_code": 0,
+        "db_inspect_exit_code": 0,
+        "db_inspect_output": "false|exited|0",
+        "running_check_exit_code": 0,
+        "running_project_containers": "",
+        "down_v_exit_code": 0,
+        "residual_containers": "",
+        "residual_volumes": "",
+        "residual_networks": "",
+        "residual_network_names": ""
+      }
+    },
+    {
+      "name": "p1_unowned_network_before_stop",
+      "status": "PASSED",
+      "variants": [
+        {
+          "variant": "unregistered",
+          "cleanup_exit_code": 1,
+          "stop_calls": 0,
+          "down_v_calls": 0,
+          "work_dir_preserved": true,
+          "info": {
+            "project": "mock-network-test",
+            "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-before_stop-unregistered/mock-network-test-ysek0ojr",
+            "ownership_verified": false,
+            "db_stop_verified": false,
+            "ownership_reverified_before_down": false,
+            "registered_network_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stop_called": false,
+            "down_v_called": false,
+            "work_dir_deleted": false,
+            "scene_preserved": true,
+            "error": "Refusing cleanup: network label mismatch for mock-network-test: registered=['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'], found=['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']"
+          }
+        },
+        {
+          "variant": "same_name_different_id",
+          "cleanup_exit_code": 1,
+          "stop_calls": 0,
+          "down_v_calls": 0,
+          "work_dir_preserved": true,
+          "info": {
+            "project": "mock-network-test",
+            "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-before_stop-same_name_different_id/mock-network-test-1skrdq_x",
+            "ownership_verified": false,
+            "db_stop_verified": false,
+            "ownership_reverified_before_down": false,
+            "registered_network_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stop_called": false,
+            "down_v_called": false,
+            "work_dir_deleted": false,
+            "scene_preserved": true,
+            "error": "Refusing cleanup: network name mismatch for mock-network-test: registered=['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'], found=['bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']"
+          }
+        },
+        {
+          "variant": "wrong_project_label",
+          "cleanup_exit_code": 1,
+          "stop_calls": 0,
+          "down_v_calls": 0,
+          "work_dir_preserved": true,
+          "info": {
+            "project": "mock-network-test",
+            "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-before_stop-wrong_project_label/mock-network-test-1uzntv87",
+            "ownership_verified": false,
+            "db_stop_verified": false,
+            "ownership_reverified_before_down": false,
+            "registered_network_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stop_called": false,
+            "down_v_called": false,
+            "work_dir_deleted": false,
+            "scene_preserved": true,
+            "error": "Refusing cleanup: network identity mismatch: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|mock-network-test_default|foreign-project'"
+          }
+        },
+        {
+          "variant": "query_failed",
+          "cleanup_exit_code": 1,
+          "stop_calls": 0,
+          "down_v_calls": 0,
+          "work_dir_preserved": true,
+          "info": {
+            "project": "mock-network-test",
+            "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-before_stop-query_failed/mock-network-test-vfal9u5q",
+            "ownership_verified": false,
+            "db_stop_verified": false,
+            "ownership_reverified_before_down": false,
+            "registered_network_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stop_called": false,
+            "down_v_called": false,
+            "work_dir_deleted": false,
+            "scene_preserved": true,
+            "error": "Network query failed [p1.verify_networks_name] rc=1: network query failed"
+          }
+        },
+        {
+          "variant": "foreign_network_attached",
+          "cleanup_exit_code": 1,
+          "stop_calls": 0,
+          "down_v_calls": 0,
+          "work_dir_preserved": true,
+          "info": {
+            "project": "mock-network-test",
+            "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-before_stop-foreign_network_attached/mock-network-test-258ckf2x",
+            "ownership_verified": false,
+            "db_stop_verified": false,
+            "ownership_reverified_before_down": false,
+            "registered_network_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stop_called": false,
+            "down_v_called": false,
+            "work_dir_deleted": false,
+            "scene_preserved": true,
+            "error": "Refusing cleanup: unexpected attached networks ['bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']"
+          }
+        }
+      ]
+    },
+    {
+      "name": "p1_unowned_network_before_down",
+      "status": "PASSED",
+      "variants": [
+        {
+          "variant": "unregistered",
+          "cleanup_exit_code": 1,
+          "stop_calls": 1,
+          "down_v_calls": 0,
+          "work_dir_preserved": true,
+          "info": {
+            "project": "mock-network-test",
+            "work_dir_realpath": "<REGRESSION_SANDBOX>/tmp-before_down-unregistered/mock-network-test-x14lhe1f",
+            "ownership_verified": true,
+            "db_stop_verified": true,
+            "ownership_reverified_before_down": false,
+            "registered_network_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "stop_called": true,
+            "down_v_called": false,
+            "work_dir_deleted": false,
+            "scene_preserved": true,
+            "stop_exit_code": 0,
+            "db_inspect_exit_code": 0,
+            "db_inspect_output": "false|exited|0",
+            "running_check_exit_code": 0,
+            "running_project_containers": "",
+            "error": "Refusing cleanup: network label mismatch for mock-network-test: registered=['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'], found=['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1423 @@
+[
+  {
+    "label": "p1.pre_containers_label",
+    "command": "sudo -n docker ps -aq --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_containers_name",
+    "command": "sudo -n docker ps -aq --filter name=^/qingshi-accept-d24-a95cdf28[-_]",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_volumes_label",
+    "command": "sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_volumes_name",
+    "command": "sudo -n docker volume ls -q --filter name=^qingshi-accept-d24-a95cdf28_",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_networks_label",
+    "command": "sudo -n docker network ls -q --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p1.pre_networks_name",
+    "command": "sudo -n docker network ls -q --filter name=^qingshi-accept-d24-a95cdf28_",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "preflight.verify_existing_0020_image",
+    "command": "sudo -n docker inspect qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 --format '{{.Id}}|{{json .RepoDigests}}|{{json .RepoTags}}'",
+    "exit_code": 0,
+    "stdout": "sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105|[\"qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105\"]|[\"qingshi-accept-d1:0020-4b21e3c\"]",
+    "stderr": ""
+  },
+  {
+    "label": "build.0021_image",
+    "command": "sudo -n docker build --target runtime -t qingshi-accept-d24:0021-36d0102 <src-0021/backend>",
+    "exit_code": 0,
+    "stdout": "Sending build context to Docker daemon  2.605MB\n\nStep 1/17 : FROM python:3.12.10-slim AS runtime\n ---> fd95fa221297\nStep 2/17 : WORKDIR /app\n ---> Using cache\n ---> a2cb8aadd05e\nStep 3/17 : COPY requirements.lock ./\n ---> Using cache\n ---> c09f8049b413\nStep 4/17 : ARG PIP_INDEX_URL=https://pypi.org/simple\n ---> Using cache\n ---> 8c26afbc6c9f\nStep 5/17 : RUN pip install --require-hashes --no-cache-dir -r requirements.lock\n ---> Using cache\n ---> 70eb80a2721b\nStep 6/17 : COPY app app\n ---> 840ccd60784c\nStep 7/17 : COPY prompts prompts\n ---> ba3b8b4117d2\nStep 8/17 : COPY contracts/deepseek-20261118.json /app/contracts/deepseek-20261118.json\n ---> 15f676c38669\nStep 9/17 : COPY migrations migrations\n ---> 79f0e99b612b\nStep 10/17 : COPY alembic.ini .\n ---> bbd69920bbde\nStep 11/17 : COPY ops/ai_maintenance.py /app/ops/ai_maintenance.py\n ---> bde9892bf272\nStep 12/17 : COPY ops/auth_maintenance.py /app/ops/auth_maintenance.py\n ---> 5def367fb627\nStep 13/17 : COPY ops/reconcile_ai.py /app/ops/reconcile_ai.py\n ---> c715f4e5c15b\nStep 14/17 : COPY ops/photo_quota_check.py /app/ops/photo_quota_check.py\n ---> e162d1a66b13\nStep 15/17 : RUN chmod 0755 migrations/versions && useradd --uid 10001 --create-home app\n ---> Running in 43de0a612357\n ---> Removed intermediate container 43de0a612357\n ---> 707929c5445c\nStep 16/17 : USER app\n ---> Running in a3521f7c3d50\n ---> Removed intermediate container a3521f7c3d50\n ---> f1e3aa71700f\nStep 17/17 : CMD [\"uvicorn\", \"app.main:create_app\", \"--factory\", \"--host\", \"0.0.0.0\", \"--no-access-log\"]\n ---> Running in 42c62cf05e1a\n ---> Removed intermediate container 42c62cf05e1a\n ---> 5525f84ec202\nSuccessfully built 5525f84ec202\nSuccessfully tagged qingshi-accept-d24:0021-36d0102",
+    "stderr": "DEPRECATED: The legacy builder is deprecated and will be removed in a future release.\n            Install the buildx component to build images with BuildKit:\n            https://docs.docker.com/go/buildx/"
+  },
+  {
+    "label": "inspect.0021_image",
+    "command": "sudo -n docker inspect qingshi-accept-d24:0021-36d0102 --format '{{.Id}}|{{json .RepoDigests}}|{{json .RepoTags}}'",
+    "exit_code": 0,
+    "stdout": "sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|[\"qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba\"]|[\"qingshi-accept-d24:0021-36d0102\"]",
+    "stderr": ""
+  },
+  {
+    "label": "setup.chown_private_files",
+    "command": "sudo -n chown 10001:10001 private-state/{content.key,health-content.key,deepseek-state/policy.json,deepseek-key/api.key}",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "preflight.candidate_0021_files",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python api -c '<check 0021 & photo_quota_check.py>'",
+    "exit_code": 0,
+    "stdout": "candidate_0021_files_ok",
+    "stderr": "Network qingshi-accept-d24-a95cdf28_default  Creating\n Network qingshi-accept-d24-a95cdf28_default  Created\n Volume qingshi-accept-d24-a95cdf28_pgdata  Creating\n Volume qingshi-accept-d24-a95cdf28_pgdata  Created"
+  },
+  {
+    "label": "preflight.effective_settings_0021",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python api -c '<verify effective settings>'",
+    "exit_code": 0,
+    "stdout": "{\"photo_upload_concurrency\": 4, \"chunk_bytes\": 196608, \"db_pool_size\": 10, \"db_max_overflow\": 10, \"peer_body_concurrency\": 32, \"preauth_concurrency\": 32, \"provider\": \"deepseek\", \"allow_real_ai\": true}",
+    "stderr": ""
+  },
+  {
+    "label": "setup.generate_fixtures",
+    "command": "sudo -n docker run --rm --pull never --entrypoint python qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba -c '<generate deterministic JPEG fixtures>'",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "setup.up_db",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc up -d --no-build --pull never --wait db",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-db-1  Creating\n Container qingshi-accept-d24-a95cdf28-db-1  Created\n Container qingshi-accept-d24-a95cdf28-db-1  Starting\n Container qingshi-accept-d24-a95cdf28-db-1  Started\n Container qingshi-accept-d24-a95cdf28-db-1  Waiting\n Container qingshi-accept-d24-a95cdf28-db-1  Healthy"
+  },
+  {
+    "label": "setup.inspect_db_cid",
+    "command": "sudo -n docker ps -aq --no-trunc --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28 --filter label=com.docker.compose.service=db",
+    "exit_code": 0,
+    "stdout": "7fc86ce488c116889b98c4a97530c186a4213e018dee9469423d9bd3c59ed9c9",
+    "stderr": ""
+  },
+  {
+    "label": "step2.alembic_upgrade_0020",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc run --rm --no-deps --pull never -T --entrypoint alembic api upgrade 0020",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step2.alembic_current_0020",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc run --rm --no-deps --pull never -T --entrypoint alembic api current",
+    "exit_code": 0,
+    "stdout": "0020 (head)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.seed_cny_real",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance seed-cny-real --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "local AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "step2.grant_budget_global",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance grant-budget --operation-id bd1d4e1c-3915-4f06-96e8-712f593fadf0 --scope global --period 2026-12 --amount-nanos 50000000000 --reviewer acceptance_d24 --reason monthly_allocation --review-ref d24-global-01 --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "grant: bd1d4e1c-3915-4f06-96e8-712f593fadf0\nlocal AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "step2.grant_budget_user_default",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance grant-budget --operation-id 551bb122-68c4-4846-8c77-9bf7d154d225 --scope user_daily_default --period 2026-12-02 --amount-nanos 50000000000 --reviewer acceptance_d24 --reason daily_default --review-ref d24-daily-01 --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "grant: 551bb122-68c4-4846-8c77-9bf7d154d225\nlocal AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "step2.grant_sends_recognition",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance grant-sends --operation-id cb1f7a8c-3ce2-4f3f-81aa-11bf67d8e340 --kind recognition --sends 10 --reviewer acceptance_d24 --reason acceptance_test --review-ref d24-sends-01 --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "send grant: cb1f7a8c-3ce2-4f3f-81aa-11bf67d8e340\nlocal AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "step2.authorize_empty",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.ai_maintenance authorize-empty --confirm-reviewed",
+    "exit_code": 0,
+    "stdout": "local AI maintenance completed",
+    "stderr": ""
+  },
+  {
+    "label": "step2.up_0020_api",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc up -d --no-deps --no-build --pull never api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Creating\n Container qingshi-accept-d24-a95cdf28-api-1  Created\n Container qingshi-accept-d24-a95cdf28-api-1  Starting\n Container qingshi-accept-d24-a95cdf28-api-1  Started"
+  },
+  {
+    "label": "step2.verify_0020_api.ps_q",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc ps -q api",
+    "exit_code": 0,
+    "stdout": "7169a0a56f295770692f92e3b277201ee20a770a1660c3561b26561ebafab769",
+    "stderr": ""
+  },
+  {
+    "label": "step2.verify_0020_api.inspect",
+    "command": "sudo -n docker inspect <api_cid> --format '{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}'",
+    "exit_code": 0,
+    "stdout": "7169a0a56f295770692f92e3b277201ee20a770a1660c3561b26561ebafab769|sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105|qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105|running",
+    "stderr": ""
+  },
+  {
+    "label": "step2.stop_0020_api.stop",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc stop api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Stopping\n Container qingshi-accept-d24-a95cdf28-api-1  Stopped"
+  },
+  {
+    "label": "step2.stop_0020_api.ps",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc ps --status running -q api worker account-maintenance",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.alembic_version",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0020\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.ai_requests",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.ai_attempts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.ai_reservations",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|2200000000|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.cost_ledger",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nreserve|2|4400000000\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.budget_accounts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, limit_amount, reserved_amount, spent_amount FROM budget_accounts ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|2200000000|0\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|2200000000|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.ai_send_limits",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, kind, granted, used FROM ai_send_limits ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|kind|granted|used\nsends:recognition:any|recognition|10|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.ai_send_consumptions",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS consumed_rows FROM ai_send_consumptions'",
+    "exit_code": 0,
+    "stdout": "consumed_rows\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.ai_payloads_image_column",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.meal_photo_backups",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.photo_quotas",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_0021_at_0020.sql.ai_payloads_summary",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS total_payloads FROM ai_payloads'",
+    "exit_code": 0,
+    "stdout": "total_payloads\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.alembic_upgrade_0021",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint alembic api upgrade 0021",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step2.alembic_current_0021",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint alembic api current",
+    "exit_code": 0,
+    "stdout": "0021 (head)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.probe_0020_on_0021",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc up -d --no-deps --no-build --pull never api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Starting\n Container qingshi-accept-d24-a95cdf28-api-1  Started"
+  },
+  {
+    "label": "step2.verify_0020_on_0021.ps_q",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc ps -q api",
+    "exit_code": 0,
+    "stdout": "7169a0a56f295770692f92e3b277201ee20a770a1660c3561b26561ebafab769",
+    "stderr": ""
+  },
+  {
+    "label": "step2.verify_0020_on_0021.inspect",
+    "command": "sudo -n docker inspect <api_cid> --format '{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}'",
+    "exit_code": 0,
+    "stdout": "7169a0a56f295770692f92e3b277201ee20a770a1660c3561b26561ebafab769|sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105|qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105|running",
+    "stderr": ""
+  },
+  {
+    "label": "step2.stop_0020_probe.stop",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc stop api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Stopping\n Container qingshi-accept-d24-a95cdf28-api-1  Stopped"
+  },
+  {
+    "label": "step2.stop_0020_probe.ps",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc ps --status running -q api worker account-maintenance",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step2.up_0021_api",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc up -d --no-deps --no-build --pull never api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Recreate\n Container qingshi-accept-d24-a95cdf28-api-1  Recreated\n Container qingshi-accept-d24-a95cdf28-api-1  Starting\n Container qingshi-accept-d24-a95cdf28-api-1  Started"
+  },
+  {
+    "label": "step2.verify_0021_api.ps_q",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc ps -q api",
+    "exit_code": 0,
+    "stdout": "5bd04d8d08ed64c6924fe4721a6e1f0a8ff080528568a765cde24e5e6d5f91ab",
+    "stderr": ""
+  },
+  {
+    "label": "step2.verify_0021_api.inspect",
+    "command": "sudo -n docker inspect <api_cid> --format '{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}'",
+    "exit_code": 0,
+    "stdout": "5bd04d8d08ed64c6924fe4721a6e1f0a8ff080528568a765cde24e5e6d5f91ab|sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|running",
+    "stderr": ""
+  },
+  {
+    "label": "step2.stop_0021_api_before_workers.stop",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc stop api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Stopping\n Container qingshi-accept-d24-a95cdf28-api-1  Stopped"
+  },
+  {
+    "label": "step2.stop_0021_api_before_workers.ps",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc ps --status running -q api worker account-maintenance",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.alembic_version",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.ai_requests",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|3|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.ai_attempts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.ai_reservations",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|3|6600000000|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.cost_ledger",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nreserve|6|13200000000\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.budget_accounts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, limit_amount, reserved_amount, spent_amount FROM budget_accounts ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|6600000000|0\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|6600000000|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.ai_send_limits",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, kind, granted, used FROM ai_send_limits ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|kind|granted|used\nsends:recognition:any|recognition|10|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.ai_send_consumptions",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS consumed_rows FROM ai_send_consumptions'",
+    "exit_code": 0,
+    "stdout": "consumed_rows\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.ai_payloads_image_column",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.meal_photo_backups",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.photo_quotas",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_queued_L1_J1_J2.sql.ai_payloads_summary",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n3|2|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.new_worker_L1_json",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python worker -c '<offline stand-in worker [step2.new_worker_L1_json]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null, \"upstream_calls\": 1, \"request_body_sha256\": [\"9981406ef2c4c873ecad1dccb90daf744e5cb3caebafdbc1b8fe131b4a2ca1bc\"]}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"6202b0f3-930c-4be2-acc8-3db3110b3c0a\", \"kind\": \"recognition\", \"queue_wait_ms\": 11820}\n{\"event\": \"worker_finished\", \"request_id\": \"6202b0f3-930c-4be2-acc8-3db3110b3c0a\", \"kind\": \"recognition\", \"provider_latency_ms\": 23, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.alembic_version",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.ai_requests",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|2|0\nsucceeded|1|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.ai_attempts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.ai_reservations",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|2|4400000000|0\nsettled|1|2200000000|520800\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.cost_ledger",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|2|4398958400\nreserve|6|13200000000\nsettle|2|1041600\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.budget_accounts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, limit_amount, reserved_amount, spent_amount FROM budget_accounts ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|4400000000|520800\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|4400000000|520800\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.ai_send_limits",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, kind, granted, used FROM ai_send_limits ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|kind|granted|used\nsends:recognition:any|recognition|10|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.ai_send_consumptions",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS consumed_rows FROM ai_send_consumptions'",
+    "exit_code": 0,
+    "stdout": "consumed_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.ai_payloads_image_column",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.meal_photo_backups",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.photo_quotas",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_pre_old_worker_J1.sql.ai_payloads_summary",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n2|2|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.old_worker_J1_jpegv1",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc run --rm --no-deps --pull never -T --entrypoint python worker -c '<offline stand-in worker [step2.old_worker_J1_jpegv1]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": false, \"fault\": {\"status\": 503, \"code\": \"content_unavailable\"}, \"upstream_calls\": 0, \"request_body_sha256\": []}",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.alembic_version",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.ai_requests",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|2|0\nsucceeded|1|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.ai_attempts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.ai_reservations",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|2|4400000000|0\nsettled|1|2200000000|520800\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.cost_ledger",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|2|4398958400\nreserve|6|13200000000\nsettle|2|1041600\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.budget_accounts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, limit_amount, reserved_amount, spent_amount FROM budget_accounts ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|4400000000|520800\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|4400000000|520800\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.ai_send_limits",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, kind, granted, used FROM ai_send_limits ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|kind|granted|used\nsends:recognition:any|recognition|10|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.ai_send_consumptions",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS consumed_rows FROM ai_send_consumptions'",
+    "exit_code": 0,
+    "stdout": "consumed_rows\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.ai_payloads_image_column",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.meal_photo_backups",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.photo_quotas",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step2_post_old_worker_J1.sql.ai_payloads_summary",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n2|2|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step2.new_worker_recover_J1_jpegv1",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python worker -c '<offline stand-in worker [step2.new_worker_recover_J1_jpegv1]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null, \"upstream_calls\": 1, \"request_body_sha256\": [\"ce70b2f410e01821e41053cfb8c57b076de01b66602b05e86a5d450b4eab33c6\"]}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"1ddd8154-5ec1-4537-8e75-cb8aa28429ea\", \"kind\": \"recognition\", \"queue_wait_ms\": 209685}\n{\"event\": \"worker_finished\", \"request_id\": \"1ddd8154-5ec1-4537-8e75-cb8aa28429ea\", \"kind\": \"recognition\", \"provider_latency_ms\": 18, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step2.sql.task_states",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT id, state, error_code, fence FROM ai_requests WHERE id IN ('6202b0f3-930c-4be2-acc8-3db3110b3c0a','36eb2ac8-3f22-42e9-9247-526f20ad0e58','1ddd8154-5ec1-4537-8e75-cb8aa28429ea') ORDER BY created_at_ms\"",
+    "exit_code": 0,
+    "stdout": "id|state|error_code|fence\n6202b0f3-930c-4be2-acc8-3db3110b3c0a|succeeded||1\n36eb2ac8-3f22-42e9-9247-526f20ad0e58|queued||0\n1ddd8154-5ec1-4537-8e75-cb8aa28429ea|succeeded||3\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.alembic_version",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_requests",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|1|0\nsucceeded|2|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_attempts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_reservations",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|2200000000|0\nsettled|2|4400000000|1041600\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.cost_ledger",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|4|8797916800\nreserve|6|13200000000\nsettle|4|2083200\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.budget_accounts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, limit_amount, reserved_amount, spent_amount FROM budget_accounts ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|2200000000|1041600\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|2200000000|1041600\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_send_limits",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, kind, granted, used FROM ai_send_limits ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|kind|granted|used\nsends:recognition:any|recognition|10|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_send_consumptions",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS consumed_rows FROM ai_send_consumptions'",
+    "exit_code": 0,
+    "stdout": "consumed_rows\n2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_payloads_image_column",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.meal_photo_backups",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.photo_quotas",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_pre_fence_attempt.sql.ai_payloads_summary",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n1|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_downgrade_0020_refused",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint alembic api downgrade 0020",
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Traceback (most recent call last):\n  File \"/usr/local/bin/alembic\", line 8, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/alembic/config.py\", line 636, in main\n    CommandLine(prog=prog).main(argv=argv)\n  File \"/usr/local/lib/python3.12/site-packages/alembic/config.py\", line 626, in main\n    self.run_cmd(cfg, options)\n  File \"/usr/local/lib/python3.12/site-packages/alembic/config.py\", line 603, in run_cmd\n    fn(\n  File \"/usr/local/lib/python3.12/site-packages/alembic/command.py\", line 455, in downgrade\n    script.run_env()\n  File \"/usr/local/lib/python3.12/site-packages/alembic/script/base.py\", line 586, in run_env\n    util.load_python_file(self.dir, \"env.py\")\n  File \"/usr/local/lib/python3.12/site-packages/alembic/util/pyfiles.py\", line 95, in load_python_file\n    module = load_module_py(module_id, path)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/local/lib/python3.12/site-packages/alembic/util/pyfiles.py\", line 113, in load_module_py\n    spec.loader.exec_module(module)  # type: ignore\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen importlib._bootstrap_external>\", line 999, in exec_module\n  File \"<frozen importlib._bootstrap>\", line 488, in _call_with_frames_removed\n  File \"/app/migrations/env.py\", line 15, in <module>\n    context.run_migrations()\n  File \"<string>\", line 8, in run_migrations\n  File \"/usr/local/lib/python3.12/site-packages/alembic/runtime/environment.py\", line 946, in run_migrations\n    self.get_context().run_migrations(**kw)\n  File \"/usr/local/lib/python3.12/site-packages/alembic/runtime/migration.py\", line 623, in run_migrations\n    step.migration_fn(**kw)\n  File \"/app/migrations/versions/0021_recognition_jpeg_payload.py\", line 46, in downgrade\n    raise RuntimeError(\"jpeg-v1 recognition payloads remain; drain them first\")\nRuntimeError: jpeg-v1 recognition payloads remain; drain them first"
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.alembic_version",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_requests",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nqueued|1|0\nsucceeded|2|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_attempts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_reservations",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nheld|1|2200000000|0\nsettled|2|4400000000|1041600\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.cost_ledger",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|4|8797916800\nreserve|6|13200000000\nsettle|4|2083200\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.budget_accounts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, limit_amount, reserved_amount, spent_amount FROM budget_accounts ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|2200000000|1041600\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|2200000000|1041600\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_send_limits",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, kind, granted, used FROM ai_send_limits ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|kind|granted|used\nsends:recognition:any|recognition|10|2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_send_consumptions",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS consumed_rows FROM ai_send_consumptions'",
+    "exit_code": 0,
+    "stdout": "consumed_rows\n2\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_payloads_image_column",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.meal_photo_backups",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.photo_quotas",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_post_fence_refusal.sql.ai_payloads_summary",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n1|1|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.new_worker_drain_J2",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python worker -c '<offline stand-in worker [step3.new_worker_drain_J2]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null, \"upstream_calls\": 1, \"request_body_sha256\": [\"1816822e6168d26d50c0b5032e025e50522a181283d5bd0a200f53a278966673\"]}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"36eb2ac8-3f22-42e9-9247-526f20ad0e58\", \"kind\": \"recognition\", \"queue_wait_ms\": 15716}\n{\"event\": \"worker_finished\", \"request_id\": \"36eb2ac8-3f22-42e9-9247-526f20ad0e58\", \"kind\": \"recognition\", \"provider_latency_ms\": 18, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step3.sql.readme_drain_check",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS jpeg_payloads FROM ai_payloads WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1'\"",
+    "exit_code": 0,
+    "stdout": "jpeg_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_downgrade_0020_after_drain",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint alembic api downgrade 0020",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_current_0020",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint alembic api current",
+    "exit_code": 0,
+    "stdout": "0020",
+    "stderr": ""
+  },
+  {
+    "label": "step3.probe_0021_on_0020",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc up -d --no-deps --no-build --pull never api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Starting\n Container qingshi-accept-d24-a95cdf28-api-1  Started"
+  },
+  {
+    "label": "step3.verify_0021_on_0020.ps_q",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc ps -q api",
+    "exit_code": 0,
+    "stdout": "5bd04d8d08ed64c6924fe4721a6e1f0a8ff080528568a765cde24e5e6d5f91ab",
+    "stderr": ""
+  },
+  {
+    "label": "step3.verify_0021_on_0020.inspect",
+    "command": "sudo -n docker inspect <api_cid> --format '{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}'",
+    "exit_code": 0,
+    "stdout": "5bd04d8d08ed64c6924fe4721a6e1f0a8ff080528568a765cde24e5e6d5f91ab|sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|running",
+    "stderr": ""
+  },
+  {
+    "label": "step3.stop_0021_probe.stop",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc stop api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Stopping\n Container qingshi-accept-d24-a95cdf28-api-1  Stopped"
+  },
+  {
+    "label": "step3.stop_0021_probe.ps",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc ps --status running -q api worker account-maintenance",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step3.up_0020_api_after_rb",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc up -d --no-deps --no-build --pull never api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Recreate\n Container qingshi-accept-d24-a95cdf28-api-1  Recreated\n Container qingshi-accept-d24-a95cdf28-api-1  Starting\n Container qingshi-accept-d24-a95cdf28-api-1  Started"
+  },
+  {
+    "label": "step3.verify_0020_after_rb.ps_q",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc ps -q api",
+    "exit_code": 0,
+    "stdout": "1919bf8319fbab6fd469c040877e4b13d6d1e5aa4749953e34614baa5d8dec79",
+    "stderr": ""
+  },
+  {
+    "label": "step3.verify_0020_after_rb.inspect",
+    "command": "sudo -n docker inspect <api_cid> --format '{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}'",
+    "exit_code": 0,
+    "stdout": "1919bf8319fbab6fd469c040877e4b13d6d1e5aa4749953e34614baa5d8dec79|sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105|qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105|running",
+    "stderr": ""
+  },
+  {
+    "label": "step3.stop_0020_api_after_L2.stop",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc stop api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Stopping\n Container qingshi-accept-d24-a95cdf28-api-1  Stopped"
+  },
+  {
+    "label": "step3.stop_0020_api_after_L2.ps",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc ps --status running -q api worker account-maintenance",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step3.old_worker_L2_json",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc run --rm --no-deps --pull never -T --entrypoint python worker -c '<offline stand-in worker [step3.old_worker_L2_json]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null, \"upstream_calls\": 1, \"request_body_sha256\": [\"3a45d33f6ba2e01517241d6b9d30ffcb09be6ad2c06eb44e97c517e5fadfdcd0\"]}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"af390a46-1be7-45ee-8021-cfa773c4945b\", \"kind\": \"recognition\", \"queue_wait_ms\": 1104}\n{\"event\": \"worker_finished\", \"request_id\": \"af390a46-1be7-45ee-8021-cfa773c4945b\", \"kind\": \"recognition\", \"provider_latency_ms\": 24, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.alembic_version",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0020\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_requests",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|4|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_attempts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_reservations",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|4|8800000000|2083200\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.cost_ledger",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|8|17595833600\nreserve|8|17600000000\nsettle|8|4166400\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.budget_accounts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, limit_amount, reserved_amount, spent_amount FROM budget_accounts ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|0|2083200\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|0|2083200\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_send_limits",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, kind, granted, used FROM ai_send_limits ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|kind|granted|used\nsends:recognition:any|recognition|10|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_send_consumptions",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS consumed_rows FROM ai_send_consumptions'",
+    "exit_code": 0,
+    "stdout": "consumed_rows\n4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_payloads_image_column",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.meal_photo_backups",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.photo_quotas",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_at_0020_after_L2.sql.ai_payloads_summary",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS total_payloads FROM ai_payloads'",
+    "exit_code": 0,
+    "stdout": "total_payloads\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_reupgrade_0021",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint alembic api upgrade 0021",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step3.alembic_current_reupgrade_0021",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint alembic api current",
+    "exit_code": 0,
+    "stdout": "0021 (head)",
+    "stderr": ""
+  },
+  {
+    "label": "step3.photo_quota_check_0021",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python api -m ops.photo_quota_check",
+    "exit_code": 0,
+    "stdout": "photo quota consistent: 2 scope rows",
+    "stderr": ""
+  },
+  {
+    "label": "step3.probe_0020_on_re21",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc up -d --no-deps --no-build --pull never api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Starting\n Container qingshi-accept-d24-a95cdf28-api-1  Started"
+  },
+  {
+    "label": "step3.verify_0020_on_re21.ps_q",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc ps -q api",
+    "exit_code": 0,
+    "stdout": "1919bf8319fbab6fd469c040877e4b13d6d1e5aa4749953e34614baa5d8dec79",
+    "stderr": ""
+  },
+  {
+    "label": "step3.verify_0020_on_re21.inspect",
+    "command": "sudo -n docker inspect <api_cid> --format '{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}'",
+    "exit_code": 0,
+    "stdout": "1919bf8319fbab6fd469c040877e4b13d6d1e5aa4749953e34614baa5d8dec79|sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105|qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105|running",
+    "stderr": ""
+  },
+  {
+    "label": "step3.stop_0020_re21_probe.stop",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc stop api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Stopping\n Container qingshi-accept-d24-a95cdf28-api-1  Stopped"
+  },
+  {
+    "label": "step3.stop_0020_re21_probe.ps",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d1@sha256:50fa5abb4fffd1075ea23b1828581032301ec1aa8a2caa4ee5ee03f570b24105 dc ps --status running -q api worker account-maintenance",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step3.up_0021_api_reupgraded",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc up -d --no-deps --no-build --pull never api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Recreate\n Container qingshi-accept-d24-a95cdf28-api-1  Recreated\n Container qingshi-accept-d24-a95cdf28-api-1  Starting\n Container qingshi-accept-d24-a95cdf28-api-1  Started"
+  },
+  {
+    "label": "step3.verify_0021_reupgraded.ps_q",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc ps -q api",
+    "exit_code": 0,
+    "stdout": "80f14486f7dcdf992164d3da77b6c2ad409553675502bd6c91a49d54543ac2d7",
+    "stderr": ""
+  },
+  {
+    "label": "step3.verify_0021_reupgraded.inspect",
+    "command": "sudo -n docker inspect <api_cid> --format '{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}'",
+    "exit_code": 0,
+    "stdout": "80f14486f7dcdf992164d3da77b6c2ad409553675502bd6c91a49d54543ac2d7|sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba|running",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.alembic_version",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.ai_requests",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|4|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.ai_attempts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.ai_reservations",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|4|8800000000|2083200\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.cost_ledger",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|8|17595833600\nreserve|8|17600000000\nsettle|8|4166400\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.budget_accounts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, limit_amount, reserved_amount, spent_amount FROM budget_accounts ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|0|2083200\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|0|2083200\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.ai_send_limits",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, kind, granted, used FROM ai_send_limits ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|kind|granted|used\nsends:recognition:any|recognition|10|4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.ai_send_consumptions",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS consumed_rows FROM ai_send_consumptions'",
+    "exit_code": 0,
+    "stdout": "consumed_rows\n4\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.ai_payloads_image_column",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.meal_photo_backups",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.photo_quotas",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step3_reupgraded_0021.sql.ai_payloads_summary",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n0|0|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.uptime_before",
+    "command": "uptime",
+    "exit_code": 0,
+    "stdout": "04:46:03 up 9 days, 22:45,  1 user,  load average: 1.65, 0.71, 0.43",
+    "stderr": ""
+  },
+  {
+    "label": "step4.generate_self_signed_tls_cert",
+    "command": "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1,IP:127.0.0.2' ...",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "-----"
+  },
+  {
+    "label": "step4.caddy_adapt_validate",
+    "command": "/opt/qingshi-stage/bin/caddy adapt --config <isolated_caddyfile> --adapter caddyfile --validate",
+    "exit_code": 0,
+    "stdout": "<VALIDATED_ISOLATED_CADDY_JSON>",
+    "stderr": "{\"level\":\"warn\",\"ts\":1796186763.832552,\"logger\":\"caddyfile\",\"msg\":\"Unnecessary header_up X-Forwarded-For: the reverse proxy's default behavior is to pass headers to the upstream\"}\n{\"level\":\"warn\",\"ts\":1796186763.8325753,\"logger\":\"caddyfile\",\"msg\":\"Unnecessary header_up X-Forwarded-Proto: the reverse proxy's default behavior is to pass headers to the upstream\"}\n{\"level\":\"warn\",\"ts\":1796186763.8325791,\"logger\":\"caddyfile\",\"msg\":\"Unnecessary header_up X-Forwarded-Host: the reverse proxy's default behavior is to pass headers to the upstream\"}\n{\"level\":\"info\",\"ts\":1796186763.8334973,\"logger\":\"tls.cache.maintenance\",\"msg\":\"started background certificate maintenance\",\"cache\":\"0x1bb7775e3500\"}\n{\"level\":\"info\",\"ts\":1796186763.8336308,\"logger\":\"http.auto_https\",\"msg\":\"automatic HTTPS is completely disabled for server\",\"server_name\":\"srv0\"}\n{\"level\":\"info\",\"ts\":1796186763.8339007,\"logger\":\"http\",\"msg\":\"servers shutting down with eternal grace period\"}\n{\"level\":\"info\",\"ts\":1796186763.8339536,\"logger\":\"tls.cache.maintenance\",\"msg\":\"stopped background certificate maintenance\",\"cache\":\"0x1bb7775e3500\"}"
+  },
+  {
+    "label": "step4.sql.rate_127_0_0_1",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '6fa51d364861d2584d7e9fa9c303573e748ef4e1360d5d48e01ffe4c039082c1'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.rate_127_0_0_2",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '19e1d7896b1d026a7df048abb3bef426574ae3909b45b20e35d54436d4cd4d03'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.rate_spoof_77",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '7802965611987aa0d3e0bd1c72637500a9002e3f55b65660f3df108da33c1168'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.rate_spoof_88",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = '35800e9ac18b6323766e20b78ddc8d77d6c726b2cb137e77e9222927a26a1d9f'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.sql.rate_bridge_gw",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COALESCE((SELECT count FROM auth_rate_limits WHERE key = 'c4cba0b6e9ec0705e6e198b4dd5f722a6b1f5c79be7e29e61b457c6eece93c7a'), 0) AS hits\"",
+    "exit_code": 0,
+    "stdout": "hits\n0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4.api_cid",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc ps -q api",
+    "exit_code": 0,
+    "stdout": "80f14486f7dcdf992164d3da77b6c2ad409553675502bd6c91a49d54543ac2d7",
+    "stderr": ""
+  },
+  {
+    "label": "step4.capture_api_logs",
+    "command": "sudo -n docker logs <isolated_api_cid>",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "INFO:     Started server process [1]\nINFO:     Waiting for application startup.\nINFO:     Application startup complete.\nINFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)\n{\"event\": \"http\", \"request_id\": \"c61ed906-718a-4a27-b4dc-038449c96cb6\", \"method\": \"GET\", \"route\": \"/health/live\", \"status\": 200, \"duration_ms\": 17.8}\n{\"event\": \"http\", \"request_id\": \"50001e07-40c0-44c4-8bff-9c30db756c06\", \"method\": \"GET\", \"route\": \"/health/ready\", \"status\": 200, \"duration_ms\": 19.0}\n{\"event\": \"http\", \"request_id\": \"4a94955f-90f4-407e-a3b3-887e0584538b\", \"method\": \"GET\", \"route\": \"/health/live\", \"status\": 200, \"duration_ms\": 0.5}\n{\"event\": \"http\", \"request_id\": \"c2c57c59-73ac-44c5-8524-d24afef35c28\", \"method\": \"GET\", \"route\": \"/health/ready\", \"status\": 200, \"duration_ms\": 1.3}\n/usr/local/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.\n  warnings.warn(\n{\"event\": \"http\", \"request_id\": \"43cce9a8-19dc-49ed-99ba-6b2330053399\", \"method\": \"POST\", \"route\": \"/v1/auth/login\", \"status\": 401, \"duration_ms\": 68.2}\n{\"event\": \"http\", \"request_id\": \"bd846f1d-1504-4edd-84a5-f2b9e6abe0ae\", \"method\": \"POST\", \"route\": \"/v1/auth/login\", \"status\": 401, \"duration_ms\": 35.6}\n{\"event\": \"http\", \"request_id\": \"41c5a7ea-091c-4313-ade3-9d5d4f0da918\", \"method\": \"GET\", \"route\": \"/health/ready\", \"status\": 200, \"duration_ms\": 1.2}\n{\"event\": \"http\", \"request_id\": \"40da1750-3a5c-4a57-b697-d3c0b279c277\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 32.2}\n{\"event\": \"http\", \"request_id\": \"4a4e84ee-06ed-4495-a572-85eb4fbf64d8\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 22.7}\n{\"event\": \"http\", \"request_id\": \"876d6abb-96d4-4d71-ad84-be96b8f2018d\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 23.3}\n{\"event\": \"http\", \"request_id\": \"e1b0e1c9-50f1-47ca-ae7f-b0f4e95950a0\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 43.6}\n{\"event\": \"http\", \"request_id\": \"962ed670-21df-4523-acc1-26ddeec639f2\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 32.3}\n{\"event\": \"http\", \"request_id\": \"6ac45463-f495-4f4f-a9e2-9152465713e8\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 17.9}\n{\"event\": \"http\", \"request_id\": \"bf488a7b-0574-474e-a0fa-4657c137f7e2\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 19.0}\n{\"event\": \"http\", \"request_id\": \"e089145e-715a-4eab-9836-9937923641b1\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 19.3}\n{\"event\": \"http\", \"request_id\": \"f0eeacbe-60e5-42c2-831b-f2255c423ee9\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 14.3}\n{\"event\": \"http\", \"request_id\": \"4027bd8f-854b-4996-88a8-43cf3fb39439\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 22.1}\n{\"event\": \"http\", \"request_id\": \"702e85b2-075b-4298-990d-e28924178922\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 9.9}\n{\"event\": \"http\", \"request_id\": \"83ef4c09-2881-48fb-b636-fb237460efd9\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 19.9}\n{\"event\": \"http\", \"request_id\": \"ba756a31-bc5e-4813-a0c9-81e98fc67537\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 9.8}\n{\"event\": \"http\", \"request_id\": \"e2e0ae55-826c-405d-8be6-e5e51bbbcf0d\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 26.9}\n{\"event\": \"http\", \"request_id\": \"8c985261-741f-4f5d-ba36-7f0b5bc623f8\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 12.7}\n{\"event\": \"http\", \"request_id\": \"1cdec6d0-374f-4cb9-9c13-dd701f8b1027\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 37.6}\n{\"event\": \"http\", \"request_id\": \"944b34a8-ec8e-464a-8a28-520b79f91456\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 19.3}\n{\"event\": \"http\", \"request_id\": \"18b1bfe0-8d75-46aa-8d3a-beda47597a8f\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 37.4}\n{\"event\": \"http\", \"request_id\": \"b5790f9f-132a-462f-a473-626784cac0f6\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 29.7}\n{\"event\": \"http\", \"request_id\": \"1e081810-762d-4f6a-8d35-7cddca562afd\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 37.5}\n{\"event\": \"http\", \"request_id\": \"44b56e1e-7f43-43bf-b1ea-fe1ed58a7e0a\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 107.2}\n{\"event\": \"http\", \"request_id\": \"577bcdc3-6923-4146-b799-8d84f30e1c5f\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 77.9}\n{\"event\": \"http\", \"request_id\": \"fc10ffff-05d0-4f98-a6ed-765934aa9b71\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 429, \"duration_ms\": 78.3}\n{\"event\": \"http\", \"request_id\": \"559b7b56-495b-4441-82e4-062eeb28b730\", \"method\": \"POST\", \"route\": \"/v1/sync/photos/verify\", \"status\": 200, \"duration_ms\": 208.0}\n{\"event\": \"http\", \"request_id\": \"e4d14211-d55c-4447-84f7-7452cae00b06\", \"method\": \"POST\", \"route\": \"/v1/ai/recognitions\", \"status\": 202, \"duration_ms\": 181.6}"
+  },
+  {
+    "label": "step4.stop_api_before_worker.stop",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc stop api",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Stopping\n Container qingshi-accept-d24-a95cdf28-api-1  Stopped"
+  },
+  {
+    "label": "step4.stop_api_before_worker.ps",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc ps --status running -q api worker account-maintenance",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "step4.worker_S4_timing",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc run --rm --no-deps --pull never -T --entrypoint python worker -c '<offline stand-in worker [step4.worker_S4_timing]>'",
+    "exit_code": 0,
+    "stdout": "{\"worked\": true, \"fault\": null, \"upstream_calls\": 1, \"request_body_sha256\": [\"b45da342e1213a24cba1feb54d140c1194caf39298b6a22cff5d86b865219a89\"]}",
+    "stderr": "{\"event\": \"ai_dispatch\", \"request_id\": \"d1731e91-295c-4378-b8d4-2b6e1ad979fc\", \"kind\": \"recognition\", \"queue_wait_ms\": 1724}\n{\"event\": \"worker_finished\", \"request_id\": \"d1731e91-295c-4378-b8d4-2b6e1ad979fc\", \"kind\": \"recognition\", \"provider_latency_ms\": 20, \"provider_failed\": false, \"provider_error\": null, \"settled\": true, \"final_state\": \"succeeded\", \"error_code\": null, \"succeeded\": true}"
+  },
+  {
+    "label": "step4.uptime_after",
+    "command": "uptime",
+    "exit_code": 0,
+    "stdout": "04:46:07 up 9 days, 22:45,  1 user,  load average: 1.92, 0.78, 0.45",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.alembic_version",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM alembic_version ORDER BY version_num'",
+    "exit_code": 0,
+    "stdout": "version_num\n0021\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.ai_requests",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS req_rows, COUNT(*) FILTER (WHERE error_code IS NOT NULL) AS errored_rows FROM ai_requests GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|req_rows|errored_rows\nsucceeded|5|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.ai_attempts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS attempt_rows FROM ai_attempts'",
+    "exit_code": 0,
+    "stdout": "attempt_rows\n5\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.ai_reservations",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT state, COUNT(*) AS reservation_rows, COALESCE(SUM(amount),0) AS reserved_amount, COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state'",
+    "exit_code": 0,
+    "stdout": "state|reservation_rows|reserved_amount|actual_amount\nsettled|5|11000000000|2604000\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.cost_ledger",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT event, COUNT(*) AS ledger_rows, COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'",
+    "exit_code": 0,
+    "stdout": "event|ledger_rows|ledger_amount\nrelease|10|21994792000\nreserve|10|22000000000\nsettle|10|5208000\n(3 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.budget_accounts",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, limit_amount, reserved_amount, spent_amount FROM budget_accounts ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|limit_amount|reserved_amount|spent_amount\ncny:global:2026-12|50000000000|0|2604000\ncny:user:b90166aa-6ed3-44cd-9487-879507ae823f:2026-12-02|50000000000|0|2604000\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.ai_send_limits",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT id, kind, granted, used FROM ai_send_limits ORDER BY id'",
+    "exit_code": 0,
+    "stdout": "id|kind|granted|used\nsends:recognition:any|recognition|10|5\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.ai_send_consumptions",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS consumed_rows FROM ai_send_consumptions'",
+    "exit_code": 0,
+    "stdout": "consumed_rows\n5\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.ai_payloads_image_column",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS image_columns FROM information_schema.columns WHERE table_name='ai_payloads' AND column_name='image'\"",
+    "exit_code": 0,
+    "stdout": "image_columns\n1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.meal_photo_backups",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS photo_rows, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(received),0) AS received, COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups'",
+    "exit_code": 0,
+    "stdout": "photo_rows|byte_size|received|verified_rows\n1|406313|406313|1\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.photo_quotas",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c 'SELECT scope, COUNT(*) AS scope_rows, COALESCE(SUM(object_count),0) AS object_count, COALESCE(SUM(byte_size),0) AS byte_size, COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'",
+    "exit_code": 0,
+    "stdout": "scope|scope_rows|object_count|byte_size|pending_bytes\nsite|1|1|406313|0\nuser|1|1|406313|0\n(2 rows)",
+    "stderr": ""
+  },
+  {
+    "label": "step4_final_0021.sql.ai_payloads_summary",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 -c \"SELECT COUNT(*) AS total_payloads, COUNT(*) FILTER (WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1') AS jpeg_v1_payloads, COUNT(*) FILTER (WHERE image IS NULL AND COALESCE(body->>'_sealed', '') != 'aes256gcm-jpeg-v1') AS json_payloads FROM ai_payloads\"",
+    "exit_code": 0,
+    "stdout": "total_payloads|jpeg_v1_payloads|json_payloads\n0|0|0\n(1 row)",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_containers_before_cleanup",
+    "command": "sudo -n docker ps -aq --no-trunc --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28",
+    "exit_code": 0,
+    "stdout": "80f14486f7dcdf992164d3da77b6c2ad409553675502bd6c91a49d54543ac2d7\n7fc86ce488c116889b98c4a97530c186a4213e018dee9469423d9bd3c59ed9c9",
+    "stderr": ""
+  },
+  {
+    "label": "p1.verify_volumes_before_cleanup",
+    "command": "sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28",
+    "exit_code": 0,
+    "stdout": "qingshi-accept-d24-a95cdf28_pgdata",
+    "stderr": ""
+  },
+  {
+    "label": "cleanup.compose_stop",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc stop api worker account-maintenance db",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Stopping\n Container qingshi-accept-d24-a95cdf28-api-1  Stopped\n Container qingshi-accept-d24-a95cdf28-db-1  Stopping\n Container qingshi-accept-d24-a95cdf28-db-1  Stopped"
+  },
+  {
+    "label": "p2.verify_db_stopped_exact_zero",
+    "command": "sudo -n docker inspect 7fc86ce488c116889b98c4a97530c186a4213e018dee9469423d9bd3c59ed9c9 --format {{.State.Running}}|{{.State.Status}}|{{.State.ExitCode}}",
+    "exit_code": 0,
+    "stdout": "false|exited|0",
+    "stderr": ""
+  },
+  {
+    "label": "p2.verify_no_running_project_containers",
+    "command": "sudo -n docker ps -q --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "cleanup.compose_down_v",
+    "command": "QINGSHI_IMAGE_REF=qingshi-accept-d24@sha256:5525f84ec202144cd1bfc6ca5a1f44fc58b5d3a6e81db292966d2bac37ff4cba dc down -v --remove-orphans",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "Container qingshi-accept-d24-a95cdf28-api-1  Stopping\n Container qingshi-accept-d24-a95cdf28-api-1  Stopped\n Container qingshi-accept-d24-a95cdf28-api-1  Removing\n Container qingshi-accept-d24-a95cdf28-api-1  Removed\n Container qingshi-accept-d24-a95cdf28-db-1  Stopping\n Container qingshi-accept-d24-a95cdf28-db-1  Stopped\n Container qingshi-accept-d24-a95cdf28-db-1  Removing\n Container qingshi-accept-d24-a95cdf28-db-1  Removed\n Network qingshi-accept-d24-a95cdf28_default  Removing\n Volume qingshi-accept-d24-a95cdf28_pgdata  Removing\n Volume qingshi-accept-d24-a95cdf28_pgdata  Removed\n Network qingshi-accept-d24-a95cdf28_default  Removed"
+  },
+  {
+    "label": "p2.verify_no_containers",
+    "command": "sudo -n docker ps -aq --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p2.verify_no_volumes",
+    "command": "sudo -n docker volume ls -q --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "p2.verify_no_networks",
+    "command": "sudo -n docker network ls -q --filter label=com.docker.compose.project=qingshi-accept-d24-a95cdf28",
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "label": "cleanup.verify_existing_containers_untouched",
+    "command": "sudo -n docker ps --format '{{.Names}}\\t{{.Status}}\\t{{.Ports}}'",
+    "exit_code": 0,
+    "stdout": "qingshi-vc63-azure-f6fd32d2-api\tUp 4 days\t127.0.0.1:18463->8000/tcp\nqingshi-vc63-azure-f6fd32d2-db\tUp 4 days\t5432/tcp\nqingshi-stage-worker-1\tUp 5 days\t\nqingshi-stage-account-maintenance-1\tUp 5 days\t\nqingshi-stage-api-1\tUp 5 days (healthy)\t127.0.0.1:18042->8000/tcp\nqingshi-stage-db-1\tUp 5 days (healthy)\t5432/tcp",
+    "stderr": ""
+  },
+  {
+    "label": "cleanup.verify_host_caddy_443_untouched",
+    "command": "sudo -n ss -lnt 'sport = :443'",
+    "exit_code": 0,
+    "stdout": "State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess\nLISTEN 0      4096               *:443             *:*",
+    "stderr": ""
+  }
+]
