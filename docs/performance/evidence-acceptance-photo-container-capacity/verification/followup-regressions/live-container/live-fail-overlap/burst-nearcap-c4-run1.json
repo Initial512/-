@@ -1,0 +1,884 @@
+{
+  "scenario": "burst-nearcap-c4-run1",
+  "fixture": {
+    "byte_size": 8340706,
+    "bytes_below_max": 47902,
+    "chunks": 43,
+    "file": "nearcap.jpg",
+    "final_chunk_bytes": 83170,
+    "grain": 0.54,
+    "grain_blur": 0,
+    "height": 3000,
+    "quality": 90,
+    "sha256": "756de3a5aa93b0ccfbe78aa63fea002bbaed93acc23b1bbb6812866cab805268",
+    "subsampling": "4:2:0",
+    "width": 4000
+  },
+  "rounds_planned": 1,
+  "rounds_executed": 1,
+  "rounds_confirmed_4_way_overlap": 1,
+  "container_died": false,
+  "container_limits": {
+    "container_id": "0c01160e01925dae40562c92a711198aa3a04af388752185f2f2315ec87aaaee",
+    "image": "qingshi-photo-cap-api:36d010245574",
+    "image_id": "sha256:107a3e954f1e24520010cc628bdd038725f104376392f432e4e29cb70903fc63",
+    "entrypoint": [
+      "python"
+    ],
+    "cmd": [
+      "/run/probe/serve_probe.py"
+    ],
+    "host_config": {
+      "Memory": 536870912,
+      "MemorySwap": 1073741824,
+      "PidsLimit": 128,
+      "ReadonlyRootfs": true,
+      "CapDrop": [
+        "ALL"
+      ],
+      "SecurityOpt": [
+        "no-new-privileges:true"
+      ],
+      "Tmpfs": {
+        "/tmp": "rw,noexec,nosuid,size=64m"
+      },
+      "RestartPolicy": {
+        "Name": "no",
+        "MaximumRetryCount": 0
+      }
+    },
+    "cgroup_dir": "/sys/fs/cgroup/system.slice/docker-0c01160e01925dae40562c92a711198aa3a04af388752185f2f2315ec87aaaee.scope",
+    "cgroup_limits": {
+      "memory.max": "536870912",
+      "memory.swap.max": "536870912",
+      "memory.high": "max",
+      "pids.max": "128",
+      "cpu.max": "max 100000"
+    }
+  },
+  "effective_config": {
+    "event": "effective_config",
+    "pid": 1,
+    "pillow": "11.2.1",
+    "python": "3.12.10",
+    "settings": {
+      "access_ttl_seconds": 600,
+      "allow_real_ai": false,
+      "auth_mode": "account",
+      "chunk_bytes": 196608,
+      "db_max_overflow": 10,
+      "db_pool_size": 10,
+      "environment": "production",
+      "max_body_bytes": 7340032,
+      "max_photo_bytes": 8388608,
+      "max_photo_edge": 4096,
+      "max_photo_pixels": 12000000,
+      "mock_auto_allowance": true,
+      "mock_mail_capture": false,
+      "peer_body_concurrency": 32,
+      "photo_disk_min_free_bytes": 10737418240,
+      "photo_disk_path": "/",
+      "photo_per_account_concurrency": 1,
+      "photo_request_bytes": 270336,
+      "photo_site_bytes": 8589934592,
+      "photo_site_objects": 100000,
+      "photo_upload_concurrency": 4,
+      "photo_user_bytes": 1073741824,
+      "photo_user_objects": 10000,
+      "preauth_concurrency": 32,
+      "provider": "mock",
+      "request_body_timeout_seconds": 20.0,
+      "sealed_overhead": 28,
+      "service_role": "api"
+    },
+    "uvicorn": "0.34.2",
+    "wall": 1796185234.767775
+  },
+  "container_state_final": {
+    "Status": "running",
+    "Running": true,
+    "OOMKilled": false,
+    "ExitCode": 0,
+    "Error": "",
+    "Pid": 2460280,
+    "StartedAt": "2026-12-02T04:20:33.462391895Z",
+    "FinishedAt": "0001-01-01T00:00:00Z",
+    "RestartCount": 0
+  },
+  "memory_ready": {
+    "wall": 1796185235.21,
+    "memory_current": 67584000,
+    "memory_swap_current": 0,
+    "stat": {
+      "anon": 65241088,
+      "file": 0,
+      "kernel_stack": 32768,
+      "pagetables": 315392,
+      "slab": 1948104,
+      "slab_reclaimable": 1685096,
+      "slab_unreclaimable": 263008,
+      "sock": 4096,
+      "shmem": 0,
+      "pgfault": 25152,
+      "pgmajfault": 0,
+      "pgscan": 0,
+      "pgsteal": 0
+    },
+    "events": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0
+    },
+    "events_local": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0
+    },
+    "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+    "proc": {
+      "VmPeak_bytes": 276480000,
+      "VmSize_bytes": 210812928,
+      "VmHWM_bytes": 109289472,
+      "VmRSS_bytes": 96206848,
+      "RssAnon_bytes": 65052672,
+      "RssFile_bytes": 31154176,
+      "RssShmem_bytes": 0,
+      "Threads": 2
+    }
+  },
+  "memory_after_warmup": {
+    "wall": 1796185237.177,
+    "memory_current": 92082176,
+    "memory_swap_current": 0,
+    "stat": {
+      "anon": 89575424,
+      "file": 0,
+      "kernel_stack": 32768,
+      "pagetables": 438272,
+      "slab": 1985440,
+      "slab_reclaimable": 1719008,
+      "slab_unreclaimable": 266432,
+      "sock": 4096,
+      "shmem": 0,
+      "pgfault": 48422,
+      "pgmajfault": 0,
+      "pgscan": 0,
+      "pgsteal": 0
+    },
+    "events": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0
+    },
+    "events_local": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0
+    },
+    "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+    "proc": {
+      "VmPeak_bytes": 348262400,
+      "VmSize_bytes": 214044672,
+      "VmHWM_bytes": 193208320,
+      "VmRSS_bytes": 122462208,
+      "RssAnon_bytes": 89513984,
+      "RssFile_bytes": 32948224,
+      "RssShmem_bytes": 0,
+      "Threads": 2
+    }
+  },
+  "warmup": {
+    "photo_id": "a6cab1e3-96b9-4fba-a63b-7125da4adb04",
+    "fixture": "nearcap",
+    "complete": true,
+    "error": null,
+    "upload_ms": 1965.84,
+    "final_chunk_ms": 326.2,
+    "final_chunk_status": 200,
+    "requests": 44,
+    "statuses": {
+      "200": 44
+    },
+    "interruption": null,
+    "expected_offsets": null,
+    "resume_offset": null,
+    "resume_complete": null,
+    "resume_offset_ok": null
+  },
+  "confirmed_4_way_summary": {
+    "count": 1,
+    "peak_cgroup_mib_max": 379.84,
+    "final_chunk_ms": {
+      "n": 4,
+      "min": 831.35,
+      "p50": 871.87,
+      "p95": 925.94,
+      "max": 925.94
+    },
+    "overlap_ms": {
+      "n": 1,
+      "min": 279.57,
+      "p50": 279.57,
+      "p95": 279.57,
+      "max": 279.57
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "accounts": [
+        {
+          "account": 0,
+          "photo_id": "29359219-cbd1-4e03-894b-8c65e7adf348",
+          "pre_ms": 3987.52,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796185241.273518,
+            "wall_recv": 1796185242.104876,
+            "latency_ms": 831.35,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 1,
+          "photo_id": "f038c7cf-a805-4f7c-8360-e89d43a6bbe5",
+          "pre_ms": 3852.56,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796185241.272992,
+            "wall_recv": 1796185242.198932,
+            "latency_ms": 925.94,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 2,
+          "photo_id": "6c88649c-d02c-4af8-bd28-dfd579e639ec",
+          "pre_ms": 4057.79,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796185241.272797,
+            "wall_recv": 1796185242.144667,
+            "latency_ms": 871.87,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 3,
+          "photo_id": "7a01ae85-a72b-44aa-a542-a88d66665d10",
+          "pre_ms": 3985.52,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796185241.273248,
+            "wall_recv": 1796185242.166275,
+            "latency_ms": 893.01,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        }
+      ],
+      "final_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "final_latency_ms": {
+        "n": 4,
+        "min": 831.35,
+        "p50": 871.87,
+        "p95": 925.94,
+        "max": 925.94
+      },
+      "validate_jpeg": {
+        "enter_count": 4,
+        "exit_count": 4,
+        "max_concurrent_validate_jpeg": 4,
+        "four_way_overlap_ms": 279.568,
+        "confirmed_4_way_overlap": true,
+        "validate_durations_ms": [
+          355.853,
+          389.517,
+          454.361,
+          380.314
+        ],
+        "enters": [
+          {
+            "active_at_enter": 1,
+            "enter_mono_ns": 1181624587194614,
+            "enter_wall": 1796185241.696388,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 2,
+            "tid": 140629090752192
+          },
+          {
+            "active_at_enter": 2,
+            "enter_mono_ns": 1181624621143735,
+            "enter_wall": 1796185241.730336,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 3,
+            "tid": 140629185132224
+          },
+          {
+            "active_at_enter": 3,
+            "enter_mono_ns": 1181624634699534,
+            "enter_wall": 1796185241.743892,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 4,
+            "tid": 140629107537600
+          },
+          {
+            "active_at_enter": 4,
+            "enter_mono_ns": 1181624697428520,
+            "enter_wall": 1796185241.806622,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 5,
+            "tid": 140629099144896
+          }
+        ],
+        "exits": [
+          {
+            "active_at_enter": 2,
+            "active_at_exit": 3,
+            "duration_ms": 355.853,
+            "enter_mono_ns": 1181624621143735,
+            "enter_wall": 1796185241.730336,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1181624976996647,
+            "exit_wall": 1796185242.08619,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 3,
+            "tid": 140629185132224
+          },
+          {
+            "active_at_enter": 3,
+            "active_at_exit": 2,
+            "duration_ms": 389.517,
+            "enter_mono_ns": 1181624634699534,
+            "enter_wall": 1796185241.743892,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1181625024216562,
+            "exit_wall": 1796185242.13341,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 4,
+            "tid": 140629107537600
+          },
+          {
+            "active_at_enter": 1,
+            "active_at_exit": 1,
+            "duration_ms": 454.361,
+            "enter_mono_ns": 1181624587194614,
+            "enter_wall": 1796185241.696388,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1181625041555373,
+            "exit_wall": 1796185242.150748,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 2,
+            "tid": 140629090752192
+          },
+          {
+            "active_at_enter": 4,
+            "active_at_exit": 0,
+            "duration_ms": 380.314,
+            "enter_mono_ns": 1181624697428520,
+            "enter_wall": 1796185241.806622,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1181625077742539,
+            "exit_wall": 1796185242.186936,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 5,
+            "tid": 140629099144896
+          }
+        ]
+      },
+      "memory_before": {
+        "wall": 1796185237.178,
+        "memory_current": 92078080,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 89575424,
+          "file": 0,
+          "kernel_stack": 32768,
+          "pagetables": 438272,
+          "slab": 1984880,
+          "slab_reclaimable": 1718808,
+          "slab_unreclaimable": 266072,
+          "sock": 4096,
+          "shmem": 0,
+          "pgfault": 48422,
+          "pgmajfault": 0,
+          "pgscan": 0,
+          "pgsteal": 0
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+        "proc": {
+          "VmPeak_bytes": 348262400,
+          "VmSize_bytes": 214044672,
+          "VmHWM_bytes": 193208320,
+          "VmRSS_bytes": 122462208,
+          "RssAnon_bytes": 89513984,
+          "RssFile_bytes": 32948224,
+          "RssShmem_bytes": 0,
+          "Threads": 2
+        }
+      },
+      "memory_after": {
+        "wall": 1796185242.2496,
+        "memory_current": 137228288,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 134258688,
+          "file": 0,
+          "kernel_stack": 81920,
+          "pagetables": 802816,
+          "slab": 2024016,
+          "slab_reclaimable": 1721088,
+          "slab_unreclaimable": 302928,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 131131,
+          "pgmajfault": 0,
+          "pgscan": 0,
+          "pgsteal": 0
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+        "proc": {
+          "VmPeak_bytes": 712445952,
+          "VmSize_bytes": 444010496,
+          "VmHWM_bytes": 427343872,
+          "VmRSS_bytes": 167161856,
+          "RssAnon_bytes": 134213632,
+          "RssFile_bytes": 32948224,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_window": {
+        "sample_count": 2008,
+        "peak_memory_current_bytes": 398295040,
+        "peak_memory_current_mib": 379.84,
+        "peak_snapshot": {
+          "wall": 1796185242.0861,
+          "memory_current": 391995392,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 363741184,
+            "file": 0,
+            "kernel_stack": 81920,
+            "pagetables": 942080,
+            "slab": 2032624,
+            "slab_reclaimable": 1725248,
+            "slab_unreclaimable": 307376,
+            "sock": 122880,
+            "shmem": 0,
+            "pgfault": 122993,
+            "pgmajfault": 0,
+            "pgscan": 0,
+            "pgsteal": 0
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+          "proc": {
+            "VmPeak_bytes": 712445952,
+            "VmSize_bytes": 645337088,
+            "VmHWM_bytes": 427343872,
+            "VmRSS_bytes": 396120064,
+            "RssAnon_bytes": 363171840,
+            "RssFile_bytes": 32948224,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "last_snapshot": {
+          "wall": 1796185242.244,
+          "memory_current": 137228288,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 134258688,
+            "file": 0,
+            "kernel_stack": 81920,
+            "pagetables": 802816,
+            "slab": 2025120,
+            "slab_reclaimable": 1721928,
+            "slab_unreclaimable": 303192,
+            "sock": 16384,
+            "shmem": 0,
+            "pgfault": 131131,
+            "pgmajfault": 0,
+            "pgscan": 0,
+            "pgsteal": 0
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+          "proc": {
+            "VmPeak_bytes": 712445952,
+            "VmSize_bytes": 444010496,
+            "VmHWM_bytes": 427343872,
+            "VmRSS_bytes": 167161856,
+            "RssAnon_bytes": 134213632,
+            "RssFile_bytes": 32948224,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "tail_samples": [
+          [
+            1796185242.136,
+            280371200
+          ],
+          [
+            1796185242.1382,
+            280518656
+          ],
+          [
+            1796185242.141,
+            281034752
+          ],
+          [
+            1796185242.1434,
+            281292800
+          ],
+          [
+            1796185242.1457,
+            281804800
+          ],
+          [
+            1796185242.1481,
+            282284032
+          ],
+          [
+            1796185242.1507,
+            251043840
+          ],
+          [
+            1796185242.1534,
+            230121472
+          ],
+          [
+            1796185242.1562,
+            201183232
+          ],
+          [
+            1796185242.1584,
+            201768960
+          ],
+          [
+            1796185242.1607,
+            202031104
+          ],
+          [
+            1796185242.1629,
+            202424320
+          ],
+          [
+            1796185242.1652,
+            202821632
+          ],
+          [
+            1796185242.1674,
+            203599872
+          ],
+          [
+            1796185242.1696,
+            204124160
+          ],
+          [
+            1796185242.1718,
+            204386304
+          ],
+          [
+            1796185242.174,
+            205041664
+          ],
+          [
+            1796185242.1762,
+            205565952
+          ],
+          [
+            1796185242.1788,
+            206352384
+          ],
+          [
+            1796185242.181,
+            206876672
+          ],
+          [
+            1796185242.1832,
+            207532032
+          ],
+          [
+            1796185242.1854,
+            208187392
+          ],
+          [
+            1796185242.1876,
+            177020928
+          ],
+          [
+            1796185242.1898,
+            137347072
+          ],
+          [
+            1796185242.192,
+            137347072
+          ],
+          [
+            1796185242.1942,
+            137347072
+          ],
+          [
+            1796185242.1964,
+            137347072
+          ],
+          [
+            1796185242.1986,
+            137342976
+          ],
+          [
+            1796185242.2019,
+            137228288
+          ],
+          [
+            1796185242.2041,
+            137228288
+          ],
+          [
+            1796185242.2063,
+            137228288
+          ],
+          [
+            1796185242.2084,
+            137228288
+          ],
+          [
+            1796185242.2106,
+            137228288
+          ],
+          [
+            1796185242.2128,
+            137228288
+          ],
+          [
+            1796185242.215,
+            137228288
+          ],
+          [
+            1796185242.2172,
+            137228288
+          ],
+          [
+            1796185242.2193,
+            137228288
+          ],
+          [
+            1796185242.2215,
+            137228288
+          ],
+          [
+            1796185242.2241,
+            137228288
+          ],
+          [
+            1796185242.2263,
+            137228288
+          ],
+          [
+            1796185242.2285,
+            137228288
+          ],
+          [
+            1796185242.2306,
+            137228288
+          ],
+          [
+            1796185242.2328,
+            137228288
+          ],
+          [
+            1796185242.235,
+            137228288
+          ],
+          [
+            1796185242.2372,
+            137228288
+          ],
+          [
+            1796185242.2394,
+            137228288
+          ],
+          [
+            1796185242.2416,
+            137228288
+          ],
+          [
+            1796185242.2437,
+            137228288
+          ],
+          [
+            1796185242.2464,
+            137228288
+          ],
+          [
+            1796185242.2486,
+            137228288
+          ]
+        ]
+      },
+      "memory_events_delta": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      },
+      "container_state": {
+        "Status": "running",
+        "Running": true,
+        "OOMKilled": false,
+        "ExitCode": 0,
+        "Error": "",
+        "Pid": 2460280,
+        "StartedAt": "2026-12-02T04:20:33.462391895Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "RestartCount": 0
+      }
+    }
+  ],
+  "failure_scene": null,
+  "download_verify": {
+    "photos": 5,
+    "download_sha256_match": 5,
+    "verify_confirmed": 5
+  },
+  "database_checks": {
+    "backup_rows": 5,
+    "rows_complete_and_laid_out": 5,
+    "unverified_or_partial_rows": [],
+    "orphan_chunks": 0,
+    "quota_counters_match_rows": true,
+    "quota_site": [
+      5,
+      41703530,
+      0
+    ]
+  },
+  "quota_tool": {
+    "exit": 0,
+    "output": "photo quota consistent: 6 scope rows"
+  },
+  "stderr_errors": [],
+  "db_name": "photo_burst_nearcap_c4_run1"
+}

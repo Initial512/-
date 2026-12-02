@@ -1,0 +1,5 @@
+$ /Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/followup-regressions/controlled-eval/eval-fail-quota --min-confirmed-rounds 5
+exit_code=1
+--- stdout ---
+{"passed": false, "failures": [{"scenario": "resume-verify-c1", "code": "quota_counters_mismatch", "detail": "quota_site=[11, 44610416, 196608]"}, {"scenario": "resume-verify-c1", "code": "quota_site_pending_nonzero_or_missing", "detail": "quota_site=[11, 44610416, 196608]"}, {"scenario": "resume-verify-c1", "code": "quota_tool_failed", "detail": "{'exit': 1, 'output': 'photo quota mismatch: missing=1 extra=1'}"}]}
+--- stderr ---

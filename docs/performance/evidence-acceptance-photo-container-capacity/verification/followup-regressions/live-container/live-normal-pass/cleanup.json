@@ -1,0 +1,79 @@
+{
+  "run_id": "reg-normal-01",
+  "label": "qingshi.acceptance.run_id=reg-normal-01",
+  "tracked": {
+    "containers": [
+      {
+        "id": "2f6a1fbea3d4f052f1724260cd1f397f4c2d511aef4c3edaf821d96c9b49d96f",
+        "name": "qingshi-photo-cap-reg-normal-01-db"
+      },
+      {
+        "id": "e083612c3967d95d7588c6e7ce7ad1f65518edc1672b306209593791fc057dd8",
+        "name": "qingshi-photo-cap-reg-normal-01-setup-single-common-c1"
+      },
+      {
+        "id": "7f871856e8c8a7909e2e1bd5d45f1db1c84b656eb77b8a1276a4c078e6da765f",
+        "name": "qingshi-photo-cap-reg-normal-01-api-single-common-c1"
+      },
+      {
+        "id": "65ca3f88662672371601c3ec0a59db52af6fdd6eb0057f136a6d9dd82088b016",
+        "name": "qingshi-photo-cap-reg-normal-01-setup-burst-nearcap-c4-run1"
+      },
+      {
+        "id": "45fd25590ce56d3bebbfeed9db49edf07ea6ad0c16f5d36952c3d54b7b6599ba",
+        "name": "qingshi-photo-cap-reg-normal-01-api-burst-nearcap-c4-run1"
+      },
+      {
+        "id": "44decc38dd7216b4bdb7727c9c0c0d8ad66fae8fd726f177b347e5e395427bc4",
+        "name": "qingshi-photo-cap-reg-normal-01-setup-resume-verify-c1"
+      },
+      {
+        "id": "77dc03f3776971a4c8e5761be74e7bb059c5f2ca11896efe41862f65c29bc691",
+        "name": "qingshi-photo-cap-reg-normal-01-api-resume-verify-c1"
+      }
+    ],
+    "networks": [
+      {
+        "id": "0bea6993597dd665ec3960c27a52e471b7e055ed20af78217714c90f3f6d74e8",
+        "name": "qingshi-photo-cap-reg-normal-01-net"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "qingshi-photo-cap-reg-normal-01-pgdata"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "container",
+      "id": "2f6a1fbea3d4f052f1724260cd1f397f4c2d511aef4c3edaf821d96c9b49d96f",
+      "name": "qingshi-photo-cap-reg-normal-01-db",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "network",
+      "id": "0bea6993597dd665ec3960c27a52e471b7e055ed20af78217714c90f3f6d74e8",
+      "name": "qingshi-photo-cap-reg-normal-01-net",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "volume",
+      "name": "qingshi-photo-cap-reg-normal-01-pgdata",
+      "exit": 0,
+      "stderr": ""
+    }
+  ],
+  "verification": {
+    "remaining_tracked_containers": [],
+    "remaining_tracked_networks": [],
+    "remaining_tracked_volumes": [],
+    "remaining_labeled_containers": [],
+    "remaining_labeled_networks": [],
+    "remaining_labeled_volumes": []
+  },
+  "errors": [],
+  "ok": true
+}

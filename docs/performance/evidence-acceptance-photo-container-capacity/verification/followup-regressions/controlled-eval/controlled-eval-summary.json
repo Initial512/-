@@ -1,0 +1,94 @@
+[
+  {
+    "case": "eval-normal-raw",
+    "expected_exit": 0,
+    "actual_exit": 0,
+    "passed": true,
+    "failure_codes": [],
+    "retained_raw_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "resume-verify-c1.json",
+      "single-common-c1.json",
+      "single-nearcap-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/followup-regressions/controlled-eval/eval-normal-raw --min-confirmed-rounds 5"
+  },
+  {
+    "case": "eval-fail-overlap",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_codes": [
+      "insufficient_confirmed_4_way_overlap"
+    ],
+    "retained_raw_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/followup-regressions/controlled-eval/eval-fail-overlap --min-confirmed-rounds 5"
+  },
+  {
+    "case": "eval-fail-digest",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_codes": [
+      "chunk_layout_or_verification_failed",
+      "download_digest_mismatch"
+    ],
+    "retained_raw_files": [
+      "dmesg_oom_after.json",
+      "environment.json",
+      "resume-verify-c1.json",
+      "single-nearcap-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/followup-regressions/controlled-eval/eval-fail-digest --min-confirmed-rounds 5"
+  },
+  {
+    "case": "eval-fail-quota",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_codes": [
+      "quota_counters_mismatch",
+      "quota_site_pending_nonzero_or_missing",
+      "quota_tool_failed"
+    ],
+    "retained_raw_files": [
+      "dmesg_oom_after.json",
+      "environment.json",
+      "resume-verify-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/followup-regressions/controlled-eval/eval-fail-quota --min-confirmed-rounds 5"
+  },
+  {
+    "case": "eval-fail-http-oom-restart-resume-orphan",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_codes": [
+      "abnormal_http_status",
+      "container_oom_killed",
+      "container_restarted",
+      "final_chunk_failed",
+      "memory_event_oom_kill",
+      "orphan_chunks_detected",
+      "resume_offset_mismatch"
+    ],
+    "retained_raw_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "resume-verify-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/followup-regressions/controlled-eval/eval-fail-http-oom-restart-resume-orphan --min-confirmed-rounds 5"
+  }
+]

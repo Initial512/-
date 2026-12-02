@@ -1,0 +1,11 @@
+$ /usr/bin/python3 /tmp/qingshi-photo-cap-reg-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-reg-20261202 --out-dir /tmp/qingshi-photo-cap-reg-20261202/reg-out/live-fail-overlap --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id reg-fail-overlap-01 --scenarios burst-c4 --rounds 1 --min-confirmed-rounds 2
+exit_code=1
+--- stdout ---
+Run reg-fail-overlap-01: isolated PostgreSQL ready (vol=qingshi-photo-cap-reg-fail-overlap-01-pgdata, net=qingshi-photo-cap-reg-fail-overlap-01-net, port=35131); alembic=0021
+
+=== Running burst-nearcap-c4-run1 (4 accounts x 1 rounds, nearcap 8.34 MB) ===
+  round 1: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=279.568 confirmed_4=True cgroup_sampled_peak=379.84 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+
+=== Acceptance verdict: passed=False failures=1 ===
+--- stderr ---
+  FAIL [burst-nearcap-c4] insufficient_confirmed_4_way_overlap: confirmed=1 < required=2

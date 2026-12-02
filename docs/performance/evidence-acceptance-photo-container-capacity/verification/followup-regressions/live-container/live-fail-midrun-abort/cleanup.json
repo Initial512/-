@@ -1,0 +1,63 @@
+{
+  "run_id": "reg-fail-midrun-01",
+  "label": "qingshi.acceptance.run_id=reg-fail-midrun-01",
+  "tracked": {
+    "containers": [
+      {
+        "id": "67689aeecac6dd7934223413d985bde36cc6ebe2eedafc920e79961ab65c2b15",
+        "name": "qingshi-photo-cap-reg-fail-midrun-01-db"
+      },
+      {
+        "id": "10e697ff74f988450c24ba003376282f8ad73fa087913965522fcb352db1f61c",
+        "name": "qingshi-photo-cap-reg-fail-midrun-01-setup-single-common-c1"
+      },
+      {
+        "id": "ff63c5c6e730d5eea30ead69c6fc57f10dc6c506c38e61495b1e0cb9b8795164",
+        "name": "qingshi-photo-cap-reg-fail-midrun-01-api-single-common-c1"
+      }
+    ],
+    "networks": [
+      {
+        "id": "959cda75a1071cf933f9b120649d407cf0844ae66018895c5a6d26f7dcb162de",
+        "name": "qingshi-photo-cap-reg-fail-midrun-01-net"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "qingshi-photo-cap-reg-fail-midrun-01-pgdata"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "container",
+      "id": "67689aeecac6dd7934223413d985bde36cc6ebe2eedafc920e79961ab65c2b15",
+      "name": "qingshi-photo-cap-reg-fail-midrun-01-db",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "network",
+      "id": "959cda75a1071cf933f9b120649d407cf0844ae66018895c5a6d26f7dcb162de",
+      "name": "qingshi-photo-cap-reg-fail-midrun-01-net",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "volume",
+      "name": "qingshi-photo-cap-reg-fail-midrun-01-pgdata",
+      "exit": 0,
+      "stderr": ""
+    }
+  ],
+  "verification": {
+    "remaining_tracked_containers": [],
+    "remaining_tracked_networks": [],
+    "remaining_tracked_volumes": [],
+    "remaining_labeled_containers": [],
+    "remaining_labeled_networks": [],
+    "remaining_labeled_volumes": []
+  },
+  "errors": [],
+  "ok": true
+}

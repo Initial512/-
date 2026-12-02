@@ -1,0 +1,28 @@
+{
+  "run_id": null,
+  "passed": false,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": null,
+  "scenario_checks": {
+    "resume-verify-c1": {
+      "passed": false,
+      "failure_count": 1
+    },
+    "single-nearcap-c1": {
+      "passed": false,
+      "failure_count": 1
+    }
+  },
+  "failures": [
+    {
+      "scenario": "resume-verify-c1",
+      "code": "chunk_layout_or_verification_failed",
+      "detail": "complete=10/11 unverified=0"
+    },
+    {
+      "scenario": "single-nearcap-c1",
+      "code": "download_digest_mismatch",
+      "detail": "matched=5/6"
+    }
+  ]
+}

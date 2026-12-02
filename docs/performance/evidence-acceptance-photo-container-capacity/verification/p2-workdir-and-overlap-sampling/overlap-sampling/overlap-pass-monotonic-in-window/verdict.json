@@ -1,0 +1,13 @@
+{
+  "run_id": null,
+  "passed": true,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": 8,
+  "scenario_checks": {
+    "burst-nearcap-c4-run1": {
+      "passed": true,
+      "failure_count": 0
+    }
+  },
+  "failures": []
+}

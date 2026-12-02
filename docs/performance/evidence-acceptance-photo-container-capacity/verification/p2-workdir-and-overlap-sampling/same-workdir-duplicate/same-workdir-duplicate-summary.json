@@ -1,0 +1,85 @@
+{
+  "shared_run_id": "dup-wd-reg-01",
+  "shared_workdir": "/tmp/qingshi-photo-cap-p2b-20261202",
+  "run1": {
+    "invocation_id": "368cd24976534627b27032eb1c163dba",
+    "runtime_dir": "/tmp/qingshi-photo-cap-p2b-20261202/runs/dup-wd-reg-01-368cd2497653",
+    "exit_code": 0,
+    "verdict_passed": true,
+    "files_sha256_before_run2": {
+      "secrets/content.key": "0213b53929573bd88e83a65aed041c67b5bdac185994332088e5676f37768cd7",
+      "secrets/health-content.key": "bf91742df86f7306cb62dc4b727d35e46ee556d9ad67a57f3e4399e8946b559f",
+      "dispatch/epoch": "32771451456a8f43c4177df944fecedb608ceb84daf360cc22c722bb19d417e1"
+    },
+    "files_sha256_after_run2": {
+      "secrets/content.key": "0213b53929573bd88e83a65aed041c67b5bdac185994332088e5676f37768cd7",
+      "secrets/health-content.key": "bf91742df86f7306cb62dc4b727d35e46ee556d9ad67a57f3e4399e8946b559f",
+      "dispatch/epoch": "32771451456a8f43c4177df944fecedb608ceb84daf360cc22c722bb19d417e1"
+    },
+    "files_sha256_identical": true,
+    "docker_intact_after_run2": {
+      "pg_container_exists": true,
+      "pg_container_running": true,
+      "network_exists": true,
+      "pg_volume_exists": true
+    },
+    "live_overlap_memory_evidence": [
+      {
+        "round": 1,
+        "clock": "CLOCK_MONOTONIC_ns",
+        "overlap_ms": 191.127,
+        "overlap_start_mono_ns": 1182976177152926,
+        "overlap_end_mono_ns": 1182976368279712,
+        "first_sample_mono_ns": 1182976179126643,
+        "last_sample_mono_ns": 1182976367986876,
+        "in_overlap_sample_count": 71,
+        "in_overlap_peak_mib": 369.62
+      },
+      {
+        "round": 2,
+        "clock": "CLOCK_MONOTONIC_ns",
+        "overlap_ms": 237.505,
+        "overlap_start_mono_ns": 1182980948279319,
+        "overlap_end_mono_ns": 1182981185784799,
+        "first_sample_mono_ns": 1182980949377507,
+        "last_sample_mono_ns": 1182981184300919,
+        "in_overlap_sample_count": 95,
+        "in_overlap_peak_mib": 371.65
+      }
+    ],
+    "post_cleanup": {
+      "pg_container_absent": true,
+      "network_absent": true,
+      "pg_volume_absent": true,
+      "runtime_dir_absent": true,
+      "cleanup_ok": true
+    },
+    "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-p2b-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-p2b-20261202 --out-dir /tmp/qingshi-photo-cap-p2b-20261202/live-out/run1-primary --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id dup-wd-reg-01 --scenarios single-common,burst-c4 --single-count 2 --rounds 2 --min-confirmed-rounds 2"
+  },
+  "run2": {
+    "invocation_id": "b8d92c95be184137b8f83505f676c35a",
+    "runtime_dir": "/tmp/qingshi-photo-cap-p2b-20261202/runs/dup-wd-reg-01-b8d92c95be18",
+    "exit_code": 1,
+    "verdict_passed": false,
+    "failure_codes": [
+      "missing_scenario_result",
+      "runtime_exception"
+    ],
+    "reclaimed_own_resources": {
+      "tracked_volumes": [
+        "qingshi-photo-cap-dup-wd-reg-01-b8d92c95-pgdata"
+      ],
+      "all_tracked_volumes_absent": true,
+      "runtime_dir_removed": true,
+      "cleanup_ok": true
+    },
+    "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-p2b-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-p2b-20261202 --out-dir /tmp/qingshi-photo-cap-p2b-20261202/live-out/run2-same-workdir-same-runid --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id dup-wd-reg-01 --scenarios single-common --single-count 1"
+  },
+  "post_host_check": {
+    "pre_host_volume_count": 9,
+    "post_host_volume_count": 9,
+    "any_owner_containers": [],
+    "any_owner_networks": [],
+    "any_owner_volumes": []
+  }
+}

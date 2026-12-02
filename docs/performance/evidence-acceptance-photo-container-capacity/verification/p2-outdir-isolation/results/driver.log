@@ -1,0 +1,5 @@
+PASS Reg1 Run 1: exit=0 out_dir=/tmp/qingshi-photo-cap-outdir-20261202/out/outdir-dup-01-b3931a481eef
+PASS Reg1 Run 2: exit=1 out_dir=/tmp/qingshi-photo-cap-outdir-20261202/out/outdir-dup-01-955239750af4 run1_sha_unchanged=True cleanup2_ok=True
+PASS Reg2 existing --out-dir refused: exit=2 marker_sha_unchanged=True docker_unchanged=True
+
+=== ALL OUT-DIR ISOLATION REGRESSIONS PASSED ===

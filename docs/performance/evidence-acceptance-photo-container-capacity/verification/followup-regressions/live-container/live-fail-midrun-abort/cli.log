@@ -1,0 +1,9 @@
+$ /usr/bin/python3 /tmp/qingshi-photo-cap-reg-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-reg-20261202/workdir-midrun-stripped --out-dir /tmp/qingshi-photo-cap-reg-20261202/reg-out/live-fail-midrun-abort --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id reg-fail-midrun-01 --scenarios single-common,single-nearcap --single-count 1
+exit_code=1
+--- stdout ---
+Run reg-fail-midrun-01: isolated PostgreSQL ready (vol=qingshi-photo-cap-reg-fail-midrun-01-pgdata, net=qingshi-photo-cap-reg-fail-midrun-01-net, port=37353); alembic=0021
+
+=== Running single-common-c1 (1 measured + 1 warmup) ===
+  single-common-c1: ok=1/1 cgroup_sampled_peak=84.41 MiB final_p50=56.59 ms oom=False quota_exit=0
+--- stderr ---
+RUNTIME FAILURE [KeyError]: 'nearcap'

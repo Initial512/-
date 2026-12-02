@@ -1,0 +1,20 @@
+{
+  "run_id": "dup-wd-reg-01",
+  "passed": false,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": null,
+  "scenario_checks": {},
+  "failures": [
+    {
+      "scenario": "single-common-c1",
+      "code": "missing_scenario_result",
+      "detail": "not produced"
+    },
+    {
+      "scenario": "runner",
+      "code": "runtime_exception",
+      "detail": "CalledProcessError: Command '['docker', 'network', 'create', '--driver', 'bridge', '--label', 'qingshi.acceptance.run_id=dup-wd-reg-01', '--label', 'qingshi.acceptance.invocation_id=b8d92c95be184137b8f83505f676c35a', '--label', 'qingshi.acceptance.owner=photo-container-capacity', 'qingshi-photo-cap-dup-wd-reg-01-net']' returned non-zero exit status 1.",
+      "traceback": "Traceback (most recent call last):\n  File \"/tmp/qingshi-photo-cap-p2b-20261202/probe/run_acceptance.py\", line 2355, in main\n    net_meta = ctx.create_network()\n  File \"/tmp/qingshi-photo-cap-p2b-20261202/probe/run_acceptance.py\", line 255, in create_network\n    nid = sh([\n  File \"/tmp/qingshi-photo-cap-p2b-20261202/probe/run_acceptance.py\", line 65, in sh\n    return subprocess.run(\n  File \"/usr/lib/python3.10/subprocess.py\", line 526, in run\n    raise CalledProcessError(retcode, process.args,\nsubprocess.CalledProcessError: Command '['docker', 'network', 'create', '--driver', 'bridge', '--label', 'qingshi.acceptance.run_id=dup-wd-reg-01', '--label', 'qingshi.acceptance.invocation_id=b8d92c95be184137b8f83505f676c35a', '--label', 'qingshi.acceptance.owner=photo-container-capacity', 'qingshi-photo-cap-dup-wd-reg-01-net']' returned non-zero exit status 1.\n"
+    }
+  ]
+}

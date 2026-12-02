@@ -1,0 +1,5 @@
+Run 1 active: run_id=dup-wd-reg-01 inv=368cd249 runtime_dir=/tmp/qingshi-photo-cap-p2b-20261202/runs/dup-wd-reg-01-368cd2497653 vol=qingshi-photo-cap-dup-wd-reg-01-368cd249-pgdata
+PASS Run 2 failed safely (exit=1): run1_files_sha256_unchanged=True run1_docker_intact={'pg_container_exists': True, 'pg_container_running': True, 'network_exists': True, 'pg_volume_exists': True} run2_vol_reclaimed=qingshi-photo-cap-dup-wd-reg-01-b8d92c95-pgdata
+PASS Run 1 completed cleanly (exit=0): overlap_evidence=[{'round': 1, 'clock': 'CLOCK_MONOTONIC_ns', 'overlap_ms': 191.127, 'overlap_start_mono_ns': 1182976177152926, 'overlap_end_mono_ns': 1182976368279712, 'first_sample_mono_ns': 1182976179126643, 'last_sample_mono_ns': 1182976367986876, 'in_overlap_sample_count': 71, 'in_overlap_peak_mib': 369.62}, {'round': 2, 'clock': 'CLOCK_MONOTONIC_ns', 'overlap_ms': 237.505, 'overlap_start_mono_ns': 1182980948279319, 'overlap_end_mono_ns': 1182981185784799, 'first_sample_mono_ns': 1182980949377507, 'last_sample_mono_ns': 1182981184300919, 'in_overlap_sample_count': 95, 'in_overlap_peak_mib': 371.65}]
+
+=== SAME-WORKDIR DUPLICATE --run-id & MONOTONIC OVERLAP REGRESSION PASSED ===

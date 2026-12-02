@@ -1,0 +1,14 @@
+PASS live-normal-pass: exit=0 vol_gone=True peer_intact=True
+PASS live-fail-overlap: exit=1 codes=['insufficient_confirmed_4_way_overlap'] vol_gone=True peer_intact=True
+PASS live-fail-midrun-abort: exit=1 codes=['missing_scenario_result', 'runtime_exception'] vol_gone=True peer_intact=True
+PASS live-fail-cleanup-busy-volume: exit=1 cleanup_ok=False peer_intact=True
+
+=== ALL LIVE CONTAINER REGRESSIONS PASSED ===
+{
+  "peer_container_removed": true,
+  "peer_network_removed": true,
+  "peer_volume_removed": true,
+  "any_labeled_containers": [],
+  "any_labeled_networks": [],
+  "any_labeled_volumes": []
+}

@@ -1,0 +1,56 @@
+{
+  "regression_1_omitted_outdir": {
+    "shared_run_id": "outdir-dup-01",
+    "shared_workdir": "/tmp/qingshi-photo-cap-outdir-20261202",
+    "run1": {
+      "actual_out_dir": "/tmp/qingshi-photo-cap-outdir-20261202/out/outdir-dup-01-b3931a481eef",
+      "exit_code": 0,
+      "verdict_passed": true,
+      "cleanup_ok": true,
+      "sha256_before_run2": {
+        "verdict.json": "669cf79ae390a392adb240cee647330b2dd3f71b860b72a21bf9584f4a98a057",
+        "cleanup.json": "97301e413ce901241bdad9a823031f945e8a1be9f1774b2cdd84d56f84255be3",
+        "single-common-c1.json": "6aba898dd1bdba779c2d9c8eec2c12a8bc37d5caf2233ebc8ce8d929c2c7d7a3"
+      },
+      "sha256_after_run2": {
+        "verdict.json": "669cf79ae390a392adb240cee647330b2dd3f71b860b72a21bf9584f4a98a057",
+        "cleanup.json": "97301e413ce901241bdad9a823031f945e8a1be9f1774b2cdd84d56f84255be3",
+        "single-common-c1.json": "6aba898dd1bdba779c2d9c8eec2c12a8bc37d5caf2233ebc8ce8d929c2c7d7a3"
+      },
+      "sha256_identical": true,
+      "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-outdir-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-outdir-20261202 --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id outdir-dup-01 --scenarios single-common --single-count 1"
+    },
+    "run2": {
+      "actual_out_dir": "/tmp/qingshi-photo-cap-outdir-20261202/out/outdir-dup-01-955239750af4",
+      "distinct_from_run1": true,
+      "exit_code": 1,
+      "verdict_passed": false,
+      "failure_codes": [
+        "missing_scenario_result",
+        "runtime_exception"
+      ],
+      "cleanup_ok": true,
+      "reclaimed_volumes": [
+        "qingshi-photo-cap-outdir-dup-01-95523975-pgdata"
+      ],
+      "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-outdir-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-outdir-20261202 --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id outdir-dup-01 --scenarios single-common --single-count 1"
+    }
+  },
+  "regression_2_existing_outdir": {
+    "run_id": "outdir-exists-01",
+    "existing_out_dir": "/tmp/qingshi-photo-cap-outdir-20261202/preexisting-outdir",
+    "exit_code": 2,
+    "stderr": "REFUSED: output directory already exists: /tmp/qingshi-photo-cap-outdir-20261202/preexisting-outdir",
+    "marker_sha256_before": "0e643a21601322eef3babe8050bfc1a8acd773e3b1e33faa60b5dc4f49199b1b",
+    "marker_sha256_after": "0e643a21601322eef3babe8050bfc1a8acd773e3b1e33faa60b5dc4f49199b1b",
+    "marker_sha256_identical": true,
+    "files_in_existing_dir_after": [
+      "keep-me.json"
+    ],
+    "docker_resources_unchanged": true,
+    "runs_dir_unchanged": true,
+    "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-outdir-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-outdir-20261202 --out-dir /tmp/qingshi-photo-cap-outdir-20261202/preexisting-outdir --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id outdir-exists-01 --scenarios single-common --single-count 1"
+  },
+  "host_docker_unchanged_before_vs_after": true,
+  "host_volume_count": 9
+}

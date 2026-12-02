@@ -1,0 +1,19 @@
+{
+  "run_id": null,
+  "passed": false,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": 8,
+  "scenario_checks": {
+    "burst-nearcap-c4-run1": {
+      "passed": false,
+      "failure_count": 1
+    }
+  },
+  "failures": [
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "overlap_window_memory_samples_missing",
+      "detail": "round=6: valid_in_overlap_samples=0 sample_count=2 window_mono_ns=[1180524728237106, 1180525169347591]"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+$ /Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-fail-event-key-missing --min-confirmed-rounds 5
+exit_code=1
+--- stdout ---
+{"passed": false, "failures": [{"scenario": "burst-nearcap-c4-run1", "code": "memory_event_key_missing", "detail": "round_4: missing memory.events.max"}, {"scenario": "burst-nearcap-c4-run1", "code": "memory_event_key_missing", "detail": "round_4_delta: missing memory.events.oom"}, {"scenario": "resume-verify-c1", "code": "memory_event_key_missing", "detail": "after_window: missing memory.events.oom_kill"}]}
+--- stderr ---

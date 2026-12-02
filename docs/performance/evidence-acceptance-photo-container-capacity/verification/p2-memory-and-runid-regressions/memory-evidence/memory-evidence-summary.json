@@ -1,0 +1,239 @@
+[
+  {
+    "case": "mem-pass-original-raw",
+    "expected_exit": 0,
+    "actual_exit": 0,
+    "passed": true,
+    "failure_scenarios": [],
+    "failure_codes": [],
+    "failures": [],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "resume-verify-c1.json",
+      "single-common-c1.json",
+      "single-nearcap-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-pass-original-raw --min-confirmed-rounds 5"
+  },
+  {
+    "case": "mem-fail-sample-missing",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_scenarios": [
+      "burst-nearcap-c4-run1",
+      "single-nearcap-c1"
+    ],
+    "failure_codes": [
+      "memory_samples_missing"
+    ],
+    "failures": [
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "memory_samples_missing",
+        "detail": "round_3: memory_window missing"
+      },
+      {
+        "scenario": "single-nearcap-c1",
+        "code": "memory_samples_missing",
+        "detail": "window: memory_window missing"
+      }
+    ],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "single-nearcap-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-fail-sample-missing --min-confirmed-rounds 5"
+  },
+  {
+    "case": "mem-fail-sample-zero",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_scenarios": [
+      "burst-nearcap-c4-run1",
+      "single-common-c1"
+    ],
+    "failure_codes": [
+      "memory_peak_missing_or_zero",
+      "memory_samples_missing_or_zero"
+    ],
+    "failures": [
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "memory_samples_missing_or_zero",
+        "detail": "round_5: sample_count=0"
+      },
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "memory_peak_missing_or_zero",
+        "detail": "round_5: peak_memory_current_bytes=0"
+      },
+      {
+        "scenario": "single-common-c1",
+        "code": "memory_samples_missing_or_zero",
+        "detail": "window: sample_count=0"
+      },
+      {
+        "scenario": "single-common-c1",
+        "code": "memory_peak_missing_or_zero",
+        "detail": "window: peak_memory_current_bytes=0"
+      }
+    ],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "single-common-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-fail-sample-zero --min-confirmed-rounds 5"
+  },
+  {
+    "case": "mem-fail-events-empty",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_scenarios": [
+      "burst-nearcap-c4-run1",
+      "single-nearcap-c1"
+    ],
+    "failure_codes": [
+      "memory_events_missing_or_empty"
+    ],
+    "failures": [
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "memory_events_missing_or_empty",
+        "detail": "round_2: events={}"
+      },
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "memory_events_missing_or_empty",
+        "detail": "round_2_delta: events={}"
+      },
+      {
+        "scenario": "single-nearcap-c1",
+        "code": "memory_events_missing_or_empty",
+        "detail": "after_window: events={}"
+      }
+    ],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "single-nearcap-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-fail-events-empty --min-confirmed-rounds 5"
+  },
+  {
+    "case": "mem-fail-event-key-missing",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_scenarios": [
+      "burst-nearcap-c4-run1",
+      "resume-verify-c1"
+    ],
+    "failure_codes": [
+      "memory_event_key_missing"
+    ],
+    "failures": [
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "memory_event_key_missing",
+        "detail": "round_4: missing memory.events.max"
+      },
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "memory_event_key_missing",
+        "detail": "round_4_delta: missing memory.events.oom"
+      },
+      {
+        "scenario": "resume-verify-c1",
+        "code": "memory_event_key_missing",
+        "detail": "after_window: missing memory.events.oom_kill"
+      }
+    ],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "resume-verify-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-fail-event-key-missing --min-confirmed-rounds 5"
+  },
+  {
+    "case": "mem-fail-limit-missing",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_scenarios": [
+      "burst-nearcap-c4-run1",
+      "single-common-c1"
+    ],
+    "failure_codes": [
+      "memory_limit_missing_or_invalid"
+    ],
+    "failures": [
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "memory_limit_missing_or_invalid",
+        "detail": "cgroup memory.max='max' (expected 536870912)"
+      },
+      {
+        "scenario": "single-common-c1",
+        "code": "memory_limit_missing_or_invalid",
+        "detail": "cgroup memory.max=None (expected 536870912)"
+      }
+    ],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "single-common-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-fail-limit-missing --min-confirmed-rounds 5"
+  },
+  {
+    "case": "mem-fail-limit-1024mib",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_scenarios": [
+      "burst-nearcap-c4-run1"
+    ],
+    "failure_codes": [
+      "host_memory_limit_mismatch",
+      "memory_limit_mismatch"
+    ],
+    "failures": [
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "memory_limit_mismatch",
+        "detail": "cgroup memory.max=1073741824 != expected=536870912"
+      },
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "host_memory_limit_mismatch",
+        "detail": "HostConfig.Memory=1073741824 != expected=536870912"
+      }
+    ],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-fail-limit-1024mib --min-confirmed-rounds 5"
+  }
+]

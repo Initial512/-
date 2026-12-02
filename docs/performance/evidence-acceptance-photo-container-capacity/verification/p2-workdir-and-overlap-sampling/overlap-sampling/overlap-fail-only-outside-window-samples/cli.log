@@ -1,0 +1,5 @@
+$ /Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-workdir-and-overlap-sampling/overlap-sampling/overlap-fail-only-outside-window-samples --min-confirmed-rounds 5
+exit_code=1
+--- stdout ---
+{"passed": false, "failures": [{"scenario": "burst-nearcap-c4-run1", "code": "overlap_window_memory_samples_missing", "detail": "round=6: valid_in_overlap_samples=0 sample_count=2 window_mono_ns=[1180524728237106, 1180525169347591]"}]}
+--- stderr ---

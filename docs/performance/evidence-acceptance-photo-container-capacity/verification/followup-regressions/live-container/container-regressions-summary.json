@@ -1,0 +1,93 @@
+{
+  "results": [
+    {
+      "case": "live-normal-pass",
+      "run_id": "reg-normal-01",
+      "expected_exit": 0,
+      "actual_exit": 0,
+      "verdict_passed": true,
+      "confirmed_4_way_rounds": 2,
+      "cleanup_ok": true,
+      "pg_volume_reclaimed": true,
+      "pg_volume_name": "qingshi-photo-cap-reg-normal-01-pgdata",
+      "peer_sentinel_intact": true,
+      "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-reg-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-reg-20261202 --out-dir /tmp/qingshi-photo-cap-reg-20261202/reg-out/live-normal-pass --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id reg-normal-01 --scenarios single-common,burst-c4,resume --single-count 2 --rounds 2 --min-confirmed-rounds 2"
+    },
+    {
+      "case": "live-fail-overlap",
+      "run_id": "reg-fail-overlap-01",
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "verdict_passed": false,
+      "failure_codes": [
+        "insufficient_confirmed_4_way_overlap"
+      ],
+      "retained_raw": true,
+      "cleanup_ok": true,
+      "pg_volume_reclaimed": true,
+      "pg_volume_name": "qingshi-photo-cap-reg-fail-overlap-01-pgdata",
+      "peer_sentinel_intact": true,
+      "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-reg-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-reg-20261202 --out-dir /tmp/qingshi-photo-cap-reg-20261202/reg-out/live-fail-overlap --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id reg-fail-overlap-01 --scenarios burst-c4 --rounds 1 --min-confirmed-rounds 2"
+    },
+    {
+      "case": "live-fail-midrun-abort",
+      "run_id": "reg-fail-midrun-01",
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "verdict_passed": false,
+      "failure_codes": [
+        "missing_scenario_result",
+        "runtime_exception"
+      ],
+      "retained_completed_raw": true,
+      "cleanup_ok": true,
+      "pg_volume_reclaimed": true,
+      "pg_volume_name": "qingshi-photo-cap-reg-fail-midrun-01-pgdata",
+      "peer_sentinel_intact": true,
+      "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-reg-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-reg-20261202/workdir-midrun-stripped --out-dir /tmp/qingshi-photo-cap-reg-20261202/reg-out/live-fail-midrun-abort --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id reg-fail-midrun-01 --scenarios single-common,single-nearcap --single-count 1"
+    },
+    {
+      "case": "live-fail-cleanup-busy-volume",
+      "run_id": "reg-fail-cleanup-01",
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "verdict_passed": true,
+      "cleanup_ok": false,
+      "remaining_tracked_volumes_recorded": [
+        {
+          "name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"
+        }
+      ],
+      "cleanup_error_recorded": [
+        {
+          "kind": "volume",
+          "name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata",
+          "error": "Error response from daemon: remove qingshi-photo-cap-reg-fail-cleanup-01-pgdata: volume is in use - [c3dca7ea7ecb2f5822686a8291361047ac1b40fa02eee4725a3608dedc9a6de9]"
+        },
+        {
+          "kind": "verify_volumes_remaining",
+          "tracked": [
+            {
+              "name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"
+            }
+          ],
+          "labeled": [
+            "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"
+          ]
+        }
+      ],
+      "stderr_logged_cleanup_failure": true,
+      "manual_reclaim_after_test_ok": true,
+      "peer_sentinel_intact": true,
+      "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-reg-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-reg-20261202 --out-dir /tmp/qingshi-photo-cap-reg-20261202/reg-out/live-fail-cleanup-busy-volume --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id reg-fail-cleanup-01 --scenarios single-common --single-count 1"
+    }
+  ],
+  "post_check": {
+    "peer_container_removed": true,
+    "peer_network_removed": true,
+    "peer_volume_removed": true,
+    "any_labeled_containers": [],
+    "any_labeled_networks": [],
+    "any_labeled_volumes": []
+  }
+}

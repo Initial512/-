@@ -1,0 +1,41 @@
+{
+  "run_id": "dup-wd-reg-01",
+  "invocation_id": "b8d92c95be184137b8f83505f676c35a",
+  "runtime_dir": "/tmp/qingshi-photo-cap-p2b-20261202/runs/dup-wd-reg-01-b8d92c95be18",
+  "runtime_dir_removed": true,
+  "ownership_label": "qingshi.acceptance.invocation_id=b8d92c95be184137b8f83505f676c35a",
+  "run_label": "qingshi.acceptance.run_id=dup-wd-reg-01",
+  "tracked": {
+    "containers": [],
+    "networks": [],
+    "volumes": [
+      {
+        "name": "qingshi-photo-cap-dup-wd-reg-01-b8d92c95-pgdata"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "volume",
+      "name": "qingshi-photo-cap-dup-wd-reg-01-b8d92c95-pgdata",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "runtime_dir",
+      "path": "/tmp/qingshi-photo-cap-p2b-20261202/runs/dup-wd-reg-01-b8d92c95be18",
+      "exit": 0,
+      "stderr": ""
+    }
+  ],
+  "verification": {
+    "remaining_tracked_containers": [],
+    "remaining_tracked_networks": [],
+    "remaining_tracked_volumes": [],
+    "remaining_labeled_containers": [],
+    "remaining_labeled_networks": [],
+    "remaining_labeled_volumes": []
+  },
+  "errors": [],
+  "ok": true
+}

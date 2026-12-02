@@ -1,0 +1,6 @@
+$ /usr/bin/python3 /tmp/qingshi-photo-cap-outdir-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-outdir-20261202 --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id outdir-dup-01 --scenarios single-common --single-count 1
+exit_code=1
+--- stdout ---
+Run outdir-dup-01 invocation=955239750af44ad59fe9eb27d3428450 out_dir=/tmp/qingshi-photo-cap-outdir-20261202/out/outdir-dup-01-955239750af4
+--- stderr ---
+RUNTIME FAILURE [CalledProcessError]: Command '['docker', 'network', 'create', '--driver', 'bridge', '--label', 'qingshi.acceptance.run_id=outdir-dup-01', '--label', 'qingshi.acceptance.invocation_id=955239750af44ad59fe9eb27d3428450', '--label', 'qingshi.acceptance.owner=photo-container-capacity', 'qingshi-photo-cap-outdir-dup-01-net']' returned non-zero exit status 1.
