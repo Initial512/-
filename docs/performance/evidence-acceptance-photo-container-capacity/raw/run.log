@@ -1,0 +1,22 @@
+Isolated PostgreSQL ready; template DB migrated to alembic revision: 0021
+
+=== Running single-common-c1 (5 measured + 1 warmup) ===
+  single-common-c1: ok=5/5 cgroup_peak=87.3 MiB final_p50=74.13 ms oom=False quota_exit=0
+
+=== Running single-nearcap-c1 (5 measured + 1 warmup) ===
+  single-nearcap-c1: ok=5/5 cgroup_peak=156.85 MiB final_p50=314.1 ms oom=False quota_exit=0
+
+=== Running burst-nearcap-c4-run1 (4 accounts x 8 rounds, nearcap 8.34 MB) ===
+  round 1: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=262.271 confirmed_4=True cgroup_peak=379.3 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+  round 2: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=269.128 confirmed_4=True cgroup_peak=380.12 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+  round 3: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=474.72 confirmed_4=True cgroup_peak=418.73 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+  round 4: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=338.728 confirmed_4=True cgroup_peak=407.72 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+  round 5: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=351.6 confirmed_4=True cgroup_peak=417.64 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+  round 6: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=441.11 confirmed_4=True cgroup_peak=408.73 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+  round 7: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=263.432 confirmed_4=True cgroup_peak=394.57 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+  round 8: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=540.125 confirmed_4=True cgroup_peak=417.68 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+
+=== Running resume-verify-c1 (5 interruption modes x common & nearcap) ===
+  resume-verify-c1: completed=10/10 offsets_ok=10/10 dl_match=11/11 orphans=0 quota_exit=0 cgroup_peak=156.63 MiB
+
+=== Acceptance suite finished ===

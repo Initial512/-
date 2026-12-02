@@ -1,0 +1,75 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.19kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.12.10-slim
+#2 DONE 1.3s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 249B done
+#3 DONE 0.0s
+
+#4 [runtime  1/14] FROM docker.io/library/python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db
+#4 resolve docker.io/library/python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 1.10MB 0.0s done
+#5 DONE 0.1s
+
+#6 [runtime  2/14] WORKDIR /app
+#6 CACHED
+
+#7 [runtime  3/14] COPY requirements.lock ./
+#7 CACHED
+
+#8 [runtime  4/14] RUN pip install --require-hashes --no-cache-dir -r requirements.lock
+#8 CACHED
+
+#9 [runtime  5/14] COPY app app
+#9 DONE 0.0s
+
+#10 [runtime  6/14] COPY prompts prompts
+#10 DONE 0.0s
+
+#11 [runtime  7/14] COPY contracts/deepseek-20261118.json /app/contracts/deepseek-20261118.json
+#11 DONE 0.0s
+
+#12 [runtime  8/14] COPY migrations migrations
+#12 DONE 0.0s
+
+#13 [runtime  9/14] COPY alembic.ini .
+#13 DONE 0.0s
+
+#14 [runtime 10/14] COPY ops/ai_maintenance.py /app/ops/ai_maintenance.py
+#14 DONE 0.0s
+
+#15 [runtime 11/14] COPY ops/auth_maintenance.py /app/ops/auth_maintenance.py
+#15 DONE 0.1s
+
+#16 [runtime 12/14] COPY ops/reconcile_ai.py /app/ops/reconcile_ai.py
+#16 DONE 0.0s
+
+#17 [runtime 13/14] COPY ops/photo_quota_check.py /app/ops/photo_quota_check.py
+#17 DONE 0.1s
+
+#18 [runtime 14/14] RUN chmod 0755 migrations/versions && useradd --uid 10001 --create-home app
+#18 DONE 0.6s
+
+#19 exporting to image
+#19 exporting layers
+#19 exporting layers 0.6s done
+#19 exporting manifest sha256:79e1bc3f5182b94bd005be4bef8c5a8ad02acf1beaea280fe061626fe36a64f5
+#19 exporting manifest sha256:79e1bc3f5182b94bd005be4bef8c5a8ad02acf1beaea280fe061626fe36a64f5 0.0s done
+#19 exporting config sha256:bec34b0ae2c475a397cb80313fc63b97ca7312939fe1d4d9e547d412058191bb 0.0s done
+#19 exporting attestation manifest sha256:5d70f82dc8c0e4f7a3d99b74838bf2f3b92597ee71ff79e2fd755e1d12d1cba1 0.0s done
+#19 exporting manifest list sha256:0fb7eb08d84ed0d25ec17647d3b6ff467e56e0adad5006dfa5e9842f14c370a5 0.0s done
+#19 naming to docker.io/library/qingshi-photo-cap-api:36d010245574 done
+#19 unpacking to docker.io/library/qingshi-photo-cap-api:36d010245574
+#19 unpacking to docker.io/library/qingshi-photo-cap-api:36d010245574 0.2s done
+#19 DONE 1.0s
+
+#20 resolving provenance for metadata file
+#20 DONE 0.0s
