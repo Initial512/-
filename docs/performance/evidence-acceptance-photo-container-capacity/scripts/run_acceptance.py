@@ -20,6 +20,7 @@ import json
 import math
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -163,6 +164,7 @@ def read_cgroup_snapshot(cg_dir, pid=None):
     swap_cur = read_text(f"{cg_dir}/memory.swap.current")
     snap = {
         "wall": round(time.time(), 4),
+        "mono_ns": time.monotonic_ns(),
         "memory_current": int(cur) if cur and cur.isdigit() else None,
         "memory_swap_current": int(swap_cur) if swap_cur and swap_cur.isdigit() else None,
         "stat": {
@@ -206,6 +208,7 @@ class RunContext:
         self.image = image
         self.api_port = api_port if api_port else allocate_free_port()
         self.slug = f"qingshi-photo-cap-{run_id}"
+        self.runtime_dir = workdir / "runs" / f"{run_id}-{self.invocation_id[:12]}"
         self.net_name = f"{self.slug}-net"
         self.net_id = None
         self.gateway = None
@@ -216,6 +219,26 @@ class RunContext:
         self.tracked_networks = []    # [{"id": nid, "name": name}]
         self.tracked_volumes = []     # [{"name": vname}]
         self.removed_containers = set()
+
+    def prepare_runtime_files(self):
+        """Create per-invocation secrets/dispatch/recipes so concurrent runs never overwrite files."""
+        (self.runtime_dir / "recipes").mkdir(parents=True, exist_ok=False)
+        (self.runtime_dir / "secrets").mkdir(parents=True, exist_ok=False)
+        (self.runtime_dir / "dispatch").mkdir(parents=True, exist_ok=False)
+        hashes = {}
+        for key_name in ("content.key", "health-content.key"):
+            kp = self.runtime_dir / "secrets" / key_name
+            raw = os.urandom(32)
+            kp.write_bytes(raw)
+            os.chown(kp, 10001, 10001)
+            kp.chmod(0o400)
+            hashes[f"secrets/{key_name}"] = hashlib.sha256(raw).hexdigest()
+        ep = self.runtime_dir / "dispatch" / "epoch"
+        ep_bytes = str(uuid4()).encode("utf-8")
+        ep.write_bytes(ep_bytes)
+        ep.chmod(0o444)
+        hashes["dispatch/epoch"] = hashlib.sha256(ep_bytes).hexdigest()
+        return {"runtime_dir": str(self.runtime_dir), "files_sha256": hashes}
 
     @property
     def label_args(self):
@@ -336,7 +359,20 @@ class RunContext:
             if res.returncode != 0 and self._resource_exists("volume", vname):
                 errors.append({"kind": "volume", "name": vname, "error": (res.stderr or res.stdout).strip()})
 
-        # 4. Post-cleanup verification of tracked resources and unique run_id label.
+        # 4. Remove ONLY this invocation's isolated runtime directory.
+        runtime_dir_removed = True
+        if self.runtime_dir.exists():
+            try:
+                shutil.rmtree(self.runtime_dir)
+                actions.append({"kind": "runtime_dir", "path": str(self.runtime_dir), "exit": 0, "stderr": ""})
+            except OSError as exc:
+                runtime_dir_removed = False
+                errors.append({"kind": "runtime_dir", "path": str(self.runtime_dir), "error": str(exc)})
+        if self.runtime_dir.exists():
+            runtime_dir_removed = False
+            errors.append({"kind": "verify_runtime_dir_remaining", "path": str(self.runtime_dir)})
+
+        # 5. Post-cleanup verification of tracked resources and unique invocation_id label.
         remaining_containers = [e for e in self.tracked_containers if self._resource_exists("container", e["id"])]
         remaining_networks = [e for e in self.tracked_networks if self._resource_exists("network", e["id"])]
         remaining_volumes = [e for e in self.tracked_volumes if self._resource_exists("volume", e["name"])]
@@ -370,6 +406,8 @@ class RunContext:
         report = {
             "run_id": self.run_id,
             "invocation_id": self.invocation_id,
+            "runtime_dir": str(self.runtime_dir),
+            "runtime_dir_removed": runtime_dir_removed,
             "ownership_label": f"{LABEL_INVOCATION_ID}={self.invocation_id}",
             "run_label": f"{LABEL_RUN_ID}={self.run_id}",
             "tracked": {
@@ -429,12 +467,35 @@ class CgroupSampler(threading.Thread):
             peak_snap = self.peak_snapshot
             last_snap = self.last_snapshot
         return {
+            "clock": "CLOCK_MONOTONIC_ns",
             "sample_count": len(samples),
             "peak_memory_current_bytes": peak_bytes,
             "peak_memory_current_mib": mib(peak_bytes),
+            "first_sample_mono_ns": samples[0][0] if samples else None,
+            "last_sample_mono_ns": samples[-1][0] if samples else None,
             "peak_snapshot": peak_snap,
             "last_snapshot": last_snap,
-            "tail_samples": samples[-50:],
+            "tail_samples": [[m, w, v] for m, w, v in samples[-50:]],
+        }
+
+    def overlap_summary(self, ov_start_mono_ns: int, ov_end_mono_ns: int):
+        with self.lock:
+            in_win = [
+                (m, v)
+                for m, _, v in self.samples
+                if ov_start_mono_ns <= m <= ov_end_mono_ns and v > 0
+            ]
+        peak_b = max((v for _, v in in_win), default=None)
+        return {
+            "clock": "CLOCK_MONOTONIC_ns",
+            "overlap_start_mono_ns": ov_start_mono_ns,
+            "overlap_end_mono_ns": ov_end_mono_ns,
+            "sample_count": len(in_win),
+            "peak_memory_current_bytes": peak_b,
+            "peak_memory_current_mib": mib(peak_b),
+            "first_sample_mono_ns": in_win[0][0] if in_win else None,
+            "last_sample_mono_ns": in_win[-1][0] if in_win else None,
+            "samples": [[m, v] for m, v in in_win],
         }
 
     def run(self):
@@ -443,6 +504,7 @@ class CgroupSampler(threading.Thread):
         ev_path = f"{self.cg_dir}/memory.events"
         while not self.stop_event.is_set():
             try:
+                mono_ns = time.monotonic_ns()
                 raw = Path(cur_path).read_text().strip()
                 val = int(raw)
                 evs = parse_kv_file(ev_path) or {}
@@ -452,7 +514,7 @@ class CgroupSampler(threading.Thread):
                 need_full = (val > self.peak_bytes) or ev_changed or (tick % 10 == 0)
                 snap = read_cgroup_snapshot(self.cg_dir, self.pid) if need_full else None
                 with self.lock:
-                    self.samples.append((now, val))
+                    self.samples.append((mono_ns, now, val))
                     if len(self.samples) > 30000:
                         self.samples = self.samples[-15000:]
                     if snap is not None:
@@ -626,10 +688,10 @@ class ApiContainer:
             "-e", "DB_POOL_SIZE=10",
             "-e", "DB_MAX_OVERFLOW=10",
             "-e", f"FORWARDED_ALLOW_IPS={self.ctx.gateway}",
-            "-v", f"{self.ctx.workdir}/secrets/content.key:/run/secrets/ai-content.key:ro",
-            "-v", f"{self.ctx.workdir}/secrets/health-content.key:/run/secrets/health-content.key:ro",
-            "-v", f"{self.ctx.workdir}/dispatch:/run/ai-dispatch:ro",
-            "-v", f"{self.ctx.workdir}/recipes:/run/recipes:ro",
+            "-v", f"{self.ctx.runtime_dir}/secrets/content.key:/run/secrets/ai-content.key:ro",
+            "-v", f"{self.ctx.runtime_dir}/secrets/health-content.key:/run/secrets/health-content.key:ro",
+            "-v", f"{self.ctx.runtime_dir}/dispatch:/run/ai-dispatch:ro",
+            "-v", f"{self.ctx.runtime_dir}/recipes:/run/recipes:ro",
         ]
         if self.probed:
             cmd += [
@@ -1481,6 +1543,25 @@ def run_burst_c4_scenario(ctx: RunContext, fixtures: dict, run_label: str, round
             round_val_events = [e for e in cur_events if e.get("seq", 0) > prev_seq]
             val_summary = analyze_validate_events(round_val_events)
 
+            overlap_mem = None
+            if len(val_summary["exits"]) == 4:
+                ov_start_ns = max(e["enter_mono_ns"] for e in val_summary["exits"])
+                ov_end_ns = min(e["exit_mono_ns"] for e in val_summary["exits"])
+                if ov_end_ns > ov_start_ns:
+                    overlap_mem = sampler.overlap_summary(ov_start_ns, ov_end_ns)
+                else:
+                    overlap_mem = {
+                        "clock": "CLOCK_MONOTONIC_ns",
+                        "overlap_start_mono_ns": ov_start_ns,
+                        "overlap_end_mono_ns": ov_end_ns,
+                        "sample_count": 0,
+                        "peak_memory_current_bytes": None,
+                        "peak_memory_current_mib": None,
+                        "first_sample_mono_ns": None,
+                        "last_sample_mono_ns": None,
+                        "samples": [],
+                    }
+
             ev_before = (before_snap or {}).get("events") if isinstance(before_snap, dict) else None
             ev_after_src = after_snap or mem_win.get("last_snapshot")
             ev_after = ev_after_src.get("events") if isinstance(ev_after_src, dict) else None
@@ -1514,6 +1595,7 @@ def run_burst_c4_scenario(ctx: RunContext, fixtures: dict, run_label: str, round
                 "memory_before": before_snap,
                 "memory_after": after_snap,
                 "memory_window": mem_win,
+                "overlap_memory_window": overlap_mem,
                 "memory_events_delta": ev_delta,
                 "container_state": state,
             }
@@ -1797,6 +1879,136 @@ def _check_memory_window(mem_win, mem_max, scenario, label, failures):
         })
 
 
+def _check_overlap_memory_samples(r, mem_max, scenario, failures):
+    """Require at least one valid memory.current sample inside the 4-way validate_jpeg overlap window."""
+    r_num = r.get("round")
+    vj = r.get("validate_jpeg") or {}
+    exits = vj.get("exits") or []
+    if len(exits) != 4:
+        return
+    enter_monos = [e.get("enter_mono_ns") for e in exits]
+    exit_monos = [e.get("exit_mono_ns") for e in exits]
+    if not (all(_is_pos_int(x) for x in enter_monos) and all(_is_pos_int(x) for x in exit_monos)):
+        failures.append({
+            "scenario": scenario,
+            "code": "overlap_window_timestamps_invalid",
+            "detail": f"round={r_num}: invalid validate_jpeg enter_mono_ns/exit_mono_ns",
+        })
+        return
+    ov_start_mono = max(enter_monos)
+    ov_end_mono = min(exit_monos)
+    if ov_end_mono <= ov_start_mono:
+        return  # non-overlapping round; handled by overlap count check
+
+    if "overlap_memory_window" in r:
+        omw = r.get("overlap_memory_window")
+        if not isinstance(omw, dict):
+            failures.append({
+                "scenario": scenario,
+                "code": "overlap_window_memory_samples_missing",
+                "detail": f"round={r_num}: overlap_memory_window is missing or null",
+            })
+            return
+        if omw.get("clock") != "CLOCK_MONOTONIC_ns":
+            failures.append({
+                "scenario": scenario,
+                "code": "overlap_window_clock_mismatch",
+                "detail": f"round={r_num}: clock={omw.get('clock')!r} != 'CLOCK_MONOTONIC_ns'",
+            })
+            return
+        if omw.get("overlap_start_mono_ns") != ov_start_mono or omw.get("overlap_end_mono_ns") != ov_end_mono:
+            failures.append({
+                "scenario": scenario,
+                "code": "overlap_window_bounds_mismatch",
+                "detail": (
+                    f"round={r_num}: recorded=[{omw.get('overlap_start_mono_ns')}, {omw.get('overlap_end_mono_ns')}] "
+                    f"!= validate_jpeg=[{ov_start_mono}, {ov_end_mono}]"
+                ),
+            })
+            return
+        raw_samples = omw.get("samples")
+        in_window_vals = []
+        if isinstance(raw_samples, list):
+            for entry in raw_samples:
+                if (
+                    isinstance(entry, list)
+                    and len(entry) >= 2
+                    and _is_pos_int(entry[0])
+                    and _is_pos_int(entry[1])
+                    and ov_start_mono <= entry[0] <= ov_end_mono
+                ):
+                    in_window_vals.append(entry[1])
+        if not in_window_vals or not _is_pos_int(omw.get("sample_count")) or not _is_pos_int(omw.get("peak_memory_current_bytes")):
+            failures.append({
+                "scenario": scenario,
+                "code": "overlap_window_memory_samples_missing",
+                "detail": (
+                    f"round={r_num}: valid_in_overlap_samples={len(in_window_vals)} "
+                    f"sample_count={omw.get('sample_count')!r} "
+                    f"window_mono_ns=[{ov_start_mono}, {ov_end_mono}]"
+                ),
+            })
+            return
+        if mem_max is not None and max(in_window_vals) >= mem_max:
+            failures.append({
+                "scenario": scenario,
+                "code": "memory_limit_reached",
+                "detail": f"round={r_num}_overlap: peak={max(in_window_vals)} >= max={mem_max}",
+            })
+        return
+
+    # Legacy raw schema without overlap_memory_window: require at least one valid sample
+    # timestamped inside the 4-way overlap interval using directly comparable host clock.
+    mw = r.get("memory_window") if isinstance(r.get("memory_window"), dict) else {}
+    enter_walls = [e.get("enter_wall") for e in exits]
+    exit_walls = [e.get("exit_wall") for e in exits]
+    valid_wall_bounds = (
+        all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in enter_walls)
+        and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in exit_walls)
+    )
+    ov_start_wall = max(enter_walls) if valid_wall_bounds else None
+    ov_end_wall = min(exit_walls) if valid_wall_bounds else None
+
+    in_window_legacy = []
+    for snap_key in ("peak_snapshot", "last_snapshot"):
+        snap = mw.get(snap_key)
+        if not isinstance(snap, dict):
+            continue
+        val = snap.get("memory_current")
+        if not _is_pos_int(val):
+            continue
+        m_ns = snap.get("mono_ns")
+        w_s = snap.get("wall")
+        if _is_pos_int(m_ns) and ov_start_mono <= m_ns <= ov_end_mono:
+            in_window_legacy.append(val)
+        elif valid_wall_bounds and isinstance(w_s, (int, float)) and not isinstance(w_s, bool) and ov_start_wall <= w_s <= ov_end_wall:
+            in_window_legacy.append(val)
+    for item in mw.get("tail_samples") or []:
+        if not isinstance(item, list):
+            continue
+        if len(item) == 3 and _is_pos_int(item[0]) and _is_pos_int(item[2]) and ov_start_mono <= item[0] <= ov_end_mono:
+            in_window_legacy.append(item[2])
+        elif (
+            len(item) == 2
+            and valid_wall_bounds
+            and isinstance(item[0], (int, float))
+            and not isinstance(item[0], bool)
+            and _is_pos_int(item[1])
+            and ov_start_wall <= item[0] <= ov_end_wall
+        ):
+            in_window_legacy.append(item[1])
+
+    if not in_window_legacy:
+        failures.append({
+            "scenario": scenario,
+            "code": "overlap_window_memory_samples_missing",
+            "detail": (
+                f"round={r_num}: no valid memory.current sample inside 4-way overlap window "
+                f"wall=[{ov_start_wall}, {ov_end_wall}] mono_ns=[{ov_start_mono}, {ov_end_mono}]"
+            ),
+        })
+
+
 def _check_memory_events(events, scenario, label, failures):
     if not isinstance(events, dict) or len(events) == 0:
         failures.append({
@@ -1998,6 +2210,7 @@ def evaluate_acceptance(
                 _check_memory_events((r.get("memory_after") or {}).get("events"), name, f"round_{r_num}", sc_failures)
                 _check_memory_events(r.get("memory_events_delta"), name, f"round_{r_num}_delta", sc_failures)
                 _check_memory_window(r.get("memory_window"), mem_max, name, f"round_{r_num}", sc_failures)
+                _check_overlap_memory_samples(r, mem_max, name, sc_failures)
                 vj = r.get("validate_jpeg") or {}
                 if any(not e.get("ok") for e in vj.get("exits") or []):
                     sc_failures.append({"scenario": name, "code": "validate_jpeg_error", "detail": f"round={r_num}"})
@@ -2122,18 +2335,6 @@ def main():
     run_id = args.run_id or f"{time.strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}"
     out_dir = args.out_dir or (args.workdir / "out")
     out_dir.mkdir(parents=True, exist_ok=True)
-    (args.workdir / "recipes").mkdir(parents=True, exist_ok=True)
-    (args.workdir / "secrets").mkdir(parents=True, exist_ok=True)
-    (args.workdir / "dispatch").mkdir(parents=True, exist_ok=True)
-
-    for key_name in ("content.key", "health-content.key"):
-        kp = args.workdir / "secrets" / key_name
-        kp.write_bytes(os.urandom(32))
-        os.chown(kp, 10001, 10001)
-        kp.chmod(0o400)
-    ep = args.workdir / "dispatch" / "epoch"
-    ep.write_text(str(uuid4()))
-    ep.chmod(0o444)
 
     ctx = RunContext(run_id, args.workdir, out_dir, args.image, api_port=args.api_port)
     results_by_name = {}
@@ -2143,6 +2344,7 @@ def main():
     cleanup_report = None
 
     try:
+        runtime_meta = ctx.prepare_runtime_files()
         manifest = json.loads((args.workdir / "fixtures" / "manifest.json").read_text())
         fixtures = {
             k: Fixture(args.workdir / "fixtures", k, meta)
@@ -2155,6 +2357,8 @@ def main():
         env_info = {
             "run_id": ctx.run_id,
             "invocation_id": ctx.invocation_id,
+            "runtime_dir": runtime_meta["runtime_dir"],
+            "runtime_files_sha256": runtime_meta["files_sha256"],
             "api_port": ctx.api_port,
             "network": net_meta,
             "pg_volume": pg_vol,

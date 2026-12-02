@@ -1,0 +1,81 @@
+{
+  "run_id": "dup-wd-reg-01",
+  "invocation_id": "368cd24976534627b27032eb1c163dba",
+  "runtime_dir": "/tmp/qingshi-photo-cap-p2b-20261202/runs/dup-wd-reg-01-368cd2497653",
+  "runtime_dir_removed": true,
+  "ownership_label": "qingshi.acceptance.invocation_id=368cd24976534627b27032eb1c163dba",
+  "run_label": "qingshi.acceptance.run_id=dup-wd-reg-01",
+  "tracked": {
+    "containers": [
+      {
+        "id": "9b723a012e5754fe831760716cce916a6f5d41f636cbdf81d96843e8fcacdb76",
+        "name": "qingshi-photo-cap-dup-wd-reg-01-db"
+      },
+      {
+        "id": "2c331018545191559d8edde8f7cfed0f41d6534698e0ecf4c2a6d6664c800b47",
+        "name": "qingshi-photo-cap-dup-wd-reg-01-setup-single-common-c1"
+      },
+      {
+        "id": "026d3da0ba1e8423a7ba12d89a428ef9d93c0fa87b83f6443b7587e949bbe5f1",
+        "name": "qingshi-photo-cap-dup-wd-reg-01-api-single-common-c1"
+      },
+      {
+        "id": "409c86764715aa9fbb655c987487284a719d4cd4866ff1d274ec522684037a5f",
+        "name": "qingshi-photo-cap-dup-wd-reg-01-setup-burst-nearcap-c4-run1"
+      },
+      {
+        "id": "2b3695566b9d3a7c660c953d849d831e347fad34f953779fb0c819f256ac7ef3",
+        "name": "qingshi-photo-cap-dup-wd-reg-01-api-burst-nearcap-c4-run1"
+      }
+    ],
+    "networks": [
+      {
+        "id": "b2382b382cd8df1eff18fde5f9434fe89dd96470b913a3ab4935b29651046478",
+        "name": "qingshi-photo-cap-dup-wd-reg-01-net"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "qingshi-photo-cap-dup-wd-reg-01-368cd249-pgdata"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "container",
+      "id": "9b723a012e5754fe831760716cce916a6f5d41f636cbdf81d96843e8fcacdb76",
+      "name": "qingshi-photo-cap-dup-wd-reg-01-db",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "network",
+      "id": "b2382b382cd8df1eff18fde5f9434fe89dd96470b913a3ab4935b29651046478",
+      "name": "qingshi-photo-cap-dup-wd-reg-01-net",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "volume",
+      "name": "qingshi-photo-cap-dup-wd-reg-01-368cd249-pgdata",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "runtime_dir",
+      "path": "/tmp/qingshi-photo-cap-p2b-20261202/runs/dup-wd-reg-01-368cd2497653",
+      "exit": 0,
+      "stderr": ""
+    }
+  ],
+  "verification": {
+    "remaining_tracked_containers": [],
+    "remaining_tracked_networks": [],
+    "remaining_tracked_volumes": [],
+    "remaining_labeled_containers": [],
+    "remaining_labeled_networks": [],
+    "remaining_labeled_volumes": []
+  },
+  "errors": [],
+  "ok": true
+}

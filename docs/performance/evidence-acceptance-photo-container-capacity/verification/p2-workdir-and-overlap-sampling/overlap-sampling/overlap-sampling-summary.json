@@ -1,0 +1,104 @@
+[
+  {
+    "case": "overlap-pass-original-raw",
+    "expected_exit": 0,
+    "actual_exit": 0,
+    "passed": true,
+    "failure_codes": [],
+    "failures": [],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "resume-verify-c1.json",
+      "single-common-c1.json",
+      "single-nearcap-c1.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-workdir-and-overlap-sampling/overlap-sampling/overlap-pass-original-raw --min-confirmed-rounds 5"
+  },
+  {
+    "case": "overlap-pass-monotonic-in-window",
+    "expected_exit": 0,
+    "actual_exit": 0,
+    "passed": true,
+    "failure_codes": [],
+    "failures": [],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-workdir-and-overlap-sampling/overlap-sampling/overlap-pass-monotonic-in-window --min-confirmed-rounds 5"
+  },
+  {
+    "case": "overlap-fail-stopped-before-overlap",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_codes": [
+      "overlap_window_memory_samples_missing"
+    ],
+    "failures": [
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "overlap_window_memory_samples_missing",
+        "detail": "round=3: valid_in_overlap_samples=0 sample_count=0 window_mono_ns=[1180508934042628, 1180509408762939]"
+      }
+    ],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-workdir-and-overlap-sampling/overlap-sampling/overlap-fail-stopped-before-overlap --min-confirmed-rounds 5"
+  },
+  {
+    "case": "overlap-fail-only-outside-window-samples",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_codes": [
+      "overlap_window_memory_samples_missing"
+    ],
+    "failures": [
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "overlap_window_memory_samples_missing",
+        "detail": "round=6: valid_in_overlap_samples=0 sample_count=2 window_mono_ns=[1180524728237106, 1180525169347591]"
+      }
+    ],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-workdir-and-overlap-sampling/overlap-sampling/overlap-fail-only-outside-window-samples --min-confirmed-rounds 5"
+  },
+  {
+    "case": "overlap-fail-legacy-only-outside-window",
+    "expected_exit": 1,
+    "actual_exit": 1,
+    "passed": false,
+    "failure_codes": [
+      "overlap_window_memory_samples_missing"
+    ],
+    "failures": [
+      {
+        "scenario": "burst-nearcap-c4-run1",
+        "code": "overlap_window_memory_samples_missing",
+        "detail": "round=2: no valid memory.current sample inside 4-way overlap window wall=[1796184120.573045, 1796184120.842174] mono_ns=[1180503463852687, 1180503732980273]"
+      }
+    ],
+    "retained_json_files": [
+      "burst-nearcap-c4-run1.json",
+      "dmesg_oom_after.json",
+      "environment.json",
+      "verdict.json"
+    ],
+    "command": "/Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-workdir-and-overlap-sampling/overlap-sampling/overlap-fail-legacy-only-outside-window --min-confirmed-rounds 5"
+  }
+]
