@@ -104,7 +104,7 @@ def test_ttl_cold_steady_and_expiry_sql_counts(prod_ready_env):
         assert probe(client) == (200, None)
         at_expiry = list(sql)
 
-    assert len(cold) == FULL == 18 and cold[0] == VERSION_SQL
+    assert len(cold) == FULL == 19 and cold[0] == VERSION_SQL
     assert steady == [VERSION_SQL] * 5
     assert before_expiry == [VERSION_SQL]
     assert at_expiry == cold
@@ -219,7 +219,7 @@ def test_vault_missing_detected_immediately_and_recovers(prod_ready_env):
 
 
 @pytest.mark.parametrize(
-    "revisions", [["0019"], [], [REVISION, "0019"], ["0021"]], ids=str
+    "revisions", [["0019"], [], [REVISION, "0019"], ["0022"]], ids=str
 )
 def test_revision_mismatch_detected_immediately_and_recovers(prod_ready_env, revisions):
     client, app, _ = prod_ready_env
@@ -249,6 +249,11 @@ SCHEMA_FAULTS = {
     "column:meal_photo_backups.content_kid": (
         "ALTER TABLE meal_photo_backups RENAME COLUMN content_kid TO content_kid_hidden",
         "ALTER TABLE meal_photo_backups RENAME COLUMN content_kid_hidden TO content_kid",
+    ),
+    # Column added by 0021.
+    "column:ai_payloads.image": (
+        "ALTER TABLE ai_payloads RENAME COLUMN image TO image_hidden",
+        "ALTER TABLE ai_payloads RENAME COLUMN image_hidden TO image",
     ),
     "column:health_sync_consents.photo_receipt": (
         "ALTER TABLE health_sync_consents RENAME COLUMN photo_receipt TO photo_receipt_hidden",
@@ -418,7 +423,7 @@ def test_refresh_started_before_failure_does_not_publish(held_after_schema, colu
         assert result == (503, "server")
     else:
         assert result == (200, None)
-        assert len(sql) == FULL == 18
+        assert len(sql) == FULL == 19
 
 
 def test_recovery_refresh_waits_for_stale_refresh(prod_ready_env, monkeypatch):

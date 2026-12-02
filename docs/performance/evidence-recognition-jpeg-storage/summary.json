@@ -1,0 +1,734 @@
+{
+ "images": [
+  {
+   "label": "50KB",
+   "bytes": 49942,
+   "base64_chars": 66592,
+   "sha256": "b5ed47bb0083ad9ca2ef8e04f01ccd8398eed10385fa0f87ae1c3b39cffca560"
+  },
+  {
+   "label": "200KB",
+   "bytes": 199866,
+   "base64_chars": 266488,
+   "sha256": "8751732c36aa159dff21b7c2fc19b1c8e792830b850f40b45bbe7ef2e8e6ab73"
+  },
+  {
+   "label": "500KB",
+   "bytes": 486013,
+   "base64_chars": 648020,
+   "sha256": "a5d65b2251f8cf3d7ef2c1f3bc4f4944522ddf0a99a02dc1d223994d870748d8"
+  },
+  {
+   "label": "1MB",
+   "bytes": 991566,
+   "base64_chars": 1322088,
+   "sha256": "3e9fa939e0d680f3679f9a2d684b575bdc8086ec29a1a81b705e0f07573e6048"
+  },
+  {
+   "label": "2MB",
+   "bytes": 1986897,
+   "base64_chars": 2649196,
+   "sha256": "4e9b6fd134b24fc27b07482847de064e6d47fbf736ed015d86ffb88968b05334"
+  },
+  {
+   "label": "3MB",
+   "bytes": 2954145,
+   "base64_chars": 3938860,
+   "sha256": "a2dcaba9f90b59baf6fe35e17ff4de121a2d4219e06a172c6dd7dee556294a9b"
+  },
+  {
+   "label": "4.5MB",
+   "bytes": 4688996,
+   "base64_chars": 6251996,
+   "sha256": "96d50b971bdd9252987637e46c2a8f1835c4cfd1982a1b7cb6a39cf34d43c441"
+  }
+ ],
+ "storage": {
+  "pg": {
+   "new": {
+    "50KB": {
+     "body": [
+      545
+     ],
+     "image": [
+      49970
+     ],
+     "total": 50515
+    },
+    "200KB": {
+     "body": [
+      545
+     ],
+     "image": [
+      199894
+     ],
+     "total": 200439
+    },
+    "500KB": {
+     "body": [
+      545
+     ],
+     "image": [
+      486041
+     ],
+     "total": 486586
+    },
+    "1MB": {
+     "body": [
+      545
+     ],
+     "image": [
+      991594
+     ],
+     "total": 992139
+    },
+    "2MB": {
+     "body": [
+      545
+     ],
+     "image": [
+      1986925
+     ],
+     "total": 1987470
+    },
+    "3MB": {
+     "body": [
+      545
+     ],
+     "image": [
+      2954173
+     ],
+     "total": 2954718
+    },
+    "4.5MB": {
+     "body": [
+      545
+     ],
+     "image": [
+      4689024
+     ],
+     "total": 4689569
+    }
+   },
+   "old": {
+    "50KB": {
+     "body": [
+      89301
+     ],
+     "image": [
+      0
+     ],
+     "total": 89301
+    },
+    "200KB": {
+     "body": [
+      355829
+     ],
+     "image": [
+      0
+     ],
+     "total": 355829
+    },
+    "500KB": {
+     "body": [
+      864537
+     ],
+     "image": [
+      0
+     ],
+     "total": 864537
+    },
+    "1MB": {
+     "body": [
+      1763297
+     ],
+     "image": [
+      0
+     ],
+     "total": 1763297
+    },
+    "2MB": {
+     "body": [
+      3532773
+     ],
+     "image": [
+      0
+     ],
+     "total": 3532773
+    },
+    "3MB": {
+     "body": [
+      5252325
+     ],
+     "image": [
+      0
+     ],
+     "total": 5252325
+    },
+    "4.5MB": {
+     "body": [
+      8336505
+     ],
+     "image": [
+      0
+     ],
+     "total": 8336505
+    }
+   }
+  },
+  "pg_relation": {
+   "new": [
+    [
+     59023360,
+     35
+    ],
+    [
+     59023360,
+     35
+    ]
+   ],
+   "old": [
+    [
+     104824832,
+     35
+    ],
+    [
+     104824832,
+     35
+    ]
+   ]
+  },
+  "sqlite": {
+   "new": {
+    "50KB": {
+     "body": [
+      541
+     ],
+     "image": [
+      49970
+     ],
+     "total": 50511
+    },
+    "200KB": {
+     "body": [
+      541
+     ],
+     "image": [
+      199894
+     ],
+     "total": 200435
+    },
+    "500KB": {
+     "body": [
+      541
+     ],
+     "image": [
+      486041
+     ],
+     "total": 486582
+    },
+    "1MB": {
+     "body": [
+      541
+     ],
+     "image": [
+      991594
+     ],
+     "total": 992135
+    },
+    "2MB": {
+     "body": [
+      541
+     ],
+     "image": [
+      1986925
+     ],
+     "total": 1987466
+    },
+    "3MB": {
+     "body": [
+      541
+     ],
+     "image": [
+      2954173
+     ],
+     "total": 2954714
+    },
+    "4.5MB": {
+     "body": [
+      541
+     ],
+     "image": [
+      4689024
+     ],
+     "total": 4689565
+    }
+   },
+   "old": {
+    "50KB": {
+     "body": [
+      89301
+     ],
+     "image": [
+      0
+     ],
+     "total": 89301
+    },
+    "200KB": {
+     "body": [
+      355829
+     ],
+     "image": [
+      0
+     ],
+     "total": 355829
+    },
+    "500KB": {
+     "body": [
+      864537
+     ],
+     "image": [
+      0
+     ],
+     "total": 864537
+    },
+    "1MB": {
+     "body": [
+      1763297
+     ],
+     "image": [
+      0
+     ],
+     "total": 1763297
+    },
+    "2MB": {
+     "body": [
+      3532773
+     ],
+     "image": [
+      0
+     ],
+     "total": 3532773
+    },
+    "3MB": {
+     "body": [
+      5252325
+     ],
+     "image": [
+      0
+     ],
+     "total": 5252325
+    },
+    "4.5MB": {
+     "body": [
+      8336505
+     ],
+     "image": [
+      0
+     ],
+     "total": 8336505
+    }
+   }
+  }
+ },
+ "timing": {
+  "pg": {
+   "new": {
+    "50KB": {
+     "enqueue_ms": 3.187082998920232,
+     "dispatch_ms": 2.4013544971239753,
+     "prepare_ms": 0.6880210021336097,
+     "samples": 10
+    },
+    "200KB": {
+     "enqueue_ms": 3.7616664994857274,
+     "dispatch_ms": 3.6459170041780453,
+     "prepare_ms": 1.7277080005442258,
+     "samples": 10
+    },
+    "500KB": {
+     "enqueue_ms": 4.970021000190172,
+     "dispatch_ms": 5.29747900145594,
+     "prepare_ms": 3.2652079971740022,
+     "samples": 10
+    },
+    "1MB": {
+     "enqueue_ms": 7.986208500369685,
+     "dispatch_ms": 8.368458002223633,
+     "prepare_ms": 5.986957999994047,
+     "samples": 10
+    },
+    "2MB": {
+     "enqueue_ms": 14.943271500669653,
+     "dispatch_ms": 14.105999500316102,
+     "prepare_ms": 11.881624999659834,
+     "samples": 10
+    },
+    "3MB": {
+     "enqueue_ms": 26.16158350065234,
+     "dispatch_ms": 20.01483350250055,
+     "prepare_ms": 17.611833500268403,
+     "samples": 10
+    },
+    "4.5MB": {
+     "enqueue_ms": 50.08793799788691,
+     "dispatch_ms": 31.091895503777778,
+     "prepare_ms": 28.445020998333348,
+     "samples": 10
+    },
+    "upstream": {
+     "50KB": [
+      "8ebe4c249bfb2867ceacac64c2e617d511390e3931eaad8089c6094de42dcfbe"
+     ],
+     "200KB": [
+      "adde30b14ea8876625da43ab1df785aeb60fed3436a4c5efb7d0f9350981a75f"
+     ],
+     "500KB": [
+      "d0f90f7baaaa188fc34e8f63670757f3eb55d7b659e20009d20bd49ae241cb9e"
+     ],
+     "1MB": [
+      "428fba59d74cb9b1d4cf7a29ac09b9994a07069861ed872bdd8112a5b65596e1"
+     ],
+     "2MB": [
+      "038be9caadba14eedd0b688c8916fd64300e5f869a7bcfb4047ebecb67b54f80"
+     ],
+     "3MB": [
+      "7fd8128e6bd122cadcc8994cb4dcfcce351e78fd5142abab272526d0ce641c9e"
+     ],
+     "4.5MB": [
+      "b8631d7de9973e76d06644abafd72f454e0bf60fae3532e085bcf728af0dce7d"
+     ]
+    }
+   },
+   "old": {
+    "50KB": {
+     "enqueue_ms": 4.220896000333596,
+     "dispatch_ms": 2.653166498930659,
+     "prepare_ms": 0.7795210003678221,
+     "samples": 10
+    },
+    "200KB": {
+     "enqueue_ms": 8.04193800286157,
+     "dispatch_ms": 3.9028749997669365,
+     "prepare_ms": 1.866479498858098,
+     "samples": 10
+    },
+    "500KB": {
+     "enqueue_ms": 16.0026250014198,
+     "dispatch_ms": 6.552145998284686,
+     "prepare_ms": 4.318499999499181,
+     "samples": 10
+    },
+    "1MB": {
+     "enqueue_ms": 30.90766650348087,
+     "dispatch_ms": 10.007124503317755,
+     "prepare_ms": 8.072832999459933,
+     "samples": 10
+    },
+    "2MB": {
+     "enqueue_ms": 66.69097900157794,
+     "dispatch_ms": 17.898416499519954,
+     "prepare_ms": 15.421500000229571,
+     "samples": 10
+    },
+    "3MB": {
+     "enqueue_ms": 115.74881250271574,
+     "dispatch_ms": 25.155770497804042,
+     "prepare_ms": 23.078499998518964,
+     "samples": 10
+    },
+    "4.5MB": {
+     "enqueue_ms": 220.40204149743658,
+     "dispatch_ms": 40.18777099554427,
+     "prepare_ms": 37.58091700365185,
+     "samples": 10
+    },
+    "upstream": {
+     "50KB": [
+      "8ebe4c249bfb2867ceacac64c2e617d511390e3931eaad8089c6094de42dcfbe"
+     ],
+     "200KB": [
+      "adde30b14ea8876625da43ab1df785aeb60fed3436a4c5efb7d0f9350981a75f"
+     ],
+     "500KB": [
+      "d0f90f7baaaa188fc34e8f63670757f3eb55d7b659e20009d20bd49ae241cb9e"
+     ],
+     "1MB": [
+      "428fba59d74cb9b1d4cf7a29ac09b9994a07069861ed872bdd8112a5b65596e1"
+     ],
+     "2MB": [
+      "038be9caadba14eedd0b688c8916fd64300e5f869a7bcfb4047ebecb67b54f80"
+     ],
+     "3MB": [
+      "7fd8128e6bd122cadcc8994cb4dcfcce351e78fd5142abab272526d0ce641c9e"
+     ],
+     "4.5MB": [
+      "b8631d7de9973e76d06644abafd72f454e0bf60fae3532e085bcf728af0dce7d"
+     ]
+    }
+   }
+  },
+  "sqlite": {
+   "new": {
+    "50KB": {
+     "enqueue_ms": 2.105957995809149,
+     "dispatch_ms": 1.2982500047655776,
+     "prepare_ms": 0.34412500099278986,
+     "samples": 3
+    },
+    "200KB": {
+     "enqueue_ms": 2.589584000816103,
+     "dispatch_ms": 1.8567499937489629,
+     "prepare_ms": 0.7617919982294552,
+     "samples": 3
+    },
+    "500KB": {
+     "enqueue_ms": 3.4456669964129105,
+     "dispatch_ms": 3.5182499996153638,
+     "prepare_ms": 1.6567910060985014,
+     "samples": 3
+    },
+    "1MB": {
+     "enqueue_ms": 4.766166995977983,
+     "dispatch_ms": 4.950208000082057,
+     "prepare_ms": 3.197499994712416,
+     "samples": 3
+    },
+    "2MB": {
+     "enqueue_ms": 9.638374998758081,
+     "dispatch_ms": 7.8624580055475235,
+     "prepare_ms": 6.307750001724344,
+     "samples": 3
+    },
+    "3MB": {
+     "enqueue_ms": 10.032958001829684,
+     "dispatch_ms": 11.998750000202563,
+     "prepare_ms": 9.724749994347803,
+     "samples": 3
+    },
+    "4.5MB": {
+     "enqueue_ms": 15.441333001945168,
+     "dispatch_ms": 18.226042004243936,
+     "prepare_ms": 16.863249999005347,
+     "samples": 3
+    },
+    "upstream": {
+     "50KB": [
+      "8ebe4c249bfb2867ceacac64c2e617d511390e3931eaad8089c6094de42dcfbe"
+     ],
+     "200KB": [
+      "adde30b14ea8876625da43ab1df785aeb60fed3436a4c5efb7d0f9350981a75f"
+     ],
+     "500KB": [
+      "d0f90f7baaaa188fc34e8f63670757f3eb55d7b659e20009d20bd49ae241cb9e"
+     ],
+     "1MB": [
+      "428fba59d74cb9b1d4cf7a29ac09b9994a07069861ed872bdd8112a5b65596e1"
+     ],
+     "2MB": [
+      "038be9caadba14eedd0b688c8916fd64300e5f869a7bcfb4047ebecb67b54f80"
+     ],
+     "3MB": [
+      "7fd8128e6bd122cadcc8994cb4dcfcce351e78fd5142abab272526d0ce641c9e"
+     ],
+     "4.5MB": [
+      "b8631d7de9973e76d06644abafd72f454e0bf60fae3532e085bcf728af0dce7d"
+     ]
+    }
+   },
+   "old": {
+    "50KB": {
+     "enqueue_ms": 2.499916998203844,
+     "dispatch_ms": 1.7580839994479902,
+     "prepare_ms": 0.5506659945240244,
+     "samples": 3
+    },
+    "200KB": {
+     "enqueue_ms": 3.847957996185869,
+     "dispatch_ms": 2.8647500002989545,
+     "prepare_ms": 1.3823749977746047,
+     "samples": 3
+    },
+    "500KB": {
+     "enqueue_ms": 7.038916999590583,
+     "dispatch_ms": 4.5464160066330805,
+     "prepare_ms": 3.070291000767611,
+     "samples": 3
+    },
+    "1MB": {
+     "enqueue_ms": 10.85491700359853,
+     "dispatch_ms": 8.028417003515642,
+     "prepare_ms": 6.069167000532616,
+     "samples": 3
+    },
+    "2MB": {
+     "enqueue_ms": 21.43341699411394,
+     "dispatch_ms": 14.316125001641922,
+     "prepare_ms": 11.882582999533042,
+     "samples": 3
+    },
+    "3MB": {
+     "enqueue_ms": 27.336625003954396,
+     "dispatch_ms": 20.616249996237457,
+     "prepare_ms": 17.73670799593674,
+     "samples": 3
+    },
+    "4.5MB": {
+     "enqueue_ms": 43.23049999948125,
+     "dispatch_ms": 31.730957998661324,
+     "prepare_ms": 28.827957998146303,
+     "samples": 3
+    },
+    "upstream": {
+     "50KB": [
+      "8ebe4c249bfb2867ceacac64c2e617d511390e3931eaad8089c6094de42dcfbe"
+     ],
+     "200KB": [
+      "adde30b14ea8876625da43ab1df785aeb60fed3436a4c5efb7d0f9350981a75f"
+     ],
+     "500KB": [
+      "d0f90f7baaaa188fc34e8f63670757f3eb55d7b659e20009d20bd49ae241cb9e"
+     ],
+     "1MB": [
+      "428fba59d74cb9b1d4cf7a29ac09b9994a07069861ed872bdd8112a5b65596e1"
+     ],
+     "2MB": [
+      "038be9caadba14eedd0b688c8916fd64300e5f869a7bcfb4047ebecb67b54f80"
+     ],
+     "3MB": [
+      "7fd8128e6bd122cadcc8994cb4dcfcce351e78fd5142abab272526d0ce641c9e"
+     ],
+     "4.5MB": [
+      "b8631d7de9973e76d06644abafd72f454e0bf60fae3532e085bcf728af0dce7d"
+     ]
+    }
+   }
+  }
+ },
+ "memory": {
+  "tracemalloc": {
+   "new": {
+    "50KB": {
+     "enqueue_peak_bytes": 153036,
+     "dispatch_peak_bytes": 513799
+    },
+    "200KB": {
+     "enqueue_peak_bytes": 602754,
+     "dispatch_peak_bytes": 1862955
+    },
+    "500KB": {
+     "enqueue_peak_bytes": 1461145,
+     "dispatch_peak_bytes": 4438214
+    },
+    "1MB": {
+     "enqueue_peak_bytes": 2977790,
+     "dispatch_peak_bytes": 8988127
+    },
+    "2MB": {
+     "enqueue_peak_bytes": 5963783,
+     "dispatch_peak_bytes": 17946090
+    },
+    "3MB": {
+     "enqueue_peak_bytes": 8865527,
+     "dispatch_peak_bytes": 26651354
+    },
+    "4.5MB": {
+     "enqueue_peak_bytes": 14070083,
+     "dispatch_peak_bytes": 42265021
+    }
+   },
+   "old": {
+    "50KB": {
+     "enqueue_peak_bytes": 375676,
+     "dispatch_peak_bytes": 552235
+    },
+    "200KB": {
+     "enqueue_peak_bytes": 1375036,
+     "dispatch_peak_bytes": 2017995
+    },
+    "500KB": {
+     "enqueue_peak_bytes": 3282536,
+     "dispatch_peak_bytes": 4815815
+    },
+    "1MB": {
+     "enqueue_peak_bytes": 6652724,
+     "dispatch_peak_bytes": 9758935
+    },
+    "2MB": {
+     "enqueue_peak_bytes": 13288192,
+     "dispatch_peak_bytes": 19491043
+    },
+    "3MB": {
+     "enqueue_peak_bytes": 19736496,
+     "dispatch_peak_bytes": 28948611
+    },
+    "4.5MB": {
+     "enqueue_peak_bytes": 31302408,
+     "dispatch_peak_bytes": 45911607
+    }
+   }
+  },
+  "rss_delta": {
+   "new": {
+    "1MB": {
+     "dispatch": 10895360,
+     "enqueue": 2113536
+    },
+    "200KB": {
+     "dispatch": 2867200,
+     "enqueue": 311296
+    },
+    "2MB": {
+     "dispatch": 23232512,
+     "enqueue": 5898240
+    },
+    "3MB": {
+     "dispatch": 38895616,
+     "enqueue": 6963200
+    },
+    "4.5MB": {
+     "dispatch": 60882944,
+     "enqueue": 11010048
+    },
+    "500KB": {
+     "dispatch": 4112384,
+     "enqueue": 491520
+    },
+    "50KB": {
+     "dispatch": 1294336,
+     "enqueue": 0
+    }
+   },
+   "old": {
+    "1MB": {
+     "dispatch": 14237696,
+     "enqueue": 8929280
+    },
+    "200KB": {
+     "dispatch": 2686976,
+     "enqueue": 688128
+    },
+    "2MB": {
+     "dispatch": 33636352,
+     "enqueue": 22265856
+    },
+    "3MB": {
+     "dispatch": 46071808,
+     "enqueue": 33046528
+    },
+    "4.5MB": {
+     "dispatch": 74416128,
+     "enqueue": 52297728
+    },
+    "500KB": {
+     "dispatch": 5537792,
+     "enqueue": 901120
+    },
+    "50KB": {
+     "dispatch": 1359872,
+     "enqueue": 16384
+    }
+   }
+  }
+ }
+}

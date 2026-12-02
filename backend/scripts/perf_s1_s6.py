@@ -310,7 +310,7 @@ def memory_probe(bench, raw):
     tracemalloc.start()
     tracemalloc.reset_peak()
     base = tracemalloc.get_traced_memory()[0]
-    bench.queue.enqueue(body, "recognition", uid, str(body.operation_id))
+    bench.queue.enqueue(body, "recognition", uid, str(body.operation_id), raw)
     enqueue_peak = tracemalloc.get_traced_memory()[1] - base
     tracemalloc.reset_peak()
     base = tracemalloc.get_traced_memory()[0]
@@ -352,7 +352,7 @@ def refusal_probe(bench, images, repeat=10):
         bodies = [recognition(raw) for _ in range(repeat)]
         start = wal_lsn(bench.engine)
         for body in bodies:
-            bench.queue.enqueue(body, "recognition", uid, str(body.operation_id))
+            bench.queue.enqueue(body, "recognition", uid, str(body.operation_id), raw)
         out["accepted_" + label] = {
             "wal_bytes_per_req": wal_bytes(bench.engine, start, wal_lsn(bench.engine))
             / repeat
@@ -364,7 +364,9 @@ def refusal_probe(bench, images, repeat=10):
         start = wal_lsn(bench.engine)
         for body in bodies:
             try:
-                bench.queue.enqueue(body, "recognition", uid, str(body.operation_id))
+                bench.queue.enqueue(
+                    body, "recognition", uid, str(body.operation_id), raw
+                )
                 raise AssertionError("rate limit not enforced")
             except Exception as exc:
                 assert getattr(exc, "code", None) == "rate_limited", exc
@@ -382,7 +384,9 @@ def refusal_probe(bench, images, repeat=10):
         start = wal_lsn(bench.engine)
         for body in bodies:
             try:
-                bench.queue.enqueue(body, "recognition", uid, str(body.operation_id))
+                bench.queue.enqueue(
+                    body, "recognition", uid, str(body.operation_id), raw
+                )
                 raise AssertionError("stop not enforced")
             except Exception as exc:
                 assert getattr(exc, "code", None) == "dispatch_disabled", exc
@@ -422,7 +426,9 @@ def main():
             uid = bench.user()
             bodies = [recognition(raw) for _ in range(args.seq)]
             for body in bodies:
-                bench.queue.enqueue(body, "recognition", uid, str(body.operation_id))
+                bench.queue.enqueue(
+                    body, "recognition", uid, str(body.operation_id), raw
+                )
             worker = Worker(bench.queue, FakeProvider(), "seq-" + label)
             assert bench.drain(worker, args.seq, time.time() + 120) == args.seq
         # 2) same operation_id replayed by 20 threads.
@@ -431,14 +437,18 @@ def main():
         body = recognition(images["1MB"])
 
         def replay(_):
-            return bench.queue.enqueue(body, "recognition", uid, str(body.operation_id))
+            return bench.queue.enqueue(
+                body, "recognition", uid, str(body.operation_id), images["1MB"]
+            )
 
         with ThreadPoolExecutor(20) as pool:
             ids = {r["request_id"] for r in pool.map(replay, range(20))}
         assert len(ids) == 1
         conflict = recognition(images["350KB"], op=str(body.operation_id))
         try:
-            bench.queue.enqueue(conflict, "recognition", uid, str(body.operation_id))
+            bench.queue.enqueue(
+                conflict, "recognition", uid, str(body.operation_id), images["350KB"]
+            )
             raise AssertionError("conflict accepted")
         except Exception as exc:  # Fault 409
             assert getattr(exc, "code", None) == "idempotency_conflict", exc
@@ -447,7 +457,9 @@ def main():
         bench.scenario = "heartbeat"
         uid = bench.user()
         hb = recognition(images["350KB"])
-        bench.queue.enqueue(hb, "recognition", uid, str(hb.operation_id))
+        bench.queue.enqueue(
+            hb, "recognition", uid, str(hb.operation_id), images["350KB"]
+        )
         claim = bench.queue.claim("hb")
         assert bench.queue.dispatch(*claim, "hb")
         for _ in range(30):
@@ -476,7 +488,11 @@ def main():
             def submit(index):
                 for body, kind in plans[index]:
                     bench.queue.enqueue(
-                        body, kind, users[index], str(body.operation_id)
+                        body,
+                        kind,
+                        users[index],
+                        str(body.operation_id),
+                        images["1MB"] if kind == "recognition" else None,
                     )
 
             def work(n):

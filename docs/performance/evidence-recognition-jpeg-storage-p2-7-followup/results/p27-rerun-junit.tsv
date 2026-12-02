@@ -1,0 +1,17 @@
+archived	candidate-postgresql	694	0	2
+archived	candidate-sqlite	645	0	51
+archived	negative-no-fence-guard-postgresql	0	2	0
+archived	negative-no-fence-guard-sqlite	0	1	1
+archived	negative-prior-code-guard-postgresql	0	2	0
+archived	negative-prior-code-guard-sqlite	0	1	1
+archived	negative-prior-code-malformed-postgresql	6	22	2
+archived	negative-prior-code-malformed-sqlite	8	22	0
+rerun	candidate-postgresql	694	0	2
+rerun	candidate-sqlite	645	0	51
+rerun	negative-no-fence-guard-postgresql	0	2	0
+rerun	negative-no-fence-guard-sqlite	0	1	1
+rerun	negative-prior-code-guard-postgresql	0	2	0
+rerun	negative-prior-code-guard-sqlite	0	1	1
+rerun	negative-prior-code-malformed-postgresql	6	22	2
+rerun	negative-prior-code-malformed-sqlite	8	22	0
+tests	1460	1460	different	0

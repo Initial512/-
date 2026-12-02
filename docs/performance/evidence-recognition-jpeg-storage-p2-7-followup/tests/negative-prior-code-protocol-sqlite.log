@@ -1,0 +1,1135 @@
+FFFFFFFFFFFFFFFF                                                         [100%]
+=================================== FAILURES ===================================
+_ test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_int] __
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10bc132c0>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne0'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control'])
+case = 'description_int'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10c5bf710>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "19cf611a-5ded-4ae4-8521-04d604f1905b", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 22.4}
+{"event": "http", "request_id": "d08426f6-b611-4c4c-9b66-73db99507c8f", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 16.3}
+{"event": "http", "request_id": "6e49f21d-11d6-4d8c-8a0d-436c089f512d", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.7}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "19cf611a-5ded-4ae4-8521-04d604f1905b", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 22.4}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "d08426f6-b611-4c4c-9b66-73db99507c8f", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 16.3}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "6e49f21d-11d6-4d8c-8a0d-436c089f512d", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.7}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "c22eb768-e489-45f6-8d6c-ff0c99a11ddd", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 12.8}
+{"event": "http", "request_id": "c0f06502-9fa5-4411-b0b1-58d39f9b3c70", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 6.0}
+{"event": "ai_dispatch", "request_id": "ce926beb-87cb-4d77-8094-c3926b76f595", "kind": "recognition", "queue_wait_ms": 1000}
+worker_invalid_payload
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "c22eb768-e489-45f6-8d6c-ff0c99a11ddd", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 12.8}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "c0f06502-9fa5-4411-b0b1-58d39f9b3c70", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 6.0}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "ce926beb-87cb-4d77-8094-c3926b76f595", "kind": "recognition", "queue_wait_ms": 1000}
+WARNING  qingshi.worker:worker.py:57 worker_invalid_payload
+_ test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_list] _
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10bc06e10>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne1'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control'])
+case = 'description_list'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10c32c8c0>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "485836ac-bed9-4e07-a0e0-30529eb71c1d", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.0}
+{"event": "http", "request_id": "59d26912-e07d-4509-b87e-f9cb1eea0015", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 17.7}
+{"event": "http", "request_id": "a3969c8e-4966-4b09-8112-8ccf37b23fe0", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.6}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "485836ac-bed9-4e07-a0e0-30529eb71c1d", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.0}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "59d26912-e07d-4509-b87e-f9cb1eea0015", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 17.7}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "a3969c8e-4966-4b09-8112-8ccf37b23fe0", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.6}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "79af0090-fe73-4477-b7ea-abb22c1ba920", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.6}
+{"event": "http", "request_id": "597392a0-58b2-4406-b490-228067629bf2", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.9}
+{"event": "ai_dispatch", "request_id": "e22ac9cd-e659-421d-a0ea-95bc2263244b", "kind": "recognition", "queue_wait_ms": 1000}
+worker_invalid_payload
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "79af0090-fe73-4477-b7ea-abb22c1ba920", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.6}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "597392a0-58b2-4406-b490-228067629bf2", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.9}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "e22ac9cd-e659-421d-a0ea-95bc2263244b", "kind": "recognition", "queue_wait_ms": 1000}
+WARNING  qingshi.worker:worker.py:57 worker_invalid_payload
+_ test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_too_long] _
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10c6ce870>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne2'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'description_too_long'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10c1299a0>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "80e3025b-126d-4a8b-b3a3-004b2df97690", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 19.3}
+{"event": "http", "request_id": "af666fcb-5742-48b8-8fc3-50a4a9c13631", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.1}
+{"event": "http", "request_id": "88bc08f8-60dd-4cc6-b951-a459f64d107e", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.6}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "80e3025b-126d-4a8b-b3a3-004b2df97690", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 19.3}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "af666fcb-5742-48b8-8fc3-50a4a9c13631", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.1}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "88bc08f8-60dd-4cc6-b951-a459f64d107e", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.6}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "0eeff2b0-77ba-4b42-8b20-8dc3b8b44354", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 11.3}
+{"event": "http", "request_id": "e9b0c154-bf2f-4e8b-bab6-f582e7130d3f", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 6.8}
+{"event": "ai_dispatch", "request_id": "88898bd1-5cfc-48b5-b669-d090c76ffdfa", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "88898bd1-5cfc-48b5-b669-d090c76ffdfa", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "0eeff2b0-77ba-4b42-8b20-8dc3b8b44354", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 11.3}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "e9b0c154-bf2f-4e8b-bab6-f582e7130d3f", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 6.8}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "88898bd1-5cfc-48b5-b669-d090c76ffdfa", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "88898bd1-5cfc-48b5-b669-d090c76ffdfa", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+__ test_malformed_jpeg_payload_never_sends_or_spends[prepared-mime_not_jpeg] ___
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10c1297c0>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne3'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'mime_not_jpeg'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10ca0d2e0>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "88b618bc-124c-4931-8331-9a1c15c88cc6", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 17.9}
+{"event": "http", "request_id": "a9fd99c5-64d7-4315-9a62-03eac394449a", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 17.0}
+{"event": "http", "request_id": "21c5fdd3-c8ea-4bcc-9f4c-e7221a4eb08b", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.3}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "88b618bc-124c-4931-8331-9a1c15c88cc6", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 17.9}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "a9fd99c5-64d7-4315-9a62-03eac394449a", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 17.0}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "21c5fdd3-c8ea-4bcc-9f4c-e7221a4eb08b", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.3}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "6240cd9b-57d3-42ae-8d9b-6746e8d52287", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 9.8}
+{"event": "http", "request_id": "d3ac7f0b-a4a9-49ef-aad7-1191d7d2a53a", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.2}
+{"event": "ai_dispatch", "request_id": "896f77de-ef80-4e57-addb-93619f2ce4ea", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "896f77de-ef80-4e57-addb-93619f2ce4ea", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "6240cd9b-57d3-42ae-8d9b-6746e8d52287", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 9.8}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "d3ac7f0b-a4a9-49ef-aad7-1191d7d2a53a", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.2}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "896f77de-ef80-4e57-addb-93619f2ce4ea", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "896f77de-ef80-4e57-addb-93619f2ce4ea", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+_ test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_uppercase] _
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10cac8140>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne4'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'sha256_uppercase'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10cc4d640>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "98a66256-d21d-470b-afd1-ebc04e87a64c", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.1}
+{"event": "http", "request_id": "0966ee9c-bf8a-47a6-8075-8eb0426f83f3", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 15.6}
+{"event": "http", "request_id": "fbd4f3c5-e079-4b92-97f1-70331ce3b5f7", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.2}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "98a66256-d21d-470b-afd1-ebc04e87a64c", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.1}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "0966ee9c-bf8a-47a6-8075-8eb0426f83f3", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 15.6}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "fbd4f3c5-e079-4b92-97f1-70331ce3b5f7", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.2}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "a6c950cd-936e-487a-a8b8-66e62f4c4f3f", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 8.3}
+{"event": "http", "request_id": "d00099b0-f089-4ab3-b652-b9fff1e6738a", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.4}
+{"event": "ai_dispatch", "request_id": "e3d1abd9-3f01-4910-80fa-eda8c42f5f84", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "e3d1abd9-3f01-4910-80fa-eda8c42f5f84", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "a6c950cd-936e-487a-a8b8-66e62f4c4f3f", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 8.3}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "d00099b0-f089-4ab3-b652-b9fff1e6738a", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.4}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "e3d1abd9-3f01-4910-80fa-eda8c42f5f84", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "e3d1abd9-3f01-4910-80fa-eda8c42f5f84", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+__ test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_not_hex] __
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10bf4d730>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne5'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'sha256_not_hex'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10c076210>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "d6ee474d-ff9e-4ecb-a5f2-b015dd7da8a0", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.6}
+{"event": "http", "request_id": "06ce95e9-dae2-4955-8f01-93c6fab9702c", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 17.7}
+{"event": "http", "request_id": "c5085247-dc9c-47ad-981a-d1f65e5b7f3c", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 2.2}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "d6ee474d-ff9e-4ecb-a5f2-b015dd7da8a0", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.6}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "06ce95e9-dae2-4955-8f01-93c6fab9702c", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 17.7}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "c5085247-dc9c-47ad-981a-d1f65e5b7f3c", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 2.2}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "d9d09a20-2542-433a-98fc-43685726b25f", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.2}
+{"event": "http", "request_id": "239a371c-34b5-4d5b-8777-2d3bba0aa4b3", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.9}
+{"event": "ai_dispatch", "request_id": "0b6f8b2f-77bb-498b-8637-97b4e2762a57", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "0b6f8b2f-77bb-498b-8637-97b4e2762a57", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "d9d09a20-2542-433a-98fc-43685726b25f", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.2}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "239a371c-34b5-4d5b-8777-2d3bba0aa4b3", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.9}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "0b6f8b2f-77bb-498b-8637-97b4e2762a57", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "0b6f8b2f-77bb-498b-8637-97b4e2762a57", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+___ test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_short] ___
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10bf4cd70>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne6'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'sha256_short'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10c32fad0>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "0ab84b04-b9ca-4078-a231-4b5f06c8ed75", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.7}
+{"event": "http", "request_id": "c9ee2ade-ced3-4713-ba71-6ecde3c5bc2e", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.4}
+{"event": "http", "request_id": "e65e8cb4-af04-43df-a0b0-290b0927ab9f", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.6}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "0ab84b04-b9ca-4078-a231-4b5f06c8ed75", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.7}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "c9ee2ade-ced3-4713-ba71-6ecde3c5bc2e", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.4}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "e65e8cb4-af04-43df-a0b0-290b0927ab9f", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.6}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "cf93cea0-f57c-4615-bc7b-f7d23d20af97", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 11.7}
+{"event": "http", "request_id": "2f4de14a-e876-4674-aa18-0900df64ae78", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.9}
+{"event": "ai_dispatch", "request_id": "32395772-6719-48d8-8d41-bafa9957f22c", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "32395772-6719-48d8-8d41-bafa9957f22c", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "cf93cea0-f57c-4615-bc7b-f7d23d20af97", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 11.7}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "2f4de14a-e876-4674-aa18-0900df64ae78", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.9}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "32395772-6719-48d8-8d41-bafa9957f22c", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "32395772-6719-48d8-8d41-bafa9957f22c", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+_ test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_mismatch] __
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10bf13d40>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne7'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'sha256_mismatch'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10c88fa70>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "f5e05775-9939-4aad-ae75-45b7b67176be", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.8}
+{"event": "http", "request_id": "140611af-ec03-43c5-a4c1-3e3b9e3ba86b", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 17.9}
+{"event": "http", "request_id": "0e130443-c059-4b8d-83f0-0f89b1d7d339", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.8}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "f5e05775-9939-4aad-ae75-45b7b67176be", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.8}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "140611af-ec03-43c5-a4c1-3e3b9e3ba86b", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 17.9}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "0e130443-c059-4b8d-83f0-0f89b1d7d339", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.8}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "a77c9334-b853-4227-9c3a-63e63f3478e1", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 11.0}
+{"event": "http", "request_id": "4b26e9dc-2217-4cd6-befa-cf9afc21b784", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 6.7}
+{"event": "ai_dispatch", "request_id": "b20dfffb-79a2-4b2f-904d-283b3badbda9", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "b20dfffb-79a2-4b2f-904d-283b3badbda9", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "a77c9334-b853-4227-9c3a-63e63f3478e1", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 11.0}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "4b26e9dc-2217-4cd6-befa-cf9afc21b784", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 6.7}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "b20dfffb-79a2-4b2f-904d-283b3badbda9", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "b20dfffb-79a2-4b2f-904d-283b3badbda9", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+__ test_malformed_jpeg_payload_never_sends_or_spends[in_lock-description_int] __
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10bd3fe30>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne8'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control'])
+case = 'description_int'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10cd54bf0>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "832a0348-01d5-4cbd-95a2-d2b01405c827", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.9}
+{"event": "http", "request_id": "5911f870-baac-44eb-87d7-3e6a9d4545d5", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 26.0}
+{"event": "http", "request_id": "0ac8e3e0-43a6-4a28-90a2-91170e39cfe1", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 3.7}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "832a0348-01d5-4cbd-95a2-d2b01405c827", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.9}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "5911f870-baac-44eb-87d7-3e6a9d4545d5", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 26.0}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "0ac8e3e0-43a6-4a28-90a2-91170e39cfe1", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 3.7}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "029ed2fc-f928-4ff6-bc8c-4b7d962efae8", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 50.7}
+{"event": "http", "request_id": "fe3c36a9-0c3f-436e-8a05-0ec5b88c6e3b", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 6.4}
+{"event": "ai_dispatch", "request_id": "a4448f9c-24fd-421f-bc49-d08d5f36845b", "kind": "recognition", "queue_wait_ms": 1000}
+worker_invalid_payload
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "029ed2fc-f928-4ff6-bc8c-4b7d962efae8", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 50.7}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "fe3c36a9-0c3f-436e-8a05-0ec5b88c6e3b", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 6.4}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "a4448f9c-24fd-421f-bc49-d08d5f36845b", "kind": "recognition", "queue_wait_ms": 1000}
+WARNING  qingshi.worker:worker.py:57 worker_invalid_payload
+_ test_malformed_jpeg_payload_never_sends_or_spends[in_lock-description_list] __
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10c69d790>, app=<fastapi.applications.FastAPI object at ...ial512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne9'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control'])
+case = 'description_list'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10c2aaba0>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "ddd1b513-d59f-4a7d-8fd6-53770ea6a0ed", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.8}
+{"event": "http", "request_id": "40b8098f-f8f5-4bfc-9595-205ce716c551", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.1}
+{"event": "http", "request_id": "2e5a84cc-9b85-449d-bc46-ee22eb467ec3", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.8}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "ddd1b513-d59f-4a7d-8fd6-53770ea6a0ed", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.8}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "40b8098f-f8f5-4bfc-9595-205ce716c551", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.1}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "2e5a84cc-9b85-449d-bc46-ee22eb467ec3", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.8}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "f7278d0d-0366-45c2-9b88-7a59335a4799", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.8}
+{"event": "http", "request_id": "cab5a035-82fd-419e-acd5-a7e065b9a69e", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 7.1}
+{"event": "ai_dispatch", "request_id": "f33aad7d-b1bb-4de8-b0a5-edf19a497d32", "kind": "recognition", "queue_wait_ms": 1000}
+worker_invalid_payload
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "f7278d0d-0366-45c2-9b88-7a59335a4799", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.8}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "cab5a035-82fd-419e-acd5-a7e065b9a69e", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 7.1}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "f33aad7d-b1bb-4de8-b0a5-edf19a497d32", "kind": "recognition", "queue_wait_ms": 1000}
+WARNING  qingshi.worker:worker.py:57 worker_invalid_payload
+_ test_malformed_jpeg_payload_never_sends_or_spends[in_lock-description_too_long] _
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10c1de9f0>, app=<fastapi.applications.FastAPI object at ...al512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne10'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'description_too_long'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10bfb0b00>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "fb96db1a-782e-43ce-9aec-9da07cebe308", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.6}
+{"event": "http", "request_id": "24dbcac4-45ed-4b48-9fb4-1b0371261b79", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 15.4}
+{"event": "http", "request_id": "eb3762d2-37ab-48e9-838e-869e225e5d02", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.3}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "fb96db1a-782e-43ce-9aec-9da07cebe308", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.6}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "24dbcac4-45ed-4b48-9fb4-1b0371261b79", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 15.4}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "eb3762d2-37ab-48e9-838e-869e225e5d02", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.3}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "436d25b8-f7d6-4ad0-bf31-87023f98172f", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.0}
+{"event": "http", "request_id": "d056f15b-383f-470c-a667-67561aa07898", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.7}
+{"event": "ai_dispatch", "request_id": "3ed773fd-59f0-4b87-a942-3832b4ca230f", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "3ed773fd-59f0-4b87-a942-3832b4ca230f", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "436d25b8-f7d6-4ad0-bf31-87023f98172f", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.0}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "d056f15b-383f-470c-a667-67561aa07898", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.7}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "3ed773fd-59f0-4b87-a942-3832b4ca230f", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "3ed773fd-59f0-4b87-a942-3832b4ca230f", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+___ test_malformed_jpeg_payload_never_sends_or_spends[in_lock-mime_not_jpeg] ___
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10bf4c650>, app=<fastapi.applications.FastAPI object at ...al512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne11'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'mime_not_jpeg'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10ca5e510>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "07e224aa-042f-4554-bca2-ce2a49b9782f", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 19.1}
+{"event": "http", "request_id": "86796938-5211-485d-a70c-bcc9f2c76cde", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 16.1}
+{"event": "http", "request_id": "f2f46bb0-3a0d-4cf8-a876-705307bfb7ec", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.4}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "07e224aa-042f-4554-bca2-ce2a49b9782f", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 19.1}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "86796938-5211-485d-a70c-bcc9f2c76cde", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 16.1}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "f2f46bb0-3a0d-4cf8-a876-705307bfb7ec", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.4}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "ca92ba26-8ac5-4d82-add7-4dc1183b6938", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 9.3}
+{"event": "http", "request_id": "2438981c-d498-49a5-96b1-e18a0fd66b35", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 4.7}
+{"event": "ai_dispatch", "request_id": "f778ee38-df29-4621-ad57-da099e558e49", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "f778ee38-df29-4621-ad57-da099e558e49", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "ca92ba26-8ac5-4d82-add7-4dc1183b6938", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 9.3}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "2438981c-d498-49a5-96b1-e18a0fd66b35", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 4.7}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "f778ee38-df29-4621-ad57-da099e558e49", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "f778ee38-df29-4621-ad57-da099e558e49", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+_ test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_uppercase] __
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10cc22720>, app=<fastapi.applications.FastAPI object at ...al512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne12'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'sha256_uppercase'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10ce93e90>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "a4294491-2544-44d7-907d-bff07cc2e31a", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.0}
+{"event": "http", "request_id": "2187f336-333c-40a4-98d3-ab081f484ae9", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 15.3}
+{"event": "http", "request_id": "ad6ebfd4-c29f-4625-ad00-6b50df64af88", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.5}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "a4294491-2544-44d7-907d-bff07cc2e31a", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.0}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "2187f336-333c-40a4-98d3-ab081f484ae9", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 15.3}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "ad6ebfd4-c29f-4625-ad00-6b50df64af88", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.5}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "d7458f5c-cd92-410e-9d57-72e03f2d128a", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 42.8}
+{"event": "http", "request_id": "77aa95ad-7b09-4322-a342-3593a34a44f9", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.3}
+{"event": "ai_dispatch", "request_id": "c8c2cc07-88bc-4028-82d7-00bf189a20db", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "c8c2cc07-88bc-4028-82d7-00bf189a20db", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "d7458f5c-cd92-410e-9d57-72e03f2d128a", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 42.8}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "77aa95ad-7b09-4322-a342-3593a34a44f9", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.3}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "c8c2cc07-88bc-4028-82d7-00bf189a20db", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "c8c2cc07-88bc-4028-82d7-00bf189a20db", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+__ test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_not_hex] ___
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10cac9af0>, app=<fastapi.applications.FastAPI object at ...al512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne13'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'sha256_not_hex'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10c005790>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "51ac5087-1477-4642-ad35-1bfa2be0c9da", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.4}
+{"event": "http", "request_id": "8db23e1a-62f7-428e-bf94-2e08807ab707", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 15.3}
+{"event": "http", "request_id": "7f7c7e98-220d-41a7-9762-b582d08b8150", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.4}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "51ac5087-1477-4642-ad35-1bfa2be0c9da", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.4}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "8db23e1a-62f7-428e-bf94-2e08807ab707", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 15.3}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "7f7c7e98-220d-41a7-9762-b582d08b8150", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.4}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "f5a91907-4dbe-4088-9121-dff5967cf7bb", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 9.0}
+{"event": "http", "request_id": "fc9a6442-36fd-4eb3-a47d-ec0ebd8b4d48", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.0}
+{"event": "ai_dispatch", "request_id": "c15b5e80-3114-4f35-bd64-e7e717ee8279", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "c15b5e80-3114-4f35-bd64-e7e717ee8279", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "f5a91907-4dbe-4088-9121-dff5967cf7bb", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 9.0}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "fc9a6442-36fd-4eb3-a47d-ec0ebd8b4d48", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.0}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "c15b5e80-3114-4f35-bd64-e7e717ee8279", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "c15b5e80-3114-4f35-bd64-e7e717ee8279", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+___ test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_short] ____
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10c97d430>, app=<fastapi.applications.FastAPI object at ...al512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne14'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'sha256_short'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10bf2a300>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "c0d14a0a-ccf0-491c-98ad-f3b5907bdf68", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.2}
+{"event": "http", "request_id": "a69d2872-17e8-44eb-bcb5-98ba2a823873", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.9}
+{"event": "http", "request_id": "805bb313-0c0c-43fe-968a-0fccffdc5f4e", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.5}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "c0d14a0a-ccf0-491c-98ad-f3b5907bdf68", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 16.2}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "a69d2872-17e8-44eb-bcb5-98ba2a823873", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.9}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "805bb313-0c0c-43fe-968a-0fccffdc5f4e", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.5}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "9af2f7dc-1444-4cce-b493-5471756910c2", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.5}
+{"event": "http", "request_id": "e161cc61-ca57-4f8a-8d17-b48d01e7ccd4", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.9}
+{"event": "ai_dispatch", "request_id": "22097ef5-b964-40f2-908f-64512a6c75d9", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "22097ef5-b964-40f2-908f-64512a6c75d9", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "9af2f7dc-1444-4cce-b493-5471756910c2", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.5}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "e161cc61-ca57-4f8a-8d17-b48d01e7ccd4", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.9}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "22097ef5-b964-40f2-908f-64512a6c75d9", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "22097ef5-b964-40f2-908f-64512a6c75d9", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+__ test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_mismatch] __
+
+paid = namespace(client=<starlette.testclient.TestClient object at 0x10c98e600>, app=<fastapi.applications.FastAPI object at ...al512/.kiro/crew/scratch/e03635c8/p27f-run2/tmp/negative-prior-code-protocol-sqlite/test_malformed_jpeg_payload_ne15'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'sha256_mismatch'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+>       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:620: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = <bound method Worker.run_one of <app.worker.Worker object at 0x10cce90a0>>
+
+    def unavailable(call):
+>       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_recognition_jpeg_payload.py:75: Failed
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "15bef61a-d25e-40b9-9fad-d982cee3dd09", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 19.5}
+{"event": "http", "request_id": "7028f4b6-d9a1-4ea9-b6bd-598d08081722", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.2}
+{"event": "http", "request_id": "4fce2697-dd93-4108-a993-00002bcb7caf", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.9}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "15bef61a-d25e-40b9-9fad-d982cee3dd09", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 19.5}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "7028f4b6-d9a1-4ea9-b6bd-598d08081722", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.2}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "4fce2697-dd93-4108-a993-00002bcb7caf", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.9}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "424f02b3-1d77-4d3c-8101-fa7a3b56776c", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 13.7}
+{"event": "http", "request_id": "38d70aa3-cfa7-4006-8174-fc59d741815d", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 7.0}
+{"event": "ai_dispatch", "request_id": "b6cdd3cf-b8c9-4283-8ab8-748208816dfb", "kind": "recognition", "queue_wait_ms": 1000}
+{"event": "worker_finished", "request_id": "b6cdd3cf-b8c9-4283-8ab8-748208816dfb", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "424f02b3-1d77-4d3c-8101-fa7a3b56776c", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 13.7}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "38d70aa3-cfa7-4006-8174-fc59d741815d", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 7.0}
+INFO     qingshi.queue:queue.py:1009 {"event": "ai_dispatch", "request_id": "b6cdd3cf-b8c9-4283-8ab8-748208816dfb", "kind": "recognition", "queue_wait_ms": 1000}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "b6cdd3cf-b8c9-4283-8ab8-748208816dfb", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+=============================== warnings summary ===============================
+../../../../../../../../../../private/tmp/qingshi-recognition-jpeg-storage/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /private/tmp/qingshi-recognition-jpeg-storage/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_int]
+  /private/tmp/qingshi-recognition-jpeg-storage/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /Users/initial512/.kiro/crew/scratch/e03635c8/p27f-run2/tests/negative-prior-code-protocol-sqlite.xml -
+=========================== short test summary info ============================
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_int]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_list]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_too_long]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[prepared-mime_not_jpeg]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_uppercase]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_not_hex]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_short]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_mismatch]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[in_lock-description_int]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[in_lock-description_list]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[in_lock-description_too_long]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[in_lock-mime_not_jpeg]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_uppercase]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_not_hex]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_short]
+FAILED tests/test_recognition_jpeg_payload.py::test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_mismatch]
+16 failed, 64 deselected, 2 warnings in 3.17s

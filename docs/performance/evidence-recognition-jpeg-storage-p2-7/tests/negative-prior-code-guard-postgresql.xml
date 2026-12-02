@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="1.032" timestamp="2026-12-01T21:35:45.726172+08:00" hostname="xiangnengzhedeMac-Mini.local"><testcase classname="tests.test_migration" name="test_0021_downgrade_guard_sqlite" time="0.638"><failure message="Failed: DID NOT RAISE &lt;class 'RuntimeError'&gt;">tmp_path = PosixPath('/Users/initial512/.kiro/crew/scratch/e03635c8/p27-run/tmp/negative-prior-code-guard-postgresql/test_0021_downgrade_guard_sqli0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x1081fd850&gt;
+
+    def test_0021_downgrade_guard_sqlite(tmp_path, monkeypatch):
+        url = f"sqlite:///{tmp_path}/jpeg-guard.sqlite"
+        monkeypatch.setenv("AUTH_MODE", "account")
+        monkeypatch.setenv("ENVIRONMENT", "test")
+        monkeypatch.setenv("DATABASE_URL", url)
+        monkeypatch.setenv("AUTH_PEPPER", "synthetic-test-rate-pepper-at-least-32")
+        monkeypatch.setenv("MOCK_ACCESS_TOKEN", "synthetic-migration-token-only")
+&gt;       _downgrade_guard(url, tmp_path)
+
+tests/test_migration.py:1270: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_migration.py:1100: in _downgrade_guard
+    refused("tag_without_image")
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = 'tag_without_image'
+
+    def refused(case):
+        before = state()
+&gt;       with pytest.raises(RuntimeError, match="drain"):
+E       Failed: DID NOT RAISE &lt;class 'RuntimeError'&gt;
+
+tests/test_migration.py:1048: Failed</failure></testcase><testcase classname="tests.test_migration" name="test_0021_downgrade_guard_postgresql" time="0.231"><failure message="Failed: DID NOT RAISE &lt;class 'RuntimeError'&gt;">tmp_path = PosixPath('/Users/initial512/.kiro/crew/scratch/e03635c8/p27-run/tmp/negative-prior-code-guard-postgresql/test_0021_downgrade_guard_post0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x10b02b680&gt;
+
+    def test_0021_downgrade_guard_postgresql(tmp_path, monkeypatch):
+&gt;       _downgrade_guard(postgres_migration_url(monkeypatch), tmp_path)
+
+tests/test_migration.py:1274: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_migration.py:1100: in _downgrade_guard
+    refused("tag_without_image")
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = 'tag_without_image'
+
+    def refused(case):
+        before = state()
+&gt;       with pytest.raises(RuntimeError, match="drain"):
+E       Failed: DID NOT RAISE &lt;class 'RuntimeError'&gt;
+
+tests/test_migration.py:1048: Failed</failure></testcase></testsuite></testsuites>

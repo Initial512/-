@@ -1,0 +1,20 @@
+{
+ "mode": "rss",
+ "version": "new",
+ "db": "postgresql",
+ "jpeg_payload_api": true,
+ "label": "3MB",
+ "op": "dispatch",
+ "before": 104923136,
+ "after": 143818752,
+ "versions": {
+  "python": "3.12.16",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "sqlalchemy": "2.0.40",
+  "psycopg": "3.2.6",
+  "fastapi": "0.115.12",
+  "cryptography": "50.0.2",
+  "pillow": "11.2.1",
+  "sqlite": "3.54.1"
+ }
+}

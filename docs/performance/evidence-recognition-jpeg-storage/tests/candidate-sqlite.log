@@ -1,0 +1,41 @@
+........................................................................ [ 10%]
+..s....s............ssssssss.......s...........s........................ [ 21%]
+.......................s................................................ [ 32%]
+........................................................................ [ 43%]
+..ss......s.s........................................s.................. [ 54%]
+............................................sssss..................s...s [ 65%]
+.........................sss..................sssss..................... [ 75%]
+...........................s...............ss.............ss.......s.... [ 86%]
+.........s..........ssssss......................................s....... [ 97%]
+...........s..ss                                                         [100%]
+=============================== warnings summary ===============================
+../../../../../../../../../../private/tmp/qingshi-recognition-jpeg-storage/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /private/tmp/qingshi-recognition-jpeg-storage/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_account_maintenance.py::test_periodic_purge_is_batched_and_cleans_auth_retention
+tests/test_auth.py::test_rotation_replay_and_all_session_revocation
+tests/test_auth.py::test_historical_verified_reset_revokes_sessions
+tests/test_auth.py::test_delete_and_retention
+tests/test_auth.py::test_change_password_revokes_all
+tests/test_meal_photos.py::test_account_photo_receipt_scopes_upload_offline_retry_restore_and_deletion
+  /private/tmp/qingshi-recognition-jpeg-storage/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /Users/initial512/.kiro/crew/scratch/e03635c8/archive-run/tests/candidate-sqlite.xml -
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_auth.py:615: row-lock concurrency must be checked on PostgreSQL
+SKIPPED [1] tests/test_auth.py:678: run registration race on PostgreSQL
+SKIPPED [36] tests/test_queue.py:535: Real PG row locks required
+SKIPPED [1] tests/test_dispatch_gate.py:135: real PostgreSQL identity
+SKIPPED [1] tests/test_meal_photos.py:1229: requires PostgreSQL row locks
+SKIPPED [1] tests/test_meal_photos.py:1319: requires PostgreSQL row locks
+SKIPPED [2] tests/test_migration.py:478: requires isolated PostgreSQL
+SKIPPED [1] tests/test_provider_safety.py:500: PG lock concurrency required
+SKIPPED [1] tests/test_readiness.py:359: requires isolated PostgreSQL
+SKIPPED [1] tests/test_readiness.py:523: requires isolated PostgreSQL
+SKIPPED [1] tests/test_real_ai_continuous.py:609: requires actual PostgreSQL control and budget locks
+SKIPPED [2] tests/test_real_ai_continuous.py:677: requires actual PostgreSQL owner and accounting locks
+SKIPPED [1] tests/test_sync.py:895: isolated PostgreSQL not configured
+614 passed, 50 skipped, 7 warnings in 87.74s (0:01:27)

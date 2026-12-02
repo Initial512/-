@@ -1,0 +1,27 @@
+........................................................................ [ 10%]
+..s....s............ssssssss.......s...........s........................ [ 20%]
+.......................s................................................ [ 31%]
+........................................................................ [ 41%]
+..ss......s.s.s........................................s................ [ 51%]
+..............................................sssss..................s.. [ 62%]
+.s.........................sss..................sssss................... [ 72%]
+...........................................................s............ [ 82%]
+...ss.............ss.......s.............s..........ssssss.............. [ 93%]
+........................s..................s..ss                         [100%]
+=============================== warnings summary ===============================
+../../../../../../../../../../private/tmp/qingshi-recognition-jpeg-storage/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /private/tmp/qingshi-recognition-jpeg-storage/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_account_maintenance.py::test_periodic_purge_is_batched_and_cleans_auth_retention
+tests/test_auth.py::test_rotation_replay_and_all_session_revocation
+tests/test_auth.py::test_historical_verified_reset_revokes_sessions
+tests/test_auth.py::test_delete_and_retention
+tests/test_auth.py::test_change_password_revokes_all
+tests/test_meal_photos.py::test_account_photo_receipt_scopes_upload_offline_retry_restore_and_deletion
+  /private/tmp/qingshi-recognition-jpeg-storage/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /Users/initial512/.kiro/crew/scratch/e03635c8/p27-run/tests/candidate-sqlite.xml -
+645 passed, 51 skipped, 7 warnings in 89.83s (0:01:29)

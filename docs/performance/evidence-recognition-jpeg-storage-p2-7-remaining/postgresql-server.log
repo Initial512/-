@@ -1,0 +1,103 @@
+2026-12-02 10:13:38.746 CST [5714] LOG:  starting PostgreSQL 17.12 on aarch64-apple-darwin20.0.0, compiled by clang version 20.1.8, 64-bit
+2026-12-02 10:13:38.747 CST [5714] LOG:  listening on Unix socket "/tmp/jpeg-p27f-db.jH6Iie/.s.PGSQL.55449"
+2026-12-02 10:13:38.749 CST [5717] LOG:  database system was shut down at 2026-12-02 10:13:38 CST
+2026-12-02 10:13:38.750 CST [5714] LOG:  database system is ready to accept connections
+2026-12-02 10:16:09.700 CST [6983] ERROR:  could not obtain lock on relation "meal_photo_backups"
+2026-12-02 10:16:09.700 CST [6983] STATEMENT:  LOCK TABLE users, health_records, meal_photo_backups, meal_photo_chunks IN SHARE ROW EXCLUSIVE MODE NOWAIT
+2026-12-02 10:16:09.961 CST [6985] ERROR:  canceling statement due to statement timeout
+2026-12-02 10:16:09.961 CST [6985] STATEMENT:  UPDATE meal_photo_backups SET received=0 WHERE photo_id='b'
+2026-12-02 10:16:17.798 CST [7037] ERROR:  could not obtain lock on relation "ai_payloads"
+2026-12-02 10:16:17.798 CST [7037] STATEMENT:  LOCK TABLE ai_payloads IN ACCESS EXCLUSIVE MODE NOWAIT
+2026-12-02 10:16:17.861 CST [7032] ERROR:  column "image" of relation "ai_payloads" does not exist at character 56
+2026-12-02 10:16:17.861 CST [7032] STATEMENT:  INSERT INTO ai_payloads (request_id, body, expires_at, image) VALUES ($1::VARCHAR, $2::JSON, $3::INTEGER, $4)
+2026-12-02 10:16:22.307 CST [7153] ERROR:  immutable AI audit row
+2026-12-02 10:16:22.307 CST [7153] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:22.307 CST [7153] STATEMENT:  UPDATE provider_prices SET output=1
+2026-12-02 10:16:22.307 CST [7153] ERROR:  immutable AI audit row
+2026-12-02 10:16:22.307 CST [7153] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:22.307 CST [7153] STATEMENT:  DELETE FROM provider_prices
+2026-12-02 10:16:22.705 CST [7160] ERROR:  immutable AI audit row
+2026-12-02 10:16:22.705 CST [7160] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:22.705 CST [7160] STATEMENT:  UPDATE cost_ledger SET id=id
+2026-12-02 10:16:22.705 CST [7160] ERROR:  immutable AI audit row
+2026-12-02 10:16:22.705 CST [7160] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:22.705 CST [7160] STATEMENT:  DELETE FROM cost_ledger
+2026-12-02 10:16:22.705 CST [7160] ERROR:  immutable AI audit row
+2026-12-02 10:16:22.705 CST [7160] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:22.705 CST [7160] STATEMENT:  UPDATE cost_adjustments SET id=id
+2026-12-02 10:16:22.706 CST [7160] ERROR:  immutable AI audit row
+2026-12-02 10:16:22.706 CST [7160] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:22.706 CST [7160] STATEMENT:  DELETE FROM cost_adjustments
+2026-12-02 10:16:22.706 CST [7160] ERROR:  immutable AI audit row
+2026-12-02 10:16:22.706 CST [7160] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:22.706 CST [7160] STATEMENT:  UPDATE ai_reconciliations SET id=id
+2026-12-02 10:16:22.706 CST [7160] ERROR:  immutable AI audit row
+2026-12-02 10:16:22.706 CST [7160] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:22.706 CST [7160] STATEMENT:  DELETE FROM ai_reconciliations
+2026-12-02 10:16:35.268 CST [7439] ERROR:  column "image" does not exist at character 8
+2026-12-02 10:16:35.268 CST [7439] STATEMENT:  SELECT image FROM ai_payloads LIMIT 0
+2026-12-02 10:16:35.269 CST [7439] ERROR:  column "image" does not exist at character 8
+2026-12-02 10:16:35.269 CST [7439] STATEMENT:  SELECT image FROM ai_payloads LIMIT 0
+2026-12-02 10:16:35.356 CST [7442] ERROR:  column "photo_receipt" does not exist at character 8
+2026-12-02 10:16:35.356 CST [7442] STATEMENT:  SELECT photo_receipt FROM health_sync_consents LIMIT 0
+2026-12-02 10:16:35.357 CST [7442] ERROR:  column "photo_receipt" does not exist at character 8
+2026-12-02 10:16:35.357 CST [7442] STATEMENT:  SELECT photo_receipt FROM health_sync_consents LIMIT 0
+2026-12-02 10:16:35.450 CST [7445] ERROR:  column "content_kid" does not exist at character 18
+2026-12-02 10:16:35.450 CST [7445] STATEMENT:  SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0
+2026-12-02 10:16:35.451 CST [7445] ERROR:  column "content_kid" does not exist at character 18
+2026-12-02 10:16:35.451 CST [7445] STATEMENT:  SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0
+2026-12-02 10:16:35.547 CST [7449] ERROR:  relation "health_sync_heads" does not exist at character 15
+2026-12-02 10:16:35.547 CST [7449] STATEMENT:  SELECT 1 FROM health_sync_heads LIMIT 0
+2026-12-02 10:16:35.549 CST [7449] ERROR:  relation "health_sync_heads" does not exist at character 15
+2026-12-02 10:16:35.549 CST [7449] STATEMENT:  SELECT 1 FROM health_sync_heads LIMIT 0
+2026-12-02 10:16:35.849 CST [7452] ERROR:  relation "photo_quotas" does not exist at character 15
+2026-12-02 10:16:35.849 CST [7452] STATEMENT:  SELECT 1 FROM photo_quotas LIMIT 0
+2026-12-02 10:16:35.851 CST [7452] ERROR:  relation "photo_quotas" does not exist at character 15
+2026-12-02 10:16:35.851 CST [7452] STATEMENT:  SELECT 1 FROM photo_quotas LIMIT 0
+2026-12-02 10:16:35.958 CST [7455] ERROR:  column "content_kid" does not exist at character 18
+2026-12-02 10:16:35.958 CST [7455] STATEMENT:  SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0
+2026-12-02 10:16:36.178 CST [7461] FATAL:  terminating connection due to administrator command
+2026-12-02 10:16:36.397 CST [7475] ERROR:  column "content_kid" does not exist at character 18
+2026-12-02 10:16:36.397 CST [7475] STATEMENT:  SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0
+2026-12-02 10:16:42.909 CST [7590] ERROR:  immutable AI audit row
+2026-12-02 10:16:42.909 CST [7590] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:42.909 CST [7590] STATEMENT:  UPDATE ai_budget_grants SET amount = 1
+2026-12-02 10:16:42.910 CST [7590] ERROR:  immutable AI audit row
+2026-12-02 10:16:42.910 CST [7590] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:42.910 CST [7590] STATEMENT:  DELETE FROM ai_budget_grants
+2026-12-02 10:16:48.445 CST [7681] ERROR:  AI send limit is monotonic
+2026-12-02 10:16:48.445 CST [7681] CONTEXT:  PL/pgSQL function guard_ai_send_limit() line 1 at RAISE
+2026-12-02 10:16:48.445 CST [7681] STATEMENT:  UPDATE ai_send_limits SET used = 0
+2026-12-02 10:16:48.445 CST [7681] ERROR:  AI send limit is monotonic
+2026-12-02 10:16:48.445 CST [7681] CONTEXT:  PL/pgSQL function guard_ai_send_limit() line 1 at RAISE
+2026-12-02 10:16:48.445 CST [7681] STATEMENT:  UPDATE ai_send_limits SET granted = 1
+2026-12-02 10:16:48.445 CST [7681] ERROR:  new row for relation "ai_send_limits" violates check constraint "ck_ai_send_limit_bounds"
+2026-12-02 10:16:48.445 CST [7681] DETAIL:  Failing row contains (sends:recipe:174e103c-0b30-484b-8050-e6715e011d3f, recipe, 174e103c-0b30-484b-8050-e6715e011d3f, 2, 3).
+2026-12-02 10:16:48.445 CST [7681] STATEMENT:  UPDATE ai_send_limits SET used = 3
+2026-12-02 10:16:48.445 CST [7681] ERROR:  AI send limit is monotonic
+2026-12-02 10:16:48.445 CST [7681] CONTEXT:  PL/pgSQL function guard_ai_send_limit() line 1 at RAISE
+2026-12-02 10:16:48.445 CST [7681] STATEMENT:  UPDATE ai_send_limits SET user_id = NULL
+2026-12-02 10:16:48.445 CST [7681] ERROR:  immutable AI send limit
+2026-12-02 10:16:48.445 CST [7681] CONTEXT:  PL/pgSQL function guard_ai_send_limit() line 1 at RAISE
+2026-12-02 10:16:48.445 CST [7681] STATEMENT:  DELETE FROM ai_send_limits
+2026-12-02 10:16:48.446 CST [7681] ERROR:  immutable AI audit row
+2026-12-02 10:16:48.446 CST [7681] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:48.446 CST [7681] STATEMENT:  UPDATE ai_send_grants SET sends = 50
+2026-12-02 10:16:48.446 CST [7681] ERROR:  immutable AI audit row
+2026-12-02 10:16:48.446 CST [7681] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:48.446 CST [7681] STATEMENT:  DELETE FROM ai_send_grants
+2026-12-02 10:16:48.446 CST [7681] ERROR:  immutable AI audit row
+2026-12-02 10:16:48.446 CST [7681] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:48.446 CST [7681] STATEMENT:  DELETE FROM ai_send_consumptions
+2026-12-02 10:16:48.446 CST [7681] ERROR:  immutable AI audit row
+2026-12-02 10:16:48.446 CST [7681] CONTEXT:  PL/pgSQL function guard_ai_immutable() line 1 at RAISE
+2026-12-02 10:16:48.446 CST [7681] STATEMENT:  UPDATE ai_send_consumptions SET kind = 'recognition'
+2026-12-02 10:18:38.773 CST [5715] LOG:  checkpoint starting: time
+2026-12-02 10:19:23.747 CST [5714] LOG:  received fast shutdown request
+2026-12-02 10:19:23.747 CST [5714] LOG:  aborting any active transactions
+2026-12-02 10:19:23.748 CST [5714] LOG:  background worker "logical replication launcher" (PID 5720) exited with exit code 1
+2026-12-02 10:19:25.097 CST [5715] LOG:  checkpoint complete: wrote 2957 buffers (18.0%); 0 WAL file(s) added, 0 removed, 28 recycled; write=44.994 s, sync=1.324 s, total=46.324 s; sync files=72503, longest=0.003 s, average=0.001 s; distance=466288 kB, estimate=466288 kB; lsn=0/2D3EAC90, redo lsn=0/1DC88808
+2026-12-02 10:19:25.098 CST [5715] LOG:  shutting down
+2026-12-02 10:19:25.098 CST [5715] LOG:  checkpoint starting: shutdown immediate
+2026-12-02 10:19:25.129 CST [5715] LOG:  checkpoint complete: wrote 9365 buffers (57.2%); 0 WAL file(s) added, 0 removed, 16 recycled; write=0.024 s, sync=0.006 s, total=0.032 s; sync files=115, longest=0.003 s, average=0.001 s; distance=253321 kB, estimate=444991 kB; lsn=0/2D3EAD08, redo lsn=0/2D3EAD08
+2026-12-02 10:19:25.144 CST [5714] LOG:  database system is shut down

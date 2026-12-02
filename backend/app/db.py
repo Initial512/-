@@ -234,6 +234,8 @@ class AIPayload(Base):
     )
     body: Mapped[dict] = mapped_column(JSON)
     expires_at: Mapped[int] = mapped_column(Integer, index=True)
+    # Sealed JPEG of a jpeg-v1 recognition payload (0021); NULL for JSON payloads.
+    image: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
 
 
 class AIResult(Base):
