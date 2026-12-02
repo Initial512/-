@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Pressable } from 'react-native';
@@ -13,6 +13,7 @@ import { usePhotoCapture } from '../../src/app/usePhotoCapture.ts';
 import { computeStatisticsDate } from '../../src/domain/time/statisticsDate.ts';
 import { backfillCapturedAt } from '../../src/features/records/albumBackfill.ts';
 import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
+import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { SHEET_TRANSITION_MS } from '../../src/ui/moonlight/Sheet.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { makeEnv, writeFakePhoto } from '../helpers/nodeAdapters.ts';
@@ -167,7 +168,7 @@ test('closed AlbumBackfill renders DatePickerSheet zero times before and after o
   expect(onConfirm).not.toHaveBeenCalled();
 });
 
-test('AlbumBackfill with real usePhotoCapture handles open, unreached-today block, cancel, reopen reset, and confirm enqueue', async () => {
+async function makeRealBackfillFixture() {
   jest.useRealTimers();
   const env = await makeEnv();
   env.clock.t = Date.UTC(2026, 10, 4, 2, 0); // 2026-11-04 10:00 UTC+8 (早餐已到，午餐/加餐/晚餐未到)
@@ -196,10 +197,14 @@ test('AlbumBackfill with real usePhotoCapture handles open, unreached-today bloc
   function RealBackfillHarness() {
     const { nav, navRef, dispatch, push } = useNavigation();
     const lifetime = useRef({ alive: true, lifecycle: 1 });
-    useEffect(() => () => {
-      lifetime.current.alive = false;
-      lifetime.current.lifecycle += 1;
-    }, []);
+    useEffect(() => {
+      const mountedLifetime = lifetime.current;
+      push({ name: 'records', date: today });
+      return () => {
+        mountedLifetime.alive = false;
+        mountedLifetime.lifecycle += 1;
+      };
+    }, [push]);
     const minSelectableDate = () => '2026-10-28';
     const photo = usePhotoCapture({
       deps: env.deps,
@@ -217,18 +222,25 @@ test('AlbumBackfill with real usePhotoCapture handles open, unreached-today bloc
       keyState: { kind: 'verified', hasKey: true, pauseReason: null },
     });
     return <Providers>
-      <Pressable accessibilityRole="button" accessibilityLabel="相册补记" onPress={() => { void photo.actions.pick('library', 'records', true); }} />
+      <RecordsScreen date={today} today={today} data={null} loading={false} error={false} recordDates={[]}
+        hasKey keyPaused={false} toUri={env.deps.files.toUri} onSelectDate={() => {}} onOpenMeal={() => {}}
+        onLibrary={() => { void photo.actions.pick('library', 'records', true); }} onBack={() => {}} onReload={() => {}} />
       <AlbumBackfill photo={photo} today={today} recordDates={['2026-10-28']} minSelectableDate={minSelectableDate} />
     </Providers>;
   }
 
+  return { env, runQueue, RealBackfillHarness };
+}
+
+test('AlbumBackfill with real usePhotoCapture handles open, unreached-today block, cancel, reopen reset, and confirm enqueue', async () => {
+  const { env, runQueue, RealBackfillHarness } = await makeRealBackfillFixture();
   let view: Awaited<ReturnType<typeof render>> | undefined;
   try {
     view = await render(<RealBackfillHarness />);
     expect(datePickerRenders.albumBackfill).toBe(0);
 
     // 1. Open album backfill from library picker.
-    await fireEvent.press(screen.getByRole('button', { name: '相册补记' }));
+    await fireEvent.press(screen.getByRole('button', { name: '从相册补记' }));
     await screen.findByText('补记日期与餐次');
     expect(screen.getByRole('button', { name: /^11月4日/ }).props.accessibilityState.selected).toBe(true);
     expect(screen.getByRole('button', { name: '午餐' }).props.accessibilityState.selected).toBe(true);
@@ -251,7 +263,7 @@ test('AlbumBackfill with real usePhotoCapture handles open, unreached-today bloc
     expect(runQueue).not.toHaveBeenCalled();
 
     // 4. Reopen resets date to today, meal slot to 午餐, and clears prior alert.
-    await fireEvent.press(screen.getByRole('button', { name: '相册补记' }));
+    await fireEvent.press(screen.getByRole('button', { name: '从相册补记' }));
     await screen.findByText('补记日期与餐次');
     expect(screen.getByRole('button', { name: /^11月4日/ }).props.accessibilityState.selected).toBe(true);
     expect(screen.getByRole('button', { name: '午餐' }).props.accessibilityState.selected).toBe(true);
@@ -278,6 +290,47 @@ test('AlbumBackfill with real usePhotoCapture handles open, unreached-today bloc
       job_id: expect.any(String),
     });
     expect(runQueue).toHaveBeenCalledWith(env.deps, 'manual', saved!.job_id);
+  } finally {
+    await view?.unmount();
+    env.cleanup();
+  }
+});
+
+test('AlbumBackfill clears a visible unreached-meal alert when closed and reopened without saving', async () => {
+  const { env, runQueue, RealBackfillHarness } = await makeRealBackfillFixture();
+
+  async function expectNoSubmission() {
+    expect(await env.deps.db.getAllAsync('SELECT id FROM meals')).toHaveLength(0);
+    expect(await env.deps.db.getAllAsync('SELECT id FROM meal_photos')).toHaveLength(0);
+    expect(await env.deps.db.getAllAsync('SELECT id FROM ai_jobs')).toHaveLength(0);
+    expect(runQueue).toHaveBeenCalledTimes(0);
+  }
+
+  let view: Awaited<ReturnType<typeof render>> | undefined;
+  try {
+    view = await render(<RealBackfillHarness />);
+    await fireEvent.press(screen.getByRole('button', { name: '从相册补记' }));
+    await screen.findByText('补记日期与餐次');
+    await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+    expect(screen.getByRole('button', { name: '晚餐', selected: true })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: '确认补记 11月4日' }));
+    await expectNoSubmission();
+
+    const closeButton = within(screen.getByTestId('sheet-panel')).getByRole('button', { name: '关闭补记日期与餐次' });
+    const alert = screen.getByRole('alert');
+    expect(alert).toBeVisible();
+    expect(alert).toHaveTextContent('这一餐的时间 18:30 还没到，暂时不能补记');
+    await fireEvent.press(closeButton);
+    await waitFor(() => expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull());
+    await expectNoSubmission();
+
+    await fireEvent.press(screen.getByRole('button', { name: '从相册补记' }));
+    await screen.findByText('补记日期与餐次');
+    expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: /^11月4日.*今天$/, selected: true })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: '午餐', selected: true })).toBeOnTheScreen();
+    await expectNoSubmission();
   } finally {
     await view?.unmount();
     env.cleanup();
