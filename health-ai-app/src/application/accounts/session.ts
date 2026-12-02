@@ -200,18 +200,18 @@ export class AccountSession {
     return work;
   }
   authorized(path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void, expectedOwnerUserId?: string,
-    signal?: AbortSignal) {
+    signal?: AbortSignal, onHttpStart?: () => void) {
     const g = this.generation;
     this.checkRequest(g, expectedOwnerUserId, signal);
     const pending = this.restoreCheck;
-    if (!pending || pending.generation !== g) return this.requestAuthorized(path, body, method, observeHttp, g, expectedOwnerUserId, signal);
+    if (!pending || pending.generation !== g) return this.requestAuthorized(path, body, method, observeHttp, g, expectedOwnerUserId, signal, onHttpStart);
     return pending.work.then(() => {
       this.checkRequest(g, expectedOwnerUserId, signal);
-      return this.requestAuthorized(path, body, method, observeHttp, g, expectedOwnerUserId, signal);
+      return this.requestAuthorized(path, body, method, observeHttp, g, expectedOwnerUserId, signal, onHttpStart);
     });
   }
   private async requestAuthorized(path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void,
-    g = this.generation, expectedOwnerUserId?: string, signal?: AbortSignal) {
+    g = this.generation, expectedOwnerUserId?: string, signal?: AbortSignal, onHttpStart?: () => void) {
     this.checkRequest(g, expectedOwnerUserId, signal);
     if (path.startsWith('/v1/ai/') && !hasCurrentAgreements(this.state.user?.agreements)) {
       throw new AccountError(403, 'agreements_required');
@@ -220,8 +220,8 @@ export class AccountSession {
       this.checkRequest(g, expectedOwnerUserId, signal);
       try {
         const result = await (observeHttp && this.api.requestWithHttpStatus
-          ? this.api.requestWithHttpStatus(path, body, token, method, observeHttp, signal)
-          : this.api.request(path, body, token, method, signal));
+          ? this.api.requestWithHttpStatus(path, body, token, method, observeHttp, signal, onHttpStart)
+          : this.api.request(path, body, token, method, signal, onHttpStart));
         this.checkIdentity(g, expectedOwnerUserId);
         return result;
       } catch (error) {

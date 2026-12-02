@@ -389,11 +389,15 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         const started = await startReservedMealRequest(deps.db, job.jobId, deps.now, () => {
           if (scoped.signal?.aborted || gateway.identity() !== identity || isMaintenanceActive()) return false;
           transportInvoked = true;
-          markRecognitionTiming(timingDb, job.jobId, 'postSent');
           sending = gateway.submit(job.jobId, image.base64, image.sha256, job.userDescription,
-            job.isAppend ? 'append' : job.userDescription ? 'correction' : 'initial');
+            job.isAppend ? 'append' : job.userDescription ? 'correction' : 'initial', {
+              signal: scoped.signal,
+              onHttpStart: () => {
+                markRecognitionTiming(timingDb, job.jobId, 'postSent');
+                beginUploadPost(timingDb, job.jobId, identity, scoped.signal);
+              },
+            });
           void sending.catch(() => undefined);
-          beginUploadPost(timingDb, job.jobId, identity, scoped.signal);
           return true;
         });
         if (started !== 'started' || !sending) {
@@ -437,6 +441,8 @@ async function runControlledGatewayJob(job: ResultJob, opts: RunOptions, work: (
   try { return await work({ ...opts, signal: controller.signal }); }
   finally {
     opts.signal?.removeEventListener('abort', abort);
+    // A credential refresh may still resolve after the round stops waiting.
+    abort();
     jobControllers.delete(job.jobId);
   }
 }

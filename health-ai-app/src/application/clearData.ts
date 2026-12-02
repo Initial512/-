@@ -2,7 +2,7 @@ import { abortAllJobs } from './jobRunner.ts';
 import type { AppDeps } from './deps.ts';
 import { withMaintenance, setCleanupPending } from '../infrastructure/maintenanceLock.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
-import { clearPreparedImageCache } from '../infrastructure/photos/preparedImageCache.ts';
+import { clearPreparedImageCache, retryUploadJpegCleanup } from '../infrastructure/photos/preparedImageCache.ts';
 
 import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructure/persistence/businessDataCleanup.ts';
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
@@ -48,6 +48,7 @@ async function finishFiles(deps: ClearDeps, progress: Progress, syncMode?: Clear
         await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [JSON.stringify(remaining)]);
       }
     }
+    await retryUploadJpegCleanup();
     // Boolean per-file existence checks may also mask an access failure. Completion
     // requires a fresh, complete directory scan, not merely an exhausted old manifest.
     const residual = await listClearFiles(deps.files);
@@ -126,6 +127,8 @@ export async function clearAllData(rawDeps: ClearInputDeps, options: { syncMode?
   const pendingMarker = scanMarkers[syncMode];
   const clearing = withMaintenance(async () => {
     setCleanupPending(true);
+    // An active queue can enter its ordinary preparation path while draining.
+    clearPreparedImageCache();
     const prior = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
     if (prior && !prior.completed) {
       if (parsePaths(prior.paths_json)) {

@@ -15,7 +15,7 @@ export async function getAndroidPhotoTemp() {
   return native;
 }
 
-export async function releaseAndroidPhoto(fileId?: string): Promise<void> {
+export async function releaseAndroidPhoto(fileId?: string, requireDeletion = false): Promise<void> {
   if (!fileId || !photoTempModule) return;
   try {
     const result = await photoTempModule.release(fileId);
@@ -24,6 +24,7 @@ export async function releaseAndroidPhoto(fileId?: string): Promise<void> {
   } catch {
     pendingRelease.add(fileId);
   }
+  if (requireDeletion && pendingRelease.has(fileId)) throw new Error('temporary_cache_cleanup_failed');
 }
 
 export async function recoverAndroidPhotoTemp(): Promise<void> {

@@ -3,6 +3,8 @@ import { File } from 'expo-file-system';
 import { ImageManipulator } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 
+import { clearAllData } from '../../src/application/clearData.ts';
+import { makeEnv } from '../helpers/nodeAdapters.ts';
 import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../../src/infrastructure/photos/androidPhotoTemp.ts';
 import { createExpoFileOps } from '../../src/infrastructure/photos/expoFileOps.ts';
 import { prepareImageForUpload } from '../../src/infrastructure/photos/imagePrep.ts';
@@ -46,6 +48,7 @@ beforeEach(() => {
   Platform.OS = 'android';
   manipulate.mockReset();
   saveImageRef.mockReset();
+  release.mockReset();
   promoteJpeg.mockReset();
   base64.mockReset();
   digest.mockReset();
@@ -115,7 +118,7 @@ test('重复准备识别图复用有界缓存，重试不再解码或编码', as
   expect(saveImageRef.mock.calls.map(([, options]) => options)).toEqual([{ quality: 0.7 }]);
   expect(digest).toHaveBeenCalledTimes(1);
   expect(digest).toHaveBeenCalledWith('SHA-256');
-  expect(release.mock.calls).toEqual([['first']]);
+  expect(release.mock.calls).toEqual([['first', true]]);
 });
 
 for (const scope of ['all', 'one'] as const) {
@@ -150,7 +153,7 @@ test('上传图读取失败时释放临时 JPEG 和原生引用', async () => {
   saveImageRef.mockResolvedValueOnce(saved(960, 1280, 'upload'));
   base64.mockRejectedValueOnce(new Error('read failed'));
   await expect(prepareImageForUpload('file:///private/saved.jpg')).rejects.toThrow('read failed');
-  expect(release.mock.calls).toEqual([['upload']]);
+  expect(release.mock.calls).toEqual([['upload', true]]);
   expect(frame.ref.release).toHaveBeenCalledTimes(1);
   expect(frame.ctx.release).toHaveBeenCalledTimes(1);
 });
@@ -161,9 +164,29 @@ test('原生摘要失败时仍释放临时 JPEG 和原生引用', async () => {
   base64.mockResolvedValueOnce('/9j/2Q==');
   digest.mockRejectedValueOnce(new Error('digest failed'));
   await expect(prepareImageForUpload('file:///private/saved.jpg')).rejects.toThrow('digest failed');
-  expect(release.mock.calls).toEqual([['upload']]);
+  expect(release.mock.calls).toEqual([['upload', true]]);
   expect(frame.ref.release).toHaveBeenCalledTimes(1);
   expect(frame.ctx.release).toHaveBeenCalledTimes(1);
+});
+
+test('清除数据等待旧上传 JPEG 删除成功，删除失败可以重试', async () => {
+  const env = await makeEnv();
+  try {
+    image(1280, 960);
+    saveImageRef.mockResolvedValueOnce(saved(1280, 960, 'old-upload'));
+    base64.mockResolvedValueOnce('/9j/2Q==');
+    let deleteAttempts = 0;
+    release.mockImplementation(async (fileId, requireDeletion) => {
+      expect(fileId).toBe('old-upload');
+      deleteAttempts++;
+      if (deleteAttempts < 3 && requireDeletion) throw new Error('upload temp delete failed');
+    });
+    await expect(prepareImageForUpload('file:///private/old.jpg')).resolves.toBeDefined();
+    await expect(clearAllData(env.deps)).rejects.toThrow('照片清理待重试');
+    expect(deleteAttempts).toBe(2);
+    await expect(clearAllData(env.deps)).resolves.toBeUndefined();
+    expect(deleteAttempts).toBe(3);
+  } finally { env.cleanup(); }
 });
 
 test('缓存最多保留两张，并发准备同图只编码一次', async () => {

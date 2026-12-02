@@ -63,7 +63,8 @@ async function managedMeal(responses: ((method: string) => unknown)[]) {
   let firstRequest!: () => void;
   const started = new Promise<void>(resolve => { firstRequest = resolve; });
   let step = 0;
-  const visionGateway = createVisionGateway(() => identity, async (path, body, method) => {
+  const visionGateway = createVisionGateway(() => identity, async (path, body, method, _signal, onHttpStart) => {
+    if (method === 'POST') onHttpStart?.();
     firstRequest();
     log.push(`${method} ${path.startsWith('/v1/ai/operations/') ? 'lookup' : path}`);
     operations.push(method === 'POST' ? (body as { operation_id: string }).operation_id : path.split('/').at(-1)!);

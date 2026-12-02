@@ -2,6 +2,7 @@ import type { PreparedImageLike } from '../../application/deps.ts';
 
 const images = new Map<string, PreparedImageLike>();
 const inflight = new Map<string, { work: Promise<PreparedImageLike>; fence: PreparedImageFence }>();
+const pendingJpegDeletes = new Map<string, () => Promise<void>>();
 let size = 0;
 let generation = 0;
 const MAX_IMAGES = 2;
@@ -22,6 +23,23 @@ export function clearPreparedImageCache(): void {
   inflight.clear();
   images.clear();
   size = 0;
+}
+
+/** A usable upload can survive a temporary delete failure. Data clear retries it before reporting success. */
+export async function cleanupUploadJpeg(uri: string, remove: () => Promise<void>): Promise<void> {
+  try {
+    await remove();
+    pendingJpegDeletes.delete(uri);
+  } catch {
+    pendingJpegDeletes.set(uri, remove);
+  }
+}
+
+export async function retryUploadJpegCleanup(): Promise<void> {
+  for (const [uri, remove] of pendingJpegDeletes) {
+    await remove();
+    pendingJpegDeletes.delete(uri);
+  }
 }
 
 export function invalidatePreparedImage(fileUri: string): void {

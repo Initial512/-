@@ -12,9 +12,9 @@ export class AccountError extends Error {
   }
 }
 export interface AccountTransport {
-  request(path: string, body?: unknown, access?: string, method?: string, signal?: AbortSignal): Promise<unknown>;
+  request(path: string, body?: unknown, access?: string, method?: string, signal?: AbortSignal, onHttpStart?: () => void): Promise<unknown>;
   requestWithHttpStatus?(path: string, body: unknown, access: string | undefined, method: string | undefined,
-    observeHttp: (status: number) => void, signal?: AbortSignal): Promise<unknown>;
+    observeHttp: (status: number) => void, signal?: AbortSignal, onHttpStart?: () => void): Promise<unknown>;
 }
 export function accountUser(value: unknown): AccountUser {
   const v = value as Partial<AccountUser> | null;
@@ -33,7 +33,7 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('账号服务必须使用 HTTPS');
   const origin = base.replace(/\/$/, '');
   async function request(path: string, body?: unknown, access?: string, method = body === undefined ? 'GET' : 'POST',
-    observeHttp?: (status: number) => void, signal?: AbortSignal) {
+    observeHttp?: (status: number) => void, signal?: AbortSignal, onHttpStart?: () => void) {
     const aiSubmit = (path === '/v1/ai/recognitions' || path === '/v1/ai/recipe-recommendations') && method === 'POST';
     const lookup = /^\/v1\/ai\/operations\/[0-9a-f-]{36}$/i.test(path) && method === 'GET';
     const sync = (/^\/v1\/sync\/(consent|bootstrap|push|pull|reset|photos\/(consent|upload|download|verify))$/.test(path) && method === 'POST')
@@ -50,9 +50,12 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
       if (signal?.aborted) throw new AccountError(0, 'cancelled');
-      const response = await fetcher(origin + path, { method, headers: { 'Content-Type': 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}),
+      const sending = fetcher(origin + path, { method, headers: { 'Content-Type': 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}),
         ...(path === '/v1/me' && method === 'GET' ? { 'X-Qingshi-Privacy-Version': CURRENT_AGREEMENTS.privacy_version } : {}),
         ...(operation ? { 'Idempotency-Key': operation } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal, redirect: 'error' });
+      // The request has entered fetch, including any body serialization above.
+      try { onHttpStart?.(); } catch { /* Observation cannot affect the request. */ }
+      const response = await sending;
       try { observeHttp?.(response.status); } catch { /* Observation cannot affect the request. */ }
       if (!response.ok) {
         // Read only known account codes and the stable AI error code, never server messages.
@@ -81,7 +84,7 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
     }
   }
   return {
-    request: (path, body, access, method, signal) => request(path, body, access, method, undefined, signal),
+    request: (path, body, access, method, signal, onHttpStart) => request(path, body, access, method, undefined, signal, onHttpStart),
     requestWithHttpStatus: request,
   };
 }

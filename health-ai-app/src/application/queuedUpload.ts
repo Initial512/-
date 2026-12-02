@@ -1,7 +1,7 @@
 import type { ClaimedJob } from '../infrastructure/persistence/mealRepository.ts';
 import type { SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 import { cachedPreparedImage, invalidatePreparedImage } from '../infrastructure/photos/preparedImageCache.ts';
-import { isMaintenanceActive } from '../infrastructure/maintenanceLock.ts';
+import { isMaintenanceActive, withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 import type { AppDeps } from './deps.ts';
 import { markRecognitionTiming } from './recognitionTiming.ts';
 
@@ -31,6 +31,7 @@ export function registerQueuedUpload(deps: AppDeps, jobId: string, photo?: Queue
 }
 
 export function beginUploadPost(db: SqlDatabaseSource, jobId: string, identity: string, signal?: AbortSignal): void {
+  if (signal?.aborted) return;
   const target = [...targets].find(entry => entry.deps.db === db && entry.jobId === jobId);
   if (target?.photo && target.identity === identity) {
     posted = { target, identity, signal, preparedNext: false };
@@ -53,13 +54,14 @@ function prepareNext(): void {
   try { uri = next.deps.files.toUri(next.photo.relativePath); }
   catch { return; }
   rendering = true;
-  const work = Promise.resolve().then(async () => {
+  // Data clear drains the encoder through its temporary-file cleanup.
+  const work = withLocalActivity(() => Promise.resolve().then(async () => {
     if (preparation?.work !== work || posted !== current || current.signal?.aborted
         || next.deps.visionGateway?.identity() !== current.identity || isMaintenanceActive()) return;
     const start = performance.now();
     await next.deps.prepareImage(uri);
     return { start, end: performance.now() };
-  }).catch(() => undefined).finally(() => { rendering = false; });
+  })).catch(() => undefined).finally(() => { rendering = false; });
   // 只保存准备状态，JPEG 仍由原有的限量缓存持有。
   preparation = { target: next, uri, work };
 }

@@ -47,13 +47,14 @@ async function cameraQueue(t: TestContext) {
       prepared.push(bytes);
       return { base64: Buffer.from(bytes).toString('base64'), sha256: createHash('sha256').update(bytes).digest('hex'), width: 1280, height: 960 };
     }),
-    visionGateway: createVisionGateway(() => owner, async (path, payload, method) => {
+    visionGateway: createVisionGateway(() => owner, async (path, payload, method, _signal, onHttpStart) => {
       if (method === 'POST') {
         assert.equal(path, '/v1/ai/recognitions');
         const { operation_id: jobId, image } = payload as { operation_id: string; image: { base64: string; sha256: string } };
         const bytes = Buffer.from(image.base64, 'base64').toString();
         assert.equal(image.sha256, createHash('sha256').update(bytes).digest('hex'));
         posts.push({ jobId, bytes, owner });
+        onHttpStart?.();
         if (rejectedResults.has(jobId)) return { state: 'failed' };
         return pauses.has(jobId) ? { state: 'accepted' } : succeeded;
       }
