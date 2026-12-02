@@ -1,0 +1,89 @@
+{
+  "scenario": "cold-pending-recovery",
+  "status": "evidence_gap",
+  "aliasScheme": "job- followed by the first 12 lowercase hex characters of SHA-256(raw job ID)",
+  "roundWindow": {
+    "source": "cold-pending-recovery-summary.json",
+    "firstRoundJsStart": "2026-12-02T13:50:10.699+08:00",
+    "lastRoundHomeInteractive": "2026-12-02T13:50:37.224410+08:00",
+    "rounds": 5
+  },
+  "snapshots": {
+    "before": {
+      "source": "probe-health_data.sqlite",
+      "sha256": "857f123529760485a85d9c305f48187bbfe8d0b5adda88d2f5ea277fed358302",
+      "mtime": "2026-12-02T13:49:16.518219+08:00",
+      "jobCount": 8
+    },
+    "after": {
+      "source": "probe-after-health_data.sqlite",
+      "sha256": "8bfd03ea6bd56b72fb6dfe87a4d284ffef04fb12b134c2e84d5a9a626f57ecb4",
+      "mtime": "2026-12-02T13:50:47.019186+08:00",
+      "jobCount": 9
+    }
+  },
+  "jobs": [
+    {
+      "alias": "job-2164618bfa1d",
+      "before": { "present": true, "state": "queued", "attempts": 0 },
+      "after": { "present": true, "state": "queued", "attempts": 0 },
+      "result": "unchanged"
+    },
+    {
+      "alias": "job-9c120fa3e014",
+      "before": { "present": true, "state": "queued", "attempts": 0 },
+      "after": { "present": true, "state": "queued", "attempts": 0 },
+      "result": "unchanged"
+    },
+    {
+      "alias": "job-77b2e5db0b56",
+      "before": { "present": true, "state": "queued", "attempts": 0 },
+      "after": { "present": true, "state": "queued", "attempts": 0 },
+      "result": "unchanged"
+    },
+    {
+      "alias": "job-241ca6529087",
+      "before": { "present": true, "state": "queued", "attempts": 0 },
+      "after": { "present": true, "state": "queued", "attempts": 0 },
+      "result": "unchanged"
+    },
+    {
+      "alias": "job-86b9bb282842",
+      "before": { "present": true, "state": "queued", "attempts": 0 },
+      "after": { "present": true, "state": "queued", "attempts": 0 },
+      "result": "unchanged"
+    },
+    {
+      "alias": "job-79fa2981a540",
+      "before": { "present": true, "state": "queued", "attempts": 0 },
+      "after": { "present": true, "state": "queued", "attempts": 0 },
+      "result": "unchanged"
+    },
+    {
+      "alias": "job-1096aa95e9ed",
+      "before": { "present": true, "state": "queued", "attempts": 0 },
+      "after": { "present": true, "state": "queued", "attempts": 0 },
+      "result": "unchanged"
+    },
+    {
+      "alias": "job-ae655fcb1443",
+      "before": { "present": true, "state": "queued", "attempts": 0 },
+      "after": { "present": true, "state": "queued", "attempts": 0 },
+      "result": "unchanged"
+    },
+    {
+      "alias": "job-611c7c0f843c",
+      "before": { "present": false },
+      "after": { "present": true, "state": "queued", "attempts": 0 },
+      "createdAt": "2026-12-02T13:49:59.051+08:00",
+      "result": "not_comparable_missing_from_before_snapshot"
+    }
+  ],
+  "summary": {
+    "commonJobs": 8,
+    "unchangedCommonJobs": 8,
+    "afterOnlyJobs": 1,
+    "conclusion": "8 个共有任务的脱敏 ID、状态 queued 和 attempts 0 均未变化；第 9 个任务在前后快照之间、首轮冷启动前创建，缺少同一 9 任务队列的 5 轮前快照，不能得出 9 个任务均未变化的结论。"
+  },
+  "rawSnapshotsArchived": false
+}

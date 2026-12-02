@@ -1,0 +1,31 @@
+# 最终仪器测试 APK 设备安装副本校验
+# 校验时间：2026-12-02T14:11:38+08:00
+# 设备：9bf4704；包：expo.modules.phototemp.test
+
+$ adb -s 9bf4704 shell pm path expo.modules.phototemp.test
+package:/data/app/~~KthFqXb2UIOhthGbMNXiKg==/expo.modules.phototemp.test-L96RA0QUhnZfxnNmohZ2Bg==/base.apk
+
+$ adb -s 9bf4704 shell dumpsys package expo.modules.phototemp.test
+# 只读筛选的安装字段：
+codePath=/data/app/~~KthFqXb2UIOhthGbMNXiKg==/expo.modules.phototemp.test-L96RA0QUhnZfxnNmohZ2Bg==
+versionCode=0 minSdk=24 targetSdk=37
+versionName=null
+lastUpdateTime=2026-12-02 13:02:24
+firstInstallTime=2026-12-02 12:46:23
+
+$ adb -s 9bf4704 shell sha256sum /data/app/~~KthFqXb2UIOhthGbMNXiKg==/expo.modules.phototemp.test-L96RA0QUhnZfxnNmohZ2Bg==/base.apk
+fab7d6c6c60d6876ff2116d797f8930ca82354afc2fd3ca8c8dba06165832f2a  /data/app/~~KthFqXb2UIOhthGbMNXiKg==/expo.modules.phototemp.test-L96RA0QUhnZfxnNmohZ2Bg==/base.apk
+
+# 与最终测试轮次的对应关系：
+# final-instrumentation.json 记录构建时间 2026-12-02T13:02+08:00，设备安装最后更新时间为 13:02:24。
+# 下列最终套件归档文件时间晚于该次安装；本次读取时设备安装未再更新。
+$ stat -f '%N %Sm' -t '%Y-%m-%dT%H:%M:%S%z' docs/performance/evidence-acceptance-android-hermes/results/raw/photo-temp-store-final-apk.txt docs/performance/evidence-acceptance-android-hermes/results/raw/photo-picker-lifecycle-final-apk.txt docs/performance/evidence-acceptance-android-hermes/results/raw/final-instrumentation.json
+docs/performance/evidence-acceptance-android-hermes/results/raw/photo-temp-store-final-apk.txt 2026-12-02T13:54:56+0800
+docs/performance/evidence-acceptance-android-hermes/results/raw/photo-picker-lifecycle-final-apk.txt 2026-12-02T13:56:12+0800
+docs/performance/evidence-acceptance-android-hermes/results/raw/final-instrumentation.json 2026-12-02T13:58:28+0800
+
+# 排除项：/private/tmp/acceptance-installed-photo-test.apk 是较早导出件，未用于本次核对。
+# 其导出时间为 2026-12-02T12:54:33+08:00，SHA-256 为：
+ec681674af581e73e7beb04a4f32d4f543bdab84c1bfeb8ec5104af690f2a0e9
+
+# 结论：当前设备安装副本 SHA-256 与已复核最终构建产物 fab7d6c6c60d6876ff2116d797f8930ca82354afc2fd3ca8c8dba06165832f2a 一致。
