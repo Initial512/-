@@ -1,0 +1,5253 @@
+{
+  "scenario": "burst-nearcap-c4-run1",
+  "fixture": {
+    "byte_size": 8340706,
+    "bytes_below_max": 47902,
+    "chunks": 43,
+    "file": "nearcap.jpg",
+    "final_chunk_bytes": 83170,
+    "grain": 0.54,
+    "grain_blur": 0,
+    "height": 3000,
+    "quality": 90,
+    "sha256": "756de3a5aa93b0ccfbe78aa63fea002bbaed93acc23b1bbb6812866cab805268",
+    "subsampling": "4:2:0",
+    "width": 4000
+  },
+  "rounds_planned": 8,
+  "rounds_executed": 8,
+  "rounds_confirmed_4_way_overlap": 8,
+  "container_died": false,
+  "container_limits": {
+    "container_id": "93a44f10a51a9db21f55a633aa64592ce3426348965fa2d3eaf9e25ffb78c315",
+    "image": "qingshi-photo-cap-api:36d010245574",
+    "image_id": "sha256:0fb7eb08d84ed0d25ec17647d3b6ff467e56e0adad5006dfa5e9842f14c370a5",
+    "entrypoint": [
+      "python"
+    ],
+    "cmd": [
+      "/run/probe/serve_probe.py"
+    ],
+    "host_config": {
+      "Memory": 536870912,
+      "MemorySwap": 1073741824,
+      "PidsLimit": 128,
+      "ReadonlyRootfs": true,
+      "CapDrop": [
+        "ALL"
+      ],
+      "SecurityOpt": [
+        "no-new-privileges:true"
+      ],
+      "Tmpfs": {
+        "/tmp": "rw,noexec,nosuid,size=64m"
+      },
+      "RestartPolicy": {
+        "Name": "no",
+        "MaximumRetryCount": 0
+      }
+    },
+    "cgroup_dir": "/sys/fs/cgroup/system.slice/docker-93a44f10a51a9db21f55a633aa64592ce3426348965fa2d3eaf9e25ffb78c315.scope",
+    "cgroup_limits": {
+      "memory.max": "536870912",
+      "memory.swap.max": "536870912",
+      "memory.high": "max",
+      "pids.max": "128",
+      "cpu.max": "max 100000"
+    }
+  },
+  "effective_config": {
+    "event": "effective_config",
+    "pid": 1,
+    "pillow": "11.2.1",
+    "python": "3.12.10",
+    "settings": {
+      "access_ttl_seconds": 600,
+      "allow_real_ai": false,
+      "auth_mode": "account",
+      "chunk_bytes": 196608,
+      "db_max_overflow": 10,
+      "db_pool_size": 10,
+      "environment": "production",
+      "max_body_bytes": 7340032,
+      "max_photo_bytes": 8388608,
+      "max_photo_edge": 4096,
+      "max_photo_pixels": 12000000,
+      "mock_auto_allowance": true,
+      "mock_mail_capture": false,
+      "peer_body_concurrency": 32,
+      "photo_disk_min_free_bytes": 10737418240,
+      "photo_disk_path": "/",
+      "photo_per_account_concurrency": 1,
+      "photo_request_bytes": 270336,
+      "photo_site_bytes": 8589934592,
+      "photo_site_objects": 100000,
+      "photo_upload_concurrency": 4,
+      "photo_user_bytes": 1073741824,
+      "photo_user_objects": 10000,
+      "preauth_concurrency": 32,
+      "provider": "mock",
+      "request_body_timeout_seconds": 20.0,
+      "sealed_overhead": 28,
+      "service_role": "api"
+    },
+    "uvicorn": "0.34.2",
+    "wall": 1796184107.999486
+  },
+  "container_state_final": {
+    "Status": "running",
+    "Running": true,
+    "OOMKilled": false,
+    "ExitCode": 0,
+    "Error": "",
+    "Pid": 2439555,
+    "StartedAt": "2026-12-02T04:01:46.639340885Z",
+    "FinishedAt": "0001-01-01T00:00:00Z",
+    "RestartCount": 0
+  },
+  "memory_ready": {
+    "wall": 1796184108.4514,
+    "memory_current": 67596288,
+    "memory_swap_current": 0,
+    "stat": {
+      "anon": 65241088,
+      "file": 12288,
+      "kernel_stack": 32768,
+      "pagetables": 315392,
+      "slab": 1949424,
+      "slab_reclaimable": 1686016,
+      "slab_unreclaimable": 263408,
+      "sock": 4096,
+      "shmem": 0,
+      "pgfault": 25162,
+      "pgmajfault": 0,
+      "pgscan": 0,
+      "pgsteal": 0
+    },
+    "events": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0
+    },
+    "events_local": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0
+    },
+    "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=938\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=938",
+    "proc": {
+      "VmPeak_bytes": 276492288,
+      "VmSize_bytes": 210821120,
+      "VmHWM_bytes": 108994560,
+      "VmRSS_bytes": 96174080,
+      "RssAnon_bytes": 65056768,
+      "RssFile_bytes": 31117312,
+      "RssShmem_bytes": 0,
+      "Threads": 2
+    }
+  },
+  "memory_after_warmup": {
+    "wall": 1796184110.5218,
+    "memory_current": 92635136,
+    "memory_swap_current": 0,
+    "stat": {
+      "anon": 89538560,
+      "file": 581632,
+      "kernel_stack": 32768,
+      "pagetables": 442368,
+      "slab": 1986760,
+      "slab_reclaimable": 1719928,
+      "slab_unreclaimable": 266832,
+      "sock": 8192,
+      "shmem": 0,
+      "pgfault": 48424,
+      "pgmajfault": 2,
+      "pgscan": 0,
+      "pgsteal": 0
+    },
+    "events": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0
+    },
+    "events_local": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0
+    },
+    "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+    "proc": {
+      "VmPeak_bytes": 348266496,
+      "VmSize_bytes": 214048768,
+      "VmHWM_bytes": 192966656,
+      "VmRSS_bytes": 122306560,
+      "RssAnon_bytes": 89485312,
+      "RssFile_bytes": 32821248,
+      "RssShmem_bytes": 0,
+      "Threads": 2
+    }
+  },
+  "warmup": {
+    "photo_id": "b3e499f8-d606-4818-bc19-971b26f897f6",
+    "fixture": "nearcap",
+    "complete": true,
+    "error": null,
+    "upload_ms": 2067.95,
+    "final_chunk_ms": 344.77,
+    "final_chunk_status": 200,
+    "requests": 44,
+    "statuses": {
+      "200": 44
+    },
+    "interruption": null,
+    "expected_offsets": null,
+    "resume_offset": null,
+    "resume_complete": null,
+    "resume_offset_ok": null
+  },
+  "confirmed_4_way_summary": {
+    "count": 8,
+    "peak_cgroup_mib_max": 418.73,
+    "final_chunk_ms": {
+      "n": 32,
+      "min": 650.3,
+      "p50": 830.96,
+      "p95": 1110.43,
+      "max": 1112.35
+    },
+    "overlap_ms": {
+      "n": 8,
+      "min": 262.27,
+      "p50": 338.73,
+      "p95": 540.12,
+      "max": 540.12
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "accounts": [
+        {
+          "account": 0,
+          "photo_id": "8368415d-211e-4d51-a25f-255dbaca2bd5",
+          "pre_ms": 4002.2,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184114.602433,
+            "wall_recv": 1796184115.549429,
+            "latency_ms": 946.99,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 1,
+          "photo_id": "49451318-5d96-4dbb-8356-0706faacb1b3",
+          "pre_ms": 3997.91,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184114.602077,
+            "wall_recv": 1796184115.399014,
+            "latency_ms": 796.93,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 2,
+          "photo_id": "8417e477-d1cb-4eaa-948c-a4098acd68dc",
+          "pre_ms": 3989.98,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184114.602524,
+            "wall_recv": 1796184115.55376,
+            "latency_ms": 951.23,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 3,
+          "photo_id": "381edd39-cbef-456d-9433-4f171fc3cbd1",
+          "pre_ms": 4038.44,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184114.601949,
+            "wall_recv": 1796184115.497255,
+            "latency_ms": 895.3,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        }
+      ],
+      "final_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "final_latency_ms": {
+        "n": 4,
+        "min": 796.93,
+        "p50": 895.3,
+        "p95": 951.23,
+        "max": 951.23
+      },
+      "validate_jpeg": {
+        "enter_count": 4,
+        "exit_count": 4,
+        "max_concurrent_validate_jpeg": 4,
+        "four_way_overlap_ms": 262.271,
+        "confirmed_4_way_overlap": true,
+        "validate_durations_ms": [
+          327.078,
+          435.743,
+          535.532,
+          423.967
+        ],
+        "enters": [
+          {
+            "active_at_enter": 1,
+            "enter_mono_ns": 1180497880933922,
+            "enter_wall": 1796184114.990127,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 2,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 3,
+            "enter_mono_ns": 1180497938436931,
+            "enter_wall": 1796184115.04763,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 4,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 2,
+            "enter_mono_ns": 1180497936351184,
+            "enter_wall": 1796184115.045544,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 3,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 4,
+            "enter_mono_ns": 1180498001157371,
+            "enter_wall": 1796184115.11035,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 5,
+            "tid": 140445448390336
+          }
+        ],
+        "exits": [
+          {
+            "active_at_enter": 2,
+            "active_at_exit": 3,
+            "duration_ms": 327.078,
+            "enter_mono_ns": 1180497936351184,
+            "enter_wall": 1796184115.045544,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180498263428731,
+            "exit_wall": 1796184115.372622,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 3,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 3,
+            "active_at_exit": 2,
+            "duration_ms": 435.743,
+            "enter_mono_ns": 1180497938436931,
+            "enter_wall": 1796184115.04763,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180498374179474,
+            "exit_wall": 1796184115.483372,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 4,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 1,
+            "active_at_exit": 1,
+            "duration_ms": 535.532,
+            "enter_mono_ns": 1180497880933922,
+            "enter_wall": 1796184114.990127,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180498416465911,
+            "exit_wall": 1796184115.525659,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 2,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 4,
+            "active_at_exit": 0,
+            "duration_ms": 423.967,
+            "enter_mono_ns": 1180498001157371,
+            "enter_wall": 1796184115.11035,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180498425124148,
+            "exit_wall": 1796184115.534318,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 5,
+            "tid": 140445448390336
+          }
+        ]
+      },
+      "memory_before": {
+        "wall": 1796184110.5224,
+        "memory_current": 92631040,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 89538560,
+          "file": 581632,
+          "kernel_stack": 32768,
+          "pagetables": 442368,
+          "slab": 1986200,
+          "slab_reclaimable": 1719728,
+          "slab_unreclaimable": 266472,
+          "sock": 4096,
+          "shmem": 0,
+          "pgfault": 48424,
+          "pgmajfault": 2,
+          "pgscan": 0,
+          "pgsteal": 0
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+        "proc": {
+          "VmPeak_bytes": 348266496,
+          "VmSize_bytes": 214048768,
+          "VmHWM_bytes": 192966656,
+          "VmRSS_bytes": 122306560,
+          "RssAnon_bytes": 89485312,
+          "RssFile_bytes": 32821248,
+          "RssShmem_bytes": 0,
+          "Threads": 2
+        }
+      },
+      "memory_after": {
+        "wall": 1796184115.6044,
+        "memory_current": 236232704,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 232267776,
+          "file": 983040,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2026176,
+          "slab_reclaimable": 1722848,
+          "slab_unreclaimable": 303328,
+          "sock": 12288,
+          "shmem": 0,
+          "pgfault": 133139,
+          "pgmajfault": 4,
+          "pgscan": 0,
+          "pgsteal": 0
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444014592,
+          "VmHWM_bytes": 425660416,
+          "VmRSS_bytes": 264925184,
+          "RssAnon_bytes": 232235008,
+          "RssFile_bytes": 32690176,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_window": {
+        "sample_count": 1985,
+        "peak_memory_current_bytes": 397729792,
+        "peak_memory_current_mib": 379.3,
+        "peak_snapshot": {
+          "wall": 1796184115.3709,
+          "memory_current": 397729792,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 388861952,
+            "file": 983040,
+            "kernel_stack": 81920,
+            "pagetables": 1003520,
+            "slab": 2033544,
+            "slab_reclaimable": 1726168,
+            "slab_unreclaimable": 307376,
+            "sock": 122880,
+            "shmem": 0,
+            "pgfault": 122645,
+            "pgmajfault": 4,
+            "pgscan": 0,
+            "pgsteal": 0
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 712450048,
+            "VmHWM_bytes": 425660416,
+            "VmRSS_bytes": 421093376,
+            "RssAnon_bytes": 388403200,
+            "RssFile_bytes": 32690176,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "last_snapshot": {
+          "wall": 1796184115.5954,
+          "memory_current": 236236800,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 232267776,
+            "file": 983040,
+            "kernel_stack": 81920,
+            "pagetables": 819200,
+            "slab": 2026176,
+            "slab_reclaimable": 1722848,
+            "slab_unreclaimable": 303328,
+            "sock": 16384,
+            "shmem": 0,
+            "pgfault": 133139,
+            "pgmajfault": 4,
+            "pgscan": 0,
+            "pgsteal": 0
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 444014592,
+            "VmHWM_bytes": 425660416,
+            "VmRSS_bytes": 264925184,
+            "RssAnon_bytes": 232235008,
+            "RssFile_bytes": 32690176,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "tail_samples": [
+          [
+            1796184115.488,
+            321073152
+          ],
+          [
+            1796184115.4902,
+            321585152
+          ],
+          [
+            1796184115.4924,
+            322363392
+          ],
+          [
+            1796184115.4946,
+            322859008
+          ],
+          [
+            1796184115.4968,
+            323383296
+          ],
+          [
+            1796184115.4991,
+            324165632
+          ],
+          [
+            1796184115.5014,
+            324689920
+          ],
+          [
+            1796184115.5043,
+            325992448
+          ],
+          [
+            1796184115.5065,
+            327163904
+          ],
+          [
+            1796184115.5089,
+            328540160
+          ],
+          [
+            1796184115.5111,
+            329887744
+          ],
+          [
+            1796184115.5133,
+            331186176
+          ],
+          [
+            1796184115.5156,
+            332611584
+          ],
+          [
+            1796184115.5179,
+            333778944
+          ],
+          [
+            1796184115.5201,
+            335155200
+          ],
+          [
+            1796184115.5224,
+            336502784
+          ],
+          [
+            1796184115.5246,
+            337862656
+          ],
+          [
+            1796184115.5273,
+            306860032
+          ],
+          [
+            1796184115.5296,
+            307122176
+          ],
+          [
+            1796184115.5318,
+            307384320
+          ],
+          [
+            1796184115.5341,
+            276086784
+          ],
+          [
+            1796184115.5364,
+            276086784
+          ],
+          [
+            1796184115.5386,
+            259342336
+          ],
+          [
+            1796184115.541,
+            236359680
+          ],
+          [
+            1796184115.5433,
+            236359680
+          ],
+          [
+            1796184115.5456,
+            236490752
+          ],
+          [
+            1796184115.5482,
+            236359680
+          ],
+          [
+            1796184115.5511,
+            236355584
+          ],
+          [
+            1796184115.5534,
+            236486656
+          ],
+          [
+            1796184115.5557,
+            236244992
+          ],
+          [
+            1796184115.5581,
+            236244992
+          ],
+          [
+            1796184115.5603,
+            236244992
+          ],
+          [
+            1796184115.5625,
+            236244992
+          ],
+          [
+            1796184115.5648,
+            236244992
+          ],
+          [
+            1796184115.5671,
+            236244992
+          ],
+          [
+            1796184115.5694,
+            236244992
+          ],
+          [
+            1796184115.5717,
+            236244992
+          ],
+          [
+            1796184115.5745,
+            236236800
+          ],
+          [
+            1796184115.5768,
+            236236800
+          ],
+          [
+            1796184115.5791,
+            236236800
+          ],
+          [
+            1796184115.5814,
+            236236800
+          ],
+          [
+            1796184115.5837,
+            236236800
+          ],
+          [
+            1796184115.5859,
+            236236800
+          ],
+          [
+            1796184115.5882,
+            236236800
+          ],
+          [
+            1796184115.5904,
+            236236800
+          ],
+          [
+            1796184115.5927,
+            236236800
+          ],
+          [
+            1796184115.595,
+            236236800
+          ],
+          [
+            1796184115.5978,
+            236236800
+          ],
+          [
+            1796184115.6001,
+            236236800
+          ],
+          [
+            1796184115.6024,
+            236232704
+          ]
+        ]
+      },
+      "memory_events_delta": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      },
+      "container_state": {
+        "Status": "running",
+        "Running": true,
+        "OOMKilled": false,
+        "ExitCode": 0,
+        "Error": "",
+        "Pid": 2439555,
+        "StartedAt": "2026-12-02T04:01:46.639340885Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "RestartCount": 0
+      }
+    },
+    {
+      "round": 2,
+      "accounts": [
+        {
+          "account": 0,
+          "photo_id": "d1015751-e0ed-4e1c-a29e-c6baec9969e2",
+          "pre_ms": 4438.82,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184120.158103,
+            "wall_recv": 1796184120.865781,
+            "latency_ms": 707.67,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 1,
+          "photo_id": "c6bd07a5-c73d-4826-bdc9-f6605d4e904d",
+          "pre_ms": 4438.43,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184120.157258,
+            "wall_recv": 1796184120.953069,
+            "latency_ms": 795.81,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 2,
+          "photo_id": "bf93860e-f836-4ca1-9e92-acb4fdc12ae9",
+          "pre_ms": 4360.24,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184120.157509,
+            "wall_recv": 1796184120.937705,
+            "latency_ms": 780.19,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 3,
+          "photo_id": "67a8f421-c74d-48f9-a181-28343c93c91e",
+          "pre_ms": 4312.89,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184120.157376,
+            "wall_recv": 1796184120.974717,
+            "latency_ms": 817.34,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        }
+      ],
+      "final_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "final_latency_ms": {
+        "n": 4,
+        "min": 707.67,
+        "p50": 780.19,
+        "p95": 817.34,
+        "max": 817.34
+      },
+      "validate_jpeg": {
+        "enter_count": 4,
+        "exit_count": 4,
+        "max_concurrent_validate_jpeg": 4,
+        "four_way_overlap_ms": 269.128,
+        "confirmed_4_way_overlap": true,
+        "validate_durations_ms": [
+          319.475,
+          455.234,
+          368.538,
+          420.243
+        ],
+        "enters": [
+          {
+            "active_at_enter": 1,
+            "enter_mono_ns": 1180503351076098,
+            "enter_wall": 1796184120.460269,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 6,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 2,
+            "enter_mono_ns": 1180503413505337,
+            "enter_wall": 1796184120.522698,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 7,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 3,
+            "enter_mono_ns": 1180503433203795,
+            "enter_wall": 1796184120.542397,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 8,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 4,
+            "enter_mono_ns": 1180503463852687,
+            "enter_wall": 1796184120.573045,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 9,
+            "tid": 140445474617024
+          }
+        ],
+        "exits": [
+          {
+            "active_at_enter": 2,
+            "active_at_exit": 3,
+            "duration_ms": 319.475,
+            "enter_mono_ns": 1180503413505337,
+            "enter_wall": 1796184120.522698,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180503732980273,
+            "exit_wall": 1796184120.842174,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 7,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 1,
+            "active_at_exit": 2,
+            "duration_ms": 455.234,
+            "enter_mono_ns": 1180503351076098,
+            "enter_wall": 1796184120.460269,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180503806309632,
+            "exit_wall": 1796184120.915503,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 6,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 4,
+            "active_at_exit": 1,
+            "duration_ms": 368.538,
+            "enter_mono_ns": 1180503463852687,
+            "enter_wall": 1796184120.573045,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180503832390278,
+            "exit_wall": 1796184120.941583,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 9,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 3,
+            "active_at_exit": 0,
+            "duration_ms": 420.243,
+            "enter_mono_ns": 1180503433203795,
+            "enter_wall": 1796184120.542397,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180503853446431,
+            "exit_wall": 1796184120.96264,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 8,
+            "tid": 140445465175744
+          }
+        ]
+      },
+      "memory_before": {
+        "wall": 1796184115.6747,
+        "memory_current": 236232704,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 232267776,
+          "file": 983040,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2024936,
+          "slab_reclaimable": 1722008,
+          "slab_unreclaimable": 302928,
+          "sock": 12288,
+          "shmem": 0,
+          "pgfault": 133139,
+          "pgmajfault": 4,
+          "pgscan": 0,
+          "pgsteal": 0
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444014592,
+          "VmHWM_bytes": 425660416,
+          "VmRSS_bytes": 264925184,
+          "RssAnon_bytes": 232235008,
+          "RssFile_bytes": 32690176,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_after": {
+        "wall": 1796184121.026,
+        "memory_current": 236605440,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 232636416,
+          "file": 983040,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2024936,
+          "slab_reclaimable": 1722008,
+          "slab_unreclaimable": 302928,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 183077,
+          "pgmajfault": 4,
+          "pgscan": 0,
+          "pgsteal": 0
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 426827776,
+          "VmRSS_bytes": 265285632,
+          "RssAnon_bytes": 232607744,
+          "RssFile_bytes": 32677888,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_window": {
+        "sample_count": 2139,
+        "peak_memory_current_bytes": 398589952,
+        "peak_memory_current_mib": 380.12,
+        "peak_snapshot": {
+          "wall": 1796184120.8395,
+          "memory_current": 398589952,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 394272768,
+            "file": 983040,
+            "kernel_stack": 81920,
+            "pagetables": 1003520,
+            "slab": 2033544,
+            "slab_reclaimable": 1726168,
+            "slab_unreclaimable": 307376,
+            "sock": 118784,
+            "shmem": 0,
+            "pgfault": 172691,
+            "pgmajfault": 4,
+            "pgscan": 0,
+            "pgsteal": 0
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 712712192,
+            "VmHWM_bytes": 426557440,
+            "VmRSS_bytes": 426557440,
+            "RssAnon_bytes": 393879552,
+            "RssFile_bytes": 32677888,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "last_snapshot": {
+          "wall": 1796184121.0079,
+          "memory_current": 236605440,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 232636416,
+            "file": 983040,
+            "kernel_stack": 81920,
+            "pagetables": 819200,
+            "slab": 2026040,
+            "slab_reclaimable": 1722848,
+            "slab_unreclaimable": 303192,
+            "sock": 16384,
+            "shmem": 0,
+            "pgfault": 183077,
+            "pgmajfault": 4,
+            "pgscan": 0,
+            "pgsteal": 0
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 444276736,
+            "VmHWM_bytes": 426827776,
+            "VmRSS_bytes": 265285632,
+            "RssAnon_bytes": 232607744,
+            "RssFile_bytes": 32677888,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "tail_samples": [
+          [
+            1796184120.9051,
+            392736768
+          ],
+          [
+            1796184120.9073,
+            393773056
+          ],
+          [
+            1796184120.9095,
+            395325440
+          ],
+          [
+            1796184120.9122,
+            396206080
+          ],
+          [
+            1796184120.9144,
+            397402112
+          ],
+          [
+            1796184120.9167,
+            366440448
+          ],
+          [
+            1796184120.919,
+            328806400
+          ],
+          [
+            1796184120.9214,
+            327606272
+          ],
+          [
+            1796184120.9238,
+            328904704
+          ],
+          [
+            1796184120.926,
+            330108928
+          ],
+          [
+            1796184120.9283,
+            331460608
+          ],
+          [
+            1796184120.9306,
+            332238848
+          ],
+          [
+            1796184120.9328,
+            332496896
+          ],
+          [
+            1796184120.9358,
+            333008896
+          ],
+          [
+            1796184120.9382,
+            333553664
+          ],
+          [
+            1796184120.9405,
+            334782464
+          ],
+          [
+            1796184120.9429,
+            303710208
+          ],
+          [
+            1796184120.9451,
+            264126464
+          ],
+          [
+            1796184120.9474,
+            264531968
+          ],
+          [
+            1796184120.9496,
+            265043968
+          ],
+          [
+            1796184120.9518,
+            265568256
+          ],
+          [
+            1796184120.954,
+            266076160
+          ],
+          [
+            1796184120.9563,
+            266862592
+          ],
+          [
+            1796184120.9595,
+            267649024
+          ],
+          [
+            1796184120.9619,
+            263831552
+          ],
+          [
+            1796184120.9641,
+            236724224
+          ],
+          [
+            1796184120.9664,
+            236724224
+          ],
+          [
+            1796184120.9694,
+            236724224
+          ],
+          [
+            1796184120.9717,
+            236724224
+          ],
+          [
+            1796184120.9741,
+            236728320
+          ],
+          [
+            1796184120.9767,
+            236613632
+          ],
+          [
+            1796184120.9791,
+            236613632
+          ],
+          [
+            1796184120.9815,
+            236613632
+          ],
+          [
+            1796184120.9844,
+            236613632
+          ],
+          [
+            1796184120.9866,
+            236613632
+          ],
+          [
+            1796184120.9889,
+            236613632
+          ],
+          [
+            1796184120.9911,
+            236605440
+          ],
+          [
+            1796184120.9937,
+            236605440
+          ],
+          [
+            1796184120.996,
+            236605440
+          ],
+          [
+            1796184120.9984,
+            236605440
+          ],
+          [
+            1796184121.0026,
+            236605440
+          ],
+          [
+            1796184121.005,
+            236605440
+          ],
+          [
+            1796184121.0074,
+            236605440
+          ],
+          [
+            1796184121.0103,
+            236605440
+          ],
+          [
+            1796184121.0129,
+            236605440
+          ],
+          [
+            1796184121.0151,
+            236605440
+          ],
+          [
+            1796184121.0176,
+            236605440
+          ],
+          [
+            1796184121.02,
+            236605440
+          ],
+          [
+            1796184121.0225,
+            236605440
+          ],
+          [
+            1796184121.025,
+            236605440
+          ]
+        ]
+      },
+      "memory_events_delta": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      },
+      "container_state": {
+        "Status": "running",
+        "Running": true,
+        "OOMKilled": false,
+        "ExitCode": 0,
+        "Error": "",
+        "Pid": 2439555,
+        "StartedAt": "2026-12-02T04:01:46.639340885Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "RestartCount": 0
+      }
+    },
+    {
+      "round": 3,
+      "accounts": [
+        {
+          "account": 0,
+          "photo_id": "3c781bfb-08cd-4254-bd5d-d969e4b1ab9a",
+          "pre_ms": 4252.94,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184125.4631,
+            "wall_recv": 1796184126.573539,
+            "latency_ms": 1110.43,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 1,
+          "photo_id": "99ee00d4-2c3c-498f-be07-0efd898d40e2",
+          "pre_ms": 4226.81,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184125.462247,
+            "wall_recv": 1796184126.571517,
+            "latency_ms": 1109.26,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 2,
+          "photo_id": "9756f0c5-95f0-4730-bdeb-3e46250afe8f",
+          "pre_ms": 4203.71,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184125.46276,
+            "wall_recv": 1796184126.558114,
+            "latency_ms": 1095.35,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 3,
+          "photo_id": "caf2c9e4-cd10-4119-9020-eecc7255e4ff",
+          "pre_ms": 4306.19,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184125.462115,
+            "wall_recv": 1796184126.574467,
+            "latency_ms": 1112.35,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        }
+      ],
+      "final_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "final_latency_ms": {
+        "n": 4,
+        "min": 1095.35,
+        "p50": 1109.26,
+        "p95": 1112.35,
+        "max": 1112.35
+      },
+      "validate_jpeg": {
+        "enter_count": 4,
+        "exit_count": 4,
+        "max_concurrent_validate_jpeg": 4,
+        "four_way_overlap_ms": 474.72,
+        "confirmed_4_way_overlap": true,
+        "validate_durations_ms": [
+          501.316,
+          532.698,
+          483.652,
+          509.383
+        ],
+        "enters": [
+          {
+            "active_at_enter": 1,
+            "enter_mono_ns": 1180508882768603,
+            "enter_wall": 1796184125.991962,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 10,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 2,
+            "enter_mono_ns": 1180508907447334,
+            "enter_wall": 1796184126.01664,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 11,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 3,
+            "enter_mono_ns": 1180508921539243,
+            "enter_wall": 1796184126.030732,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 12,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 4,
+            "enter_mono_ns": 1180508934042628,
+            "enter_wall": 1796184126.043235,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 13,
+            "tid": 140445456783040
+          }
+        ],
+        "exits": [
+          {
+            "active_at_enter": 2,
+            "active_at_exit": 3,
+            "duration_ms": 501.316,
+            "enter_mono_ns": 1180508907447334,
+            "enter_wall": 1796184126.01664,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180509408762939,
+            "exit_wall": 1796184126.517956,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 11,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 1,
+            "active_at_exit": 2,
+            "duration_ms": 532.698,
+            "enter_mono_ns": 1180508882768603,
+            "enter_wall": 1796184125.991962,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180509415466821,
+            "exit_wall": 1796184126.52466,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 10,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 4,
+            "active_at_exit": 1,
+            "duration_ms": 483.652,
+            "enter_mono_ns": 1180508934042628,
+            "enter_wall": 1796184126.043235,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180509417694253,
+            "exit_wall": 1796184126.526887,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 13,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 3,
+            "active_at_exit": 0,
+            "duration_ms": 509.383,
+            "enter_mono_ns": 1180508921539243,
+            "enter_wall": 1796184126.030732,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180509430922485,
+            "exit_wall": 1796184126.540116,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 12,
+            "tid": 140445474617024
+          }
+        ]
+      },
+      "memory_before": {
+        "wall": 1796184121.1021,
+        "memory_current": 236601344,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 232636416,
+          "file": 983040,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2024936,
+          "slab_reclaimable": 1722008,
+          "slab_unreclaimable": 302928,
+          "sock": 12288,
+          "shmem": 0,
+          "pgfault": 183077,
+          "pgmajfault": 4,
+          "pgscan": 0,
+          "pgsteal": 0
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=5125\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=5125",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 426827776,
+          "VmRSS_bytes": 265285632,
+          "RssAnon_bytes": 232607744,
+          "RssFile_bytes": 32677888,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_after": {
+        "wall": 1796184126.6256,
+        "memory_current": 237051904,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 232796160,
+          "file": 1269760,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2026040,
+          "slab_reclaimable": 1722848,
+          "slab_unreclaimable": 303192,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 232978,
+          "pgmajfault": 6,
+          "pgscan": 0,
+          "pgsteal": 0
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=8658\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=6520",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 264835072,
+          "RssAnon_bytes": 232767488,
+          "RssFile_bytes": 32067584,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_window": {
+        "sample_count": 2164,
+        "peak_memory_current_bytes": 439070720,
+        "peak_memory_current_mib": 418.73,
+        "peak_snapshot": {
+          "wall": 1796184126.5167,
+          "memory_current": 439070720,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 429064192,
+            "file": 1269760,
+            "kernel_stack": 81920,
+            "pagetables": 1064960,
+            "slab": 2033544,
+            "slab_reclaimable": 1726168,
+            "slab_unreclaimable": 307376,
+            "sock": 122880,
+            "shmem": 0,
+            "pgfault": 232337,
+            "pgmajfault": 6,
+            "pgscan": 0,
+            "pgsteal": 0
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=8547\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=6409",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 712712192,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 453517312,
+            "RssAnon_bytes": 421449728,
+            "RssFile_bytes": 32067584,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "last_snapshot": {
+          "wall": 1796184126.6107,
+          "memory_current": 237051904,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 232796160,
+            "file": 1269760,
+            "kernel_stack": 81920,
+            "pagetables": 819200,
+            "slab": 2026040,
+            "slab_reclaimable": 1722848,
+            "slab_unreclaimable": 303192,
+            "sock": 16384,
+            "shmem": 0,
+            "pgfault": 232978,
+            "pgmajfault": 6,
+            "pgscan": 0,
+            "pgsteal": 0
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=8658\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=6520",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 444276736,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 264835072,
+            "RssAnon_bytes": 232767488,
+            "RssFile_bytes": 32067584,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "tail_samples": [
+          [
+            1796184126.508,
+            434556928
+          ],
+          [
+            1796184126.5107,
+            436105216
+          ],
+          [
+            1796184126.5135,
+            437473280
+          ],
+          [
+            1796184126.5163,
+            439070720
+          ],
+          [
+            1796184126.5191,
+            408285184
+          ],
+          [
+            1796184126.5214,
+            368922624
+          ],
+          [
+            1796184126.5236,
+            368984064
+          ],
+          [
+            1796184126.5258,
+            337948672
+          ],
+          [
+            1796184126.5282,
+            306913280
+          ],
+          [
+            1796184126.5304,
+            307179520
+          ],
+          [
+            1796184126.5327,
+            307834880
+          ],
+          [
+            1796184126.5351,
+            307933184
+          ],
+          [
+            1796184126.5374,
+            308092928
+          ],
+          [
+            1796184126.54,
+            276791296
+          ],
+          [
+            1796184126.5427,
+            276791296
+          ],
+          [
+            1796184126.545,
+            276791296
+          ],
+          [
+            1796184126.5473,
+            276791296
+          ],
+          [
+            1796184126.5495,
+            237174784
+          ],
+          [
+            1796184126.5518,
+            237178880
+          ],
+          [
+            1796184126.5541,
+            237178880
+          ],
+          [
+            1796184126.5564,
+            237178880
+          ],
+          [
+            1796184126.5587,
+            237178880
+          ],
+          [
+            1796184126.561,
+            237064192
+          ],
+          [
+            1796184126.5632,
+            237064192
+          ],
+          [
+            1796184126.566,
+            237064192
+          ],
+          [
+            1796184126.5683,
+            237064192
+          ],
+          [
+            1796184126.5706,
+            237195264
+          ],
+          [
+            1796184126.5729,
+            237064192
+          ],
+          [
+            1796184126.5752,
+            237060096
+          ],
+          [
+            1796184126.5775,
+            237056000
+          ],
+          [
+            1796184126.5798,
+            237056000
+          ],
+          [
+            1796184126.5821,
+            237056000
+          ],
+          [
+            1796184126.5845,
+            237056000
+          ],
+          [
+            1796184126.5867,
+            237056000
+          ],
+          [
+            1796184126.5897,
+            237051904
+          ],
+          [
+            1796184126.592,
+            237051904
+          ],
+          [
+            1796184126.5943,
+            237051904
+          ],
+          [
+            1796184126.5965,
+            237051904
+          ],
+          [
+            1796184126.5988,
+            237051904
+          ],
+          [
+            1796184126.6011,
+            237051904
+          ],
+          [
+            1796184126.6034,
+            237051904
+          ],
+          [
+            1796184126.6057,
+            237051904
+          ],
+          [
+            1796184126.6081,
+            237051904
+          ],
+          [
+            1796184126.6103,
+            237051904
+          ],
+          [
+            1796184126.6134,
+            237051904
+          ],
+          [
+            1796184126.6157,
+            237051904
+          ],
+          [
+            1796184126.6181,
+            237051904
+          ],
+          [
+            1796184126.6204,
+            237051904
+          ],
+          [
+            1796184126.6227,
+            237051904
+          ],
+          [
+            1796184126.6251,
+            237051904
+          ]
+        ]
+      },
+      "memory_events_delta": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      },
+      "container_state": {
+        "Status": "running",
+        "Running": true,
+        "OOMKilled": false,
+        "ExitCode": 0,
+        "Error": "",
+        "Pid": 2439555,
+        "StartedAt": "2026-12-02T04:01:46.639340885Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "RestartCount": 0
+      }
+    },
+    {
+      "round": 4,
+      "accounts": [
+        {
+          "account": 0,
+          "photo_id": "a0d1342a-fbaf-4f70-9903-ed53446697aa",
+          "pre_ms": 3875.2,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184130.632861,
+            "wall_recv": 1796184131.414359,
+            "latency_ms": 781.49,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 1,
+          "photo_id": "2df79ef3-16e2-41df-b0e5-311e826c74b6",
+          "pre_ms": 3826.02,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184130.632486,
+            "wall_recv": 1796184131.362164,
+            "latency_ms": 729.67,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 2,
+          "photo_id": "176c601c-3725-4331-b193-3b67cd97326c",
+          "pre_ms": 3812.82,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184130.632599,
+            "wall_recv": 1796184131.375755,
+            "latency_ms": 743.15,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 3,
+          "photo_id": "1380ea61-7932-487d-82f1-a005f49b1aa0",
+          "pre_ms": 3870.55,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184130.632378,
+            "wall_recv": 1796184131.334058,
+            "latency_ms": 701.67,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        }
+      ],
+      "final_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "final_latency_ms": {
+        "n": 4,
+        "min": 701.67,
+        "p50": 729.67,
+        "p95": 781.49,
+        "max": 781.49
+      },
+      "validate_jpeg": {
+        "enter_count": 4,
+        "exit_count": 4,
+        "max_concurrent_validate_jpeg": 4,
+        "four_way_overlap_ms": 338.728,
+        "confirmed_4_way_overlap": true,
+        "validate_durations_ms": [
+          338.728,
+          454.6,
+          423.178,
+          440.77
+        ],
+        "enters": [
+          {
+            "active_at_enter": 1,
+            "enter_mono_ns": 1180513786269745,
+            "enter_wall": 1796184130.895463,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 14,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 2,
+            "enter_mono_ns": 1180513833426281,
+            "enter_wall": 1796184130.94262,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 15,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 3,
+            "enter_mono_ns": 1180513851039807,
+            "enter_wall": 1796184130.960232,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 16,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 4,
+            "enter_mono_ns": 1180513860361307,
+            "enter_wall": 1796184130.969554,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 17,
+            "tid": 140445456783040
+          }
+        ],
+        "exits": [
+          {
+            "active_at_enter": 4,
+            "active_at_exit": 3,
+            "duration_ms": 338.728,
+            "enter_mono_ns": 1180513860361307,
+            "enter_wall": 1796184130.969554,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180514199088968,
+            "exit_wall": 1796184131.308283,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 17,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 1,
+            "active_at_exit": 2,
+            "duration_ms": 454.6,
+            "enter_mono_ns": 1180513786269745,
+            "enter_wall": 1796184130.895463,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180514240869487,
+            "exit_wall": 1796184131.350063,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 14,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 2,
+            "active_at_exit": 1,
+            "duration_ms": 423.178,
+            "enter_mono_ns": 1180513833426281,
+            "enter_wall": 1796184130.94262,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180514256604118,
+            "exit_wall": 1796184131.365797,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 15,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 3,
+            "active_at_exit": 0,
+            "duration_ms": 440.77,
+            "enter_mono_ns": 1180513851039807,
+            "enter_wall": 1796184130.960232,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180514291809657,
+            "exit_wall": 1796184131.401003,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 16,
+            "tid": 140445474617024
+          }
+        ]
+      },
+      "memory_before": {
+        "wall": 1796184126.7135,
+        "memory_current": 237051904,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 232796160,
+          "file": 1269760,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2024936,
+          "slab_reclaimable": 1722008,
+          "slab_unreclaimable": 302928,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 232978,
+          "pgmajfault": 6,
+          "pgscan": 0,
+          "pgsteal": 0
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=8658\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=6520",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 264835072,
+          "RssAnon_bytes": 232767488,
+          "RssFile_bytes": 32067584,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_after": {
+        "wall": 1796184131.4661,
+        "memory_current": 239747072,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 232992768,
+          "file": 3768320,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2026120,
+          "slab_reclaimable": 1723192,
+          "slab_unreclaimable": 302928,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 284003,
+          "pgmajfault": 7,
+          "pgscan": 14,
+          "pgsteal": 14
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11008\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=8857",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 265089024,
+          "RssAnon_bytes": 232964096,
+          "RssFile_bytes": 32124928,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_window": {
+        "sample_count": 1883,
+        "peak_memory_current_bytes": 427528192,
+        "peak_memory_current_mib": 407.72,
+        "peak_snapshot": {
+          "wall": 1796184131.3048,
+          "memory_current": 427528192,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 420515840,
+            "file": 3768320,
+            "kernel_stack": 81920,
+            "pagetables": 1044480,
+            "slab": 2034728,
+            "slab_reclaimable": 1727352,
+            "slab_unreclaimable": 307376,
+            "sock": 8192,
+            "shmem": 0,
+            "pgfault": 278813,
+            "pgmajfault": 7,
+            "pgscan": 14,
+            "pgsteal": 14
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11008\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=8857",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 712712192,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 452198400,
+            "RssAnon_bytes": 420073472,
+            "RssFile_bytes": 32124928,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "last_snapshot": {
+          "wall": 1796184131.4657,
+          "memory_current": 239747072,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 232992768,
+            "file": 3768320,
+            "kernel_stack": 81920,
+            "pagetables": 819200,
+            "slab": 2026120,
+            "slab_reclaimable": 1723192,
+            "slab_unreclaimable": 302928,
+            "sock": 16384,
+            "shmem": 0,
+            "pgfault": 284003,
+            "pgmajfault": 7,
+            "pgscan": 14,
+            "pgsteal": 14
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11008\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=8857",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 444276736,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 265089024,
+            "RssAnon_bytes": 232964096,
+            "RssFile_bytes": 32124928,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "tail_samples": [
+          [
+            1796184131.3531,
+            333340672
+          ],
+          [
+            1796184131.3553,
+            333856768
+          ],
+          [
+            1796184131.3576,
+            334118912
+          ],
+          [
+            1796184131.3599,
+            334118912
+          ],
+          [
+            1796184131.3625,
+            334118912
+          ],
+          [
+            1796184131.3647,
+            334626816
+          ],
+          [
+            1796184131.367,
+            301539328
+          ],
+          [
+            1796184131.3693,
+            302051328
+          ],
+          [
+            1796184131.3716,
+            302567424
+          ],
+          [
+            1796184131.3738,
+            303173632
+          ],
+          [
+            1796184131.3766,
+            303955968
+          ],
+          [
+            1796184131.3788,
+            304738304
+          ],
+          [
+            1796184131.381,
+            305131520
+          ],
+          [
+            1796184131.3832,
+            305778688
+          ],
+          [
+            1796184131.3855,
+            306434048
+          ],
+          [
+            1796184131.3877,
+            307220480
+          ],
+          [
+            1796184131.39,
+            307744768
+          ],
+          [
+            1796184131.3922,
+            308531200
+          ],
+          [
+            1796184131.3944,
+            309317632
+          ],
+          [
+            1796184131.3965,
+            309972992
+          ],
+          [
+            1796184131.3993,
+            310759424
+          ],
+          [
+            1796184131.4015,
+            279461888
+          ],
+          [
+            1796184131.4037,
+            256450560
+          ],
+          [
+            1796184131.4059,
+            239751168
+          ],
+          [
+            1796184131.4082,
+            239751168
+          ],
+          [
+            1796184131.4105,
+            239751168
+          ],
+          [
+            1796184131.4128,
+            239751168
+          ],
+          [
+            1796184131.415,
+            239751168
+          ],
+          [
+            1796184131.4173,
+            239751168
+          ],
+          [
+            1796184131.4195,
+            239751168
+          ],
+          [
+            1796184131.4223,
+            239751168
+          ],
+          [
+            1796184131.4245,
+            239751168
+          ],
+          [
+            1796184131.4267,
+            239751168
+          ],
+          [
+            1796184131.4289,
+            239751168
+          ],
+          [
+            1796184131.4311,
+            239747072
+          ],
+          [
+            1796184131.4334,
+            239747072
+          ],
+          [
+            1796184131.4355,
+            239747072
+          ],
+          [
+            1796184131.4378,
+            239747072
+          ],
+          [
+            1796184131.44,
+            239747072
+          ],
+          [
+            1796184131.4422,
+            239747072
+          ],
+          [
+            1796184131.4448,
+            239747072
+          ],
+          [
+            1796184131.447,
+            239747072
+          ],
+          [
+            1796184131.4492,
+            239747072
+          ],
+          [
+            1796184131.4514,
+            239747072
+          ],
+          [
+            1796184131.4536,
+            239747072
+          ],
+          [
+            1796184131.4558,
+            239747072
+          ],
+          [
+            1796184131.458,
+            239747072
+          ],
+          [
+            1796184131.4602,
+            239747072
+          ],
+          [
+            1796184131.4624,
+            239747072
+          ],
+          [
+            1796184131.4646,
+            239747072
+          ]
+        ]
+      },
+      "memory_events_delta": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      },
+      "container_state": {
+        "Status": "running",
+        "Running": true,
+        "OOMKilled": false,
+        "ExitCode": 0,
+        "Error": "",
+        "Pid": 2439555,
+        "StartedAt": "2026-12-02T04:01:46.639340885Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "RestartCount": 0
+      }
+    },
+    {
+      "round": 5,
+      "accounts": [
+        {
+          "account": 0,
+          "photo_id": "5403a7db-b2a4-4943-aaed-92afcd327c00",
+          "pre_ms": 4378.16,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184136.038029,
+            "wall_recv": 1796184136.868993,
+            "latency_ms": 830.96,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 1,
+          "photo_id": "3e3a851c-f8e6-411f-9c91-ed3b7863375b",
+          "pre_ms": 4447.1,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184136.038153,
+            "wall_recv": 1796184136.835781,
+            "latency_ms": 797.62,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 2,
+          "photo_id": "3a25c946-3dc6-4928-bc1a-6381196b7344",
+          "pre_ms": 4470.66,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184136.037709,
+            "wall_recv": 1796184136.860146,
+            "latency_ms": 822.43,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 3,
+          "photo_id": "92b84ff6-742a-420b-a53a-f7028fb31b80",
+          "pre_ms": 4410.9,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184136.037827,
+            "wall_recv": 1796184136.899969,
+            "latency_ms": 862.14,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        }
+      ],
+      "final_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "final_latency_ms": {
+        "n": 4,
+        "min": 797.62,
+        "p50": 822.43,
+        "p95": 862.14,
+        "max": 862.14
+      },
+      "validate_jpeg": {
+        "enter_count": 4,
+        "exit_count": 4,
+        "max_concurrent_validate_jpeg": 4,
+        "four_way_overlap_ms": 351.6,
+        "confirmed_4_way_overlap": true,
+        "validate_durations_ms": [
+          372.853,
+          478.384,
+          404.529,
+          521.143
+        ],
+        "enters": [
+          {
+            "active_at_enter": 1,
+            "enter_mono_ns": 1180519219929760,
+            "enter_wall": 1796184136.329123,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 18,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 2,
+            "enter_mono_ns": 1180519254905056,
+            "enter_wall": 1796184136.364098,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 19,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 3,
+            "enter_mono_ns": 1180519312393810,
+            "enter_wall": 1796184136.421587,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 20,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 4,
+            "enter_mono_ns": 1180519333646272,
+            "enter_wall": 1796184136.442839,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 21,
+            "tid": 140445474617024
+          }
+        ],
+        "exits": [
+          {
+            "active_at_enter": 3,
+            "active_at_exit": 3,
+            "duration_ms": 372.853,
+            "enter_mono_ns": 1180519312393810,
+            "enter_wall": 1796184136.421587,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180519685246655,
+            "exit_wall": 1796184136.79444,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 20,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 1,
+            "active_at_exit": 2,
+            "duration_ms": 478.384,
+            "enter_mono_ns": 1180519219929760,
+            "enter_wall": 1796184136.329123,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180519698313376,
+            "exit_wall": 1796184136.807506,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 18,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 4,
+            "active_at_exit": 1,
+            "duration_ms": 404.529,
+            "enter_mono_ns": 1180519333646272,
+            "enter_wall": 1796184136.442839,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180519738175470,
+            "exit_wall": 1796184136.847567,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 21,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 2,
+            "active_at_exit": 0,
+            "duration_ms": 521.143,
+            "enter_mono_ns": 1180519254905056,
+            "enter_wall": 1796184136.364098,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180519776048032,
+            "exit_wall": 1796184136.885242,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 19,
+            "tid": 140445448390336
+          }
+        ]
+      },
+      "memory_before": {
+        "wall": 1796184131.5309,
+        "memory_current": 239747072,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 232992768,
+          "file": 3768320,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2026120,
+          "slab_reclaimable": 1723192,
+          "slab_unreclaimable": 302928,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 284003,
+          "pgmajfault": 7,
+          "pgscan": 14,
+          "pgsteal": 14
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11008\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=8857",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 265089024,
+          "RssAnon_bytes": 232964096,
+          "RssFile_bytes": 32124928,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_after": {
+        "wall": 1796184136.951,
+        "memory_current": 239808512,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 233132032,
+          "file": 3690496,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2027424,
+          "slab_reclaimable": 1724232,
+          "slab_unreclaimable": 303192,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 335009,
+          "pgmajfault": 7,
+          "pgscan": 33,
+          "pgsteal": 33
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11008\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=8857",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 265228288,
+          "RssAnon_bytes": 233103360,
+          "RssFile_bytes": 32124928,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_window": {
+        "sample_count": 0,
+        "peak_memory_current_bytes": 0,
+        "peak_memory_current_mib": 417.64,
+        "peak_snapshot": {
+          "wall": 1796184136.7923,
+          "memory_current": 437927936,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 427053056,
+            "file": 3690496,
+            "kernel_stack": 81920,
+            "pagetables": 1060864,
+            "slab": 2034728,
+            "slab_reclaimable": 1727352,
+            "slab_unreclaimable": 307376,
+            "sock": 122880,
+            "shmem": 0,
+            "pgfault": 332306,
+            "pgmajfault": 7,
+            "pgscan": 33,
+            "pgsteal": 33
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11008\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=8857",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 712712192,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 458960896,
+            "RssAnon_bytes": 426835968,
+            "RssFile_bytes": 32124928,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "last_snapshot": {
+          "wall": 1796184136.9253,
+          "memory_current": 239808512,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 233132032,
+            "file": 3690496,
+            "kernel_stack": 81920,
+            "pagetables": 819200,
+            "slab": 2027424,
+            "slab_reclaimable": 1724232,
+            "slab_unreclaimable": 303192,
+            "sock": 16384,
+            "shmem": 0,
+            "pgfault": 335009,
+            "pgmajfault": 7,
+            "pgscan": 33,
+            "pgsteal": 33
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11008\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=8857",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 444276736,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 265228288,
+            "RssAnon_bytes": 233103360,
+            "RssFile_bytes": 32124928,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "tail_samples": [
+          [
+            1796184136.8288,
+            374779904
+          ],
+          [
+            1796184136.8317,
+            375033856
+          ],
+          [
+            1796184136.834,
+            375287808
+          ],
+          [
+            1796184136.8362,
+            375549952
+          ],
+          [
+            1796184136.8385,
+            375549952
+          ],
+          [
+            1796184136.841,
+            375549952
+          ],
+          [
+            1796184136.8432,
+            375549952
+          ],
+          [
+            1796184136.8454,
+            352538624
+          ],
+          [
+            1796184136.8477,
+            344252416
+          ],
+          [
+            1796184136.8499,
+            344674304
+          ],
+          [
+            1796184136.8522,
+            311218176
+          ],
+          [
+            1796184136.8551,
+            305311744
+          ],
+          [
+            1796184136.8573,
+            305569792
+          ],
+          [
+            1796184136.8596,
+            305823744
+          ],
+          [
+            1796184136.8619,
+            306073600
+          ],
+          [
+            1796184136.8641,
+            306331648
+          ],
+          [
+            1796184136.8664,
+            306843648
+          ],
+          [
+            1796184136.8687,
+            307101696
+          ],
+          [
+            1796184136.8716,
+            307642368
+          ],
+          [
+            1796184136.8738,
+            308297728
+          ],
+          [
+            1796184136.876,
+            308953088
+          ],
+          [
+            1796184136.879,
+            309604352
+          ],
+          [
+            1796184136.8812,
+            310390784
+          ],
+          [
+            1796184136.8834,
+            310784000
+          ],
+          [
+            1796184136.8856,
+            279429120
+          ],
+          [
+            1796184136.8878,
+            258506752
+          ],
+          [
+            1796184136.89,
+            239816704
+          ],
+          [
+            1796184136.8923,
+            239816704
+          ],
+          [
+            1796184136.8945,
+            239816704
+          ],
+          [
+            1796184136.8969,
+            239816704
+          ],
+          [
+            1796184136.8992,
+            239947776
+          ],
+          [
+            1796184136.9037,
+            239808512
+          ],
+          [
+            1796184136.906,
+            239808512
+          ],
+          [
+            1796184136.9083,
+            239808512
+          ],
+          [
+            1796184136.9108,
+            239808512
+          ],
+          [
+            1796184136.913,
+            239808512
+          ],
+          [
+            1796184136.9154,
+            239808512
+          ],
+          [
+            1796184136.9178,
+            239808512
+          ],
+          [
+            1796184136.9201,
+            239808512
+          ],
+          [
+            1796184136.9225,
+            239808512
+          ],
+          [
+            1796184136.9248,
+            239808512
+          ],
+          [
+            1796184136.928,
+            239808512
+          ],
+          [
+            1796184136.9302,
+            239808512
+          ],
+          [
+            1796184136.9328,
+            239808512
+          ],
+          [
+            1796184136.9352,
+            239808512
+          ],
+          [
+            1796184136.9377,
+            239808512
+          ],
+          [
+            1796184136.9401,
+            239808512
+          ],
+          [
+            1796184136.9423,
+            239808512
+          ],
+          [
+            1796184136.9449,
+            239808512
+          ],
+          [
+            1796184136.9472,
+            239808512
+          ]
+        ]
+      },
+      "memory_events_delta": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      },
+      "container_state": {
+        "Status": "running",
+        "Running": true,
+        "OOMKilled": false,
+        "ExitCode": 0,
+        "Error": "",
+        "Pid": 2439555,
+        "StartedAt": "2026-12-02T04:01:46.639340885Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "RestartCount": 0
+      }
+    },
+    {
+      "round": 6,
+      "accounts": [
+        {
+          "account": 0,
+          "photo_id": "2c49ba59-5ea7-4e74-bdaf-443614c3a3ab",
+          "pre_ms": 4331.97,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184141.438696,
+            "wall_recv": 1796184142.35435,
+            "latency_ms": 915.65,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 1,
+          "photo_id": "a3e43b00-79cb-4d0c-b3f3-e20bf60b98a9",
+          "pre_ms": 4315.84,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184141.438289,
+            "wall_recv": 1796184142.439276,
+            "latency_ms": 1000.98,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 2,
+          "photo_id": "4762bc5b-1809-4218-b2e1-c77a8d9dc74e",
+          "pre_ms": 4344.35,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184141.43818,
+            "wall_recv": 1796184142.460146,
+            "latency_ms": 1021.96,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 3,
+          "photo_id": "f041ac8b-27c4-49da-9106-831e57d7f2b9",
+          "pre_ms": 4234.31,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184141.438448,
+            "wall_recv": 1796184142.416749,
+            "latency_ms": 978.3,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        }
+      ],
+      "final_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "final_latency_ms": {
+        "n": 4,
+        "min": 915.65,
+        "p50": 978.3,
+        "p95": 1021.96,
+        "max": 1021.96
+      },
+      "validate_jpeg": {
+        "enter_count": 4,
+        "exit_count": 4,
+        "max_concurrent_validate_jpeg": 4,
+        "four_way_overlap_ms": 441.11,
+        "confirmed_4_way_overlap": true,
+        "validate_durations_ms": [
+          531.124,
+          538.138,
+          599.043,
+          662.319
+        ],
+        "enters": [
+          {
+            "active_at_enter": 1,
+            "enter_mono_ns": 1180524638223421,
+            "enter_wall": 1796184141.747416,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 22,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 2,
+            "enter_mono_ns": 1180524677195714,
+            "enter_wall": 1796184141.786388,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 23,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 3,
+            "enter_mono_ns": 1180524710927003,
+            "enter_wall": 1796184141.82012,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 24,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 4,
+            "enter_mono_ns": 1180524728237106,
+            "enter_wall": 1796184141.83743,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 25,
+            "tid": 140445474617024
+          }
+        ],
+        "exits": [
+          {
+            "active_at_enter": 1,
+            "active_at_exit": 3,
+            "duration_ms": 531.124,
+            "enter_mono_ns": 1180524638223421,
+            "enter_wall": 1796184141.747416,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180525169347591,
+            "exit_wall": 1796184142.278541,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 22,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 4,
+            "active_at_exit": 2,
+            "duration_ms": 538.138,
+            "enter_mono_ns": 1180524728237106,
+            "enter_wall": 1796184141.83743,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180525266375343,
+            "exit_wall": 1796184142.375569,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 25,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 3,
+            "active_at_exit": 1,
+            "duration_ms": 599.043,
+            "enter_mono_ns": 1180524710927003,
+            "enter_wall": 1796184141.82012,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180525309969766,
+            "exit_wall": 1796184142.419163,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 24,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 2,
+            "active_at_exit": 0,
+            "duration_ms": 662.319,
+            "enter_mono_ns": 1180524677195714,
+            "enter_wall": 1796184141.786388,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180525339514902,
+            "exit_wall": 1796184142.448708,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 23,
+            "tid": 140445456783040
+          }
+        ]
+      },
+      "memory_before": {
+        "wall": 1796184137.0396,
+        "memory_current": 239804416,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 233132032,
+          "file": 3690496,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2026120,
+          "slab_reclaimable": 1723192,
+          "slab_unreclaimable": 302928,
+          "sock": 12288,
+          "shmem": 0,
+          "pgfault": 335009,
+          "pgmajfault": 7,
+          "pgscan": 33,
+          "pgsteal": 33
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11008\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=8857",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 265228288,
+          "RssAnon_bytes": 233103360,
+          "RssFile_bytes": 32124928,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_after": {
+        "wall": 1796184142.5113,
+        "memory_current": 240111616,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 233197568,
+          "file": 3928064,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2026120,
+          "slab_reclaimable": 1723192,
+          "slab_unreclaimable": 302928,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 385438,
+          "pgmajfault": 8,
+          "pgscan": 46,
+          "pgsteal": 46
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 265342976,
+          "RssAnon_bytes": 233164800,
+          "RssFile_bytes": 32178176,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_window": {
+        "sample_count": 2160,
+        "peak_memory_current_bytes": 428589056,
+        "peak_memory_current_mib": 408.73,
+        "peak_snapshot": {
+          "wall": 1796184142.2684,
+          "memory_current": 428589056,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 407707648,
+            "file": 3928064,
+            "kernel_stack": 81920,
+            "pagetables": 1048576,
+            "slab": 2034728,
+            "slab_reclaimable": 1727352,
+            "slab_unreclaimable": 307376,
+            "sock": 12288,
+            "shmem": 0,
+            "pgfault": 380957,
+            "pgmajfault": 8,
+            "pgscan": 46,
+            "pgsteal": 46
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 712712192,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 428015616,
+            "RssAnon_bytes": 395837440,
+            "RssFile_bytes": 32178176,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "last_snapshot": {
+          "wall": 1796184142.4942,
+          "memory_current": 240111616,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 233197568,
+            "file": 3928064,
+            "kernel_stack": 81920,
+            "pagetables": 819200,
+            "slab": 2026120,
+            "slab_reclaimable": 1723192,
+            "slab_unreclaimable": 302928,
+            "sock": 16384,
+            "shmem": 0,
+            "pgfault": 385438,
+            "pgmajfault": 8,
+            "pgscan": 46,
+            "pgsteal": 46
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 444276736,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 265342976,
+            "RssAnon_bytes": 233164800,
+            "RssFile_bytes": 32178176,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "tail_samples": [
+          [
+            1796184142.3956,
+            303325184
+          ],
+          [
+            1796184142.3979,
+            303325184
+          ],
+          [
+            1796184142.4002,
+            303718400
+          ],
+          [
+            1796184142.4031,
+            303849472
+          ],
+          [
+            1796184142.4055,
+            303849472
+          ],
+          [
+            1796184142.4078,
+            304373760
+          ],
+          [
+            1796184142.4101,
+            304898048
+          ],
+          [
+            1796184142.4123,
+            304898048
+          ],
+          [
+            1796184142.4149,
+            305029120
+          ],
+          [
+            1796184142.4172,
+            305020928
+          ],
+          [
+            1796184142.4194,
+            273719296
+          ],
+          [
+            1796184142.4217,
+            273719296
+          ],
+          [
+            1796184142.4239,
+            273719296
+          ],
+          [
+            1796184142.4268,
+            273719296
+          ],
+          [
+            1796184142.429,
+            273719296
+          ],
+          [
+            1796184142.4313,
+            273719296
+          ],
+          [
+            1796184142.4336,
+            273719296
+          ],
+          [
+            1796184142.4359,
+            273719296
+          ],
+          [
+            1796184142.4381,
+            273719296
+          ],
+          [
+            1796184142.4404,
+            273719296
+          ],
+          [
+            1796184142.4426,
+            273719296
+          ],
+          [
+            1796184142.4449,
+            273719296
+          ],
+          [
+            1796184142.4472,
+            269508608
+          ],
+          [
+            1796184142.45,
+            240115712
+          ],
+          [
+            1796184142.4523,
+            240115712
+          ],
+          [
+            1796184142.4545,
+            240115712
+          ],
+          [
+            1796184142.4568,
+            240115712
+          ],
+          [
+            1796184142.4591,
+            240115712
+          ],
+          [
+            1796184142.4613,
+            240115712
+          ],
+          [
+            1796184142.4636,
+            240115712
+          ],
+          [
+            1796184142.4658,
+            240115712
+          ],
+          [
+            1796184142.4681,
+            240115712
+          ],
+          [
+            1796184142.4704,
+            240115712
+          ],
+          [
+            1796184142.4733,
+            240115712
+          ],
+          [
+            1796184142.4756,
+            240115712
+          ],
+          [
+            1796184142.4778,
+            240111616
+          ],
+          [
+            1796184142.4801,
+            240111616
+          ],
+          [
+            1796184142.4824,
+            240111616
+          ],
+          [
+            1796184142.4847,
+            240111616
+          ],
+          [
+            1796184142.487,
+            240111616
+          ],
+          [
+            1796184142.4893,
+            240111616
+          ],
+          [
+            1796184142.4916,
+            240111616
+          ],
+          [
+            1796184142.4938,
+            240111616
+          ],
+          [
+            1796184142.4967,
+            240111616
+          ],
+          [
+            1796184142.499,
+            240111616
+          ],
+          [
+            1796184142.5013,
+            240111616
+          ],
+          [
+            1796184142.5036,
+            240111616
+          ],
+          [
+            1796184142.5059,
+            240111616
+          ],
+          [
+            1796184142.5082,
+            240111616
+          ],
+          [
+            1796184142.511,
+            240111616
+          ]
+        ]
+      },
+      "memory_events_delta": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      },
+      "container_state": {
+        "Status": "running",
+        "Running": true,
+        "OOMKilled": false,
+        "ExitCode": 0,
+        "Error": "",
+        "Pid": 2439555,
+        "StartedAt": "2026-12-02T04:01:46.639340885Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "RestartCount": 0
+      }
+    },
+    {
+      "round": 7,
+      "accounts": [
+        {
+          "account": 0,
+          "photo_id": "11c2bc74-be74-4e08-84f2-13ce03a5b8ef",
+          "pre_ms": 3915.33,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184146.553612,
+            "wall_recv": 1796184147.303118,
+            "latency_ms": 749.5,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 1,
+          "photo_id": "e0ad7838-c8e0-4bde-a31f-89cdb894d6e0",
+          "pre_ms": 3749.87,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184146.553786,
+            "wall_recv": 1796184147.328749,
+            "latency_ms": 774.96,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 2,
+          "photo_id": "1a3e5ced-0ed0-4b56-b2a2-f2f23cf097bb",
+          "pre_ms": 3776.86,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184146.553716,
+            "wall_recv": 1796184147.204019,
+            "latency_ms": 650.3,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 3,
+          "photo_id": "ecca41f3-8f2e-4106-829e-8d58c3c5ac7f",
+          "pre_ms": 3855.74,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184146.554066,
+            "wall_recv": 1796184147.288391,
+            "latency_ms": 734.32,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        }
+      ],
+      "final_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "final_latency_ms": {
+        "n": 4,
+        "min": 650.3,
+        "p50": 734.32,
+        "p95": 774.96,
+        "max": 774.96
+      },
+      "validate_jpeg": {
+        "enter_count": 4,
+        "exit_count": 4,
+        "max_concurrent_validate_jpeg": 4,
+        "four_way_overlap_ms": 263.432,
+        "confirmed_4_way_overlap": true,
+        "validate_durations_ms": [
+          358.708,
+          470.914,
+          425.533,
+          397.912
+        ],
+        "enters": [
+          {
+            "active_at_enter": 1,
+            "enter_mono_ns": 1180529681830179,
+            "enter_wall": 1796184146.791023,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 26,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 2,
+            "enter_mono_ns": 1180529712582537,
+            "enter_wall": 1796184146.821775,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 27,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 3,
+            "enter_mono_ns": 1180529746157147,
+            "enter_wall": 1796184146.85535,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 28,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 4,
+            "enter_mono_ns": 1180529807859058,
+            "enter_wall": 1796184146.917052,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 29,
+            "tid": 140445448390336
+          }
+        ],
+        "exits": [
+          {
+            "active_at_enter": 2,
+            "active_at_exit": 3,
+            "duration_ms": 358.708,
+            "enter_mono_ns": 1180529712582537,
+            "enter_wall": 1796184146.821775,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180530071290711,
+            "exit_wall": 1796184147.180484,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 27,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 1,
+            "active_at_exit": 2,
+            "duration_ms": 470.914,
+            "enter_mono_ns": 1180529681830179,
+            "enter_wall": 1796184146.791023,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180530152744169,
+            "exit_wall": 1796184147.261938,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 26,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 3,
+            "active_at_exit": 1,
+            "duration_ms": 425.533,
+            "enter_mono_ns": 1180529746157147,
+            "enter_wall": 1796184146.85535,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180530171690449,
+            "exit_wall": 1796184147.280884,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 28,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 4,
+            "active_at_exit": 0,
+            "duration_ms": 397.912,
+            "enter_mono_ns": 1180529807859058,
+            "enter_wall": 1796184146.917052,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180530205770762,
+            "exit_wall": 1796184147.314964,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 29,
+            "tid": 140445448390336
+          }
+        ]
+      },
+      "memory_before": {
+        "wall": 1796184142.5839,
+        "memory_current": 240107520,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 233197568,
+          "file": 3928064,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2026120,
+          "slab_reclaimable": 1723192,
+          "slab_unreclaimable": 302928,
+          "sock": 12288,
+          "shmem": 0,
+          "pgfault": 385438,
+          "pgmajfault": 8,
+          "pgscan": 46,
+          "pgsteal": 46
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 265342976,
+          "RssAnon_bytes": 233164800,
+          "RssFile_bytes": 32178176,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_after": {
+        "wall": 1796184147.3798,
+        "memory_current": 240115712,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 233201664,
+          "file": 3928064,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2026120,
+          "slab_reclaimable": 1723192,
+          "slab_unreclaimable": 302928,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 435849,
+          "pgmajfault": 8,
+          "pgscan": 46,
+          "pgsteal": 46
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 265347072,
+          "RssAnon_bytes": 233168896,
+          "RssFile_bytes": 32178176,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_window": {
+        "sample_count": 1893,
+        "peak_memory_current_bytes": 413732864,
+        "peak_memory_current_mib": 394.57,
+        "peak_snapshot": {
+          "wall": 1796184147.1801,
+          "memory_current": 411611136,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 375152640,
+            "file": 3928064,
+            "kernel_stack": 81920,
+            "pagetables": 962560,
+            "slab": 2034112,
+            "slab_reclaimable": 1727352,
+            "slab_unreclaimable": 306760,
+            "sock": 233472,
+            "shmem": 0,
+            "pgfault": 427721,
+            "pgmajfault": 8,
+            "pgscan": 46,
+            "pgsteal": 46
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 712712192,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 406990848,
+            "RssAnon_bytes": 374812672,
+            "RssFile_bytes": 32178176,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "last_snapshot": {
+          "wall": 1796184147.3647,
+          "memory_current": 240115712,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 233201664,
+            "file": 3928064,
+            "kernel_stack": 81920,
+            "pagetables": 819200,
+            "slab": 2026120,
+            "slab_reclaimable": 1723192,
+            "slab_unreclaimable": 302928,
+            "sock": 16384,
+            "shmem": 0,
+            "pgfault": 435849,
+            "pgmajfault": 8,
+            "pgscan": 46,
+            "pgsteal": 46
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 444276736,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 265347072,
+            "RssAnon_bytes": 233168896,
+            "RssFile_bytes": 32178176,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "tail_samples": [
+          [
+            1796184147.2621,
+            366903296
+          ],
+          [
+            1796184147.2644,
+            367390720
+          ],
+          [
+            1796184147.2666,
+            368431104
+          ],
+          [
+            1796184147.2689,
+            369983488
+          ],
+          [
+            1796184147.2716,
+            371281920
+          ],
+          [
+            1796184147.2738,
+            372707328
+          ],
+          [
+            1796184147.276,
+            373219328
+          ],
+          [
+            1796184147.2783,
+            373903360
+          ],
+          [
+            1796184147.2807,
+            353914880
+          ],
+          [
+            1796184147.2831,
+            326684672
+          ],
+          [
+            1796184147.2856,
+            303816704
+          ],
+          [
+            1796184147.2878,
+            304340992
+          ],
+          [
+            1796184147.2901,
+            304861184
+          ],
+          [
+            1796184147.2923,
+            305647616
+          ],
+          [
+            1796184147.2951,
+            306040832
+          ],
+          [
+            1796184147.2973,
+            306618368
+          ],
+          [
+            1796184147.2996,
+            307273728
+          ],
+          [
+            1796184147.3018,
+            307929088
+          ],
+          [
+            1796184147.3041,
+            308174848
+          ],
+          [
+            1796184147.3064,
+            308961280
+          ],
+          [
+            1796184147.3087,
+            309485568
+          ],
+          [
+            1796184147.3111,
+            310272000
+          ],
+          [
+            1796184147.3137,
+            311058432
+          ],
+          [
+            1796184147.316,
+            279891968
+          ],
+          [
+            1796184147.3188,
+            240234496
+          ],
+          [
+            1796184147.3211,
+            240234496
+          ],
+          [
+            1796184147.3234,
+            240234496
+          ],
+          [
+            1796184147.326,
+            240234496
+          ],
+          [
+            1796184147.3283,
+            240234496
+          ],
+          [
+            1796184147.3305,
+            240115712
+          ],
+          [
+            1796184147.3327,
+            240115712
+          ],
+          [
+            1796184147.335,
+            240115712
+          ],
+          [
+            1796184147.3372,
+            240115712
+          ],
+          [
+            1796184147.3395,
+            240115712
+          ],
+          [
+            1796184147.3428,
+            240115712
+          ],
+          [
+            1796184147.3452,
+            240115712
+          ],
+          [
+            1796184147.3477,
+            240115712
+          ],
+          [
+            1796184147.35,
+            240115712
+          ],
+          [
+            1796184147.3523,
+            240115712
+          ],
+          [
+            1796184147.3545,
+            240115712
+          ],
+          [
+            1796184147.3568,
+            240115712
+          ],
+          [
+            1796184147.3591,
+            240115712
+          ],
+          [
+            1796184147.3614,
+            240115712
+          ],
+          [
+            1796184147.364,
+            240115712
+          ],
+          [
+            1796184147.3673,
+            240115712
+          ],
+          [
+            1796184147.3697,
+            240115712
+          ],
+          [
+            1796184147.3721,
+            240115712
+          ],
+          [
+            1796184147.3744,
+            240115712
+          ],
+          [
+            1796184147.3767,
+            240115712
+          ],
+          [
+            1796184147.379,
+            240115712
+          ]
+        ]
+      },
+      "memory_events_delta": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      },
+      "container_state": {
+        "Status": "running",
+        "Running": true,
+        "OOMKilled": false,
+        "ExitCode": 0,
+        "Error": "",
+        "Pid": 2439555,
+        "StartedAt": "2026-12-02T04:01:46.639340885Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "RestartCount": 0
+      }
+    },
+    {
+      "round": 8,
+      "accounts": [
+        {
+          "account": 0,
+          "photo_id": "38fcde47-1f83-485f-8484-35e570710e4c",
+          "pre_ms": 3867.11,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184151.418071,
+            "wall_recv": 1796184152.477373,
+            "latency_ms": 1059.3,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 1,
+          "photo_id": "71f752aa-8c84-4576-94a0-6c55b08e2eec",
+          "pre_ms": 3914.43,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184151.417163,
+            "wall_recv": 1796184152.383792,
+            "latency_ms": 966.63,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 2,
+          "photo_id": "e03492ad-5ba1-4196-88df-9dc16082c994",
+          "pre_ms": 3851.38,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184151.417573,
+            "wall_recv": 1796184152.442288,
+            "latency_ms": 1024.71,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        },
+        {
+          "account": 3,
+          "photo_id": "4b6e0427-3cb6-4221-8459-42da14851dae",
+          "pre_ms": 3906.59,
+          "pre_429": 0,
+          "pre_errors": [],
+          "final": {
+            "offset": 8257536,
+            "wall_send": 1796184151.417461,
+            "wall_recv": 1796184152.43473,
+            "latency_ms": 1017.27,
+            "status": 200,
+            "complete": true,
+            "reply_offset": 8340706,
+            "error": null
+          }
+        }
+      ],
+      "final_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "final_latency_ms": {
+        "n": 4,
+        "min": 966.63,
+        "p50": 1017.27,
+        "p95": 1059.3,
+        "max": 1059.3
+      },
+      "validate_jpeg": {
+        "enter_count": 4,
+        "exit_count": 4,
+        "max_concurrent_validate_jpeg": 4,
+        "four_way_overlap_ms": 540.125,
+        "confirmed_4_way_overlap": true,
+        "validate_durations_ms": [
+          540.125,
+          724.767,
+          709.623,
+          703.208
+        ],
+        "enters": [
+          {
+            "active_at_enter": 1,
+            "enter_mono_ns": 1180534564351852,
+            "enter_wall": 1796184151.673545,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 30,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 2,
+            "enter_mono_ns": 1180534592649391,
+            "enter_wall": 1796184151.701842,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 31,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 3,
+            "enter_mono_ns": 1180534654457720,
+            "enter_wall": 1796184151.763651,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 32,
+            "tid": 140445465175744
+          },
+          {
+            "active_at_enter": 4,
+            "enter_mono_ns": 1180534673947124,
+            "enter_wall": 1796184151.78314,
+            "event": "validate_jpeg_enter",
+            "max_edge": 4096,
+            "max_pixels": 12000000,
+            "photo_account_inflight": 1,
+            "photo_inflight": 4,
+            "raw_bytes": 8340706,
+            "seq": 33,
+            "tid": 140445448390336
+          }
+        ],
+        "exits": [
+          {
+            "active_at_enter": 4,
+            "active_at_exit": 3,
+            "duration_ms": 540.125,
+            "enter_mono_ns": 1180534673947124,
+            "enter_wall": 1796184151.78314,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180535214072030,
+            "exit_wall": 1796184152.323265,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 33,
+            "tid": 140445448390336
+          },
+          {
+            "active_at_enter": 1,
+            "active_at_exit": 2,
+            "duration_ms": 724.767,
+            "enter_mono_ns": 1180534564351852,
+            "enter_wall": 1796184151.673545,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180535289119016,
+            "exit_wall": 1796184152.398312,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 30,
+            "tid": 140445456783040
+          },
+          {
+            "active_at_enter": 2,
+            "active_at_exit": 1,
+            "duration_ms": 709.623,
+            "enter_mono_ns": 1180534592649391,
+            "enter_wall": 1796184151.701842,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180535302272415,
+            "exit_wall": 1796184152.411466,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 31,
+            "tid": 140445474617024
+          },
+          {
+            "active_at_enter": 3,
+            "active_at_exit": 0,
+            "duration_ms": 703.208,
+            "enter_mono_ns": 1180534654457720,
+            "enter_wall": 1796184151.763651,
+            "error": null,
+            "event": "validate_jpeg_exit",
+            "exit_mono_ns": 1180535357665756,
+            "exit_wall": 1796184152.46686,
+            "max_active_during": 4,
+            "ok": true,
+            "raw_bytes": 8340706,
+            "seq": 32,
+            "tid": 140445465175744
+          }
+        ]
+      },
+      "memory_before": {
+        "wall": 1796184147.4628,
+        "memory_current": 240111616,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 233201664,
+          "file": 3928064,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2026120,
+          "slab_reclaimable": 1723192,
+          "slab_unreclaimable": 302928,
+          "sock": 12288,
+          "shmem": 0,
+          "pgfault": 435849,
+          "pgmajfault": 8,
+          "pgscan": 46,
+          "pgsteal": 46
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 265347072,
+          "RssAnon_bytes": 233168896,
+          "RssFile_bytes": 32178176,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_after": {
+        "wall": 1796184152.5282,
+        "memory_current": 240132096,
+        "memory_swap_current": 0,
+        "stat": {
+          "anon": 233218048,
+          "file": 3928064,
+          "kernel_stack": 81920,
+          "pagetables": 819200,
+          "slab": 2027360,
+          "slab_reclaimable": 1724032,
+          "slab_unreclaimable": 303328,
+          "sock": 16384,
+          "shmem": 0,
+          "pgfault": 486825,
+          "pgmajfault": 8,
+          "pgscan": 46,
+          "pgsteal": 46
+        },
+        "events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "events_local": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0
+        },
+        "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+        "proc": {
+          "VmPeak_bytes": 779558912,
+          "VmSize_bytes": 444276736,
+          "VmHWM_bytes": 465915904,
+          "VmRSS_bytes": 265072640,
+          "RssAnon_bytes": 233181184,
+          "RssFile_bytes": 31891456,
+          "RssShmem_bytes": 0,
+          "Threads": 5
+        }
+      },
+      "memory_window": {
+        "sample_count": 2024,
+        "peak_memory_current_bytes": 437972992,
+        "peak_memory_current_mib": 417.68,
+        "peak_snapshot": {
+          "wall": 1796184152.3191,
+          "memory_current": 437972992,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 430698496,
+            "file": 3928064,
+            "kernel_stack": 81920,
+            "pagetables": 1064960,
+            "slab": 2034728,
+            "slab_reclaimable": 1727352,
+            "slab_unreclaimable": 307376,
+            "sock": 122880,
+            "shmem": 0,
+            "pgfault": 484066,
+            "pgmajfault": 8,
+            "pgscan": 46,
+            "pgsteal": 46
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 712712192,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 462118912,
+            "RssAnon_bytes": 430227456,
+            "RssFile_bytes": 31891456,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "last_snapshot": {
+          "wall": 1796184152.5215,
+          "memory_current": 240132096,
+          "memory_swap_current": 0,
+          "stat": {
+            "anon": 233218048,
+            "file": 3928064,
+            "kernel_stack": 81920,
+            "pagetables": 819200,
+            "slab": 2027360,
+            "slab_reclaimable": 1724032,
+            "slab_unreclaimable": 303328,
+            "sock": 16384,
+            "shmem": 0,
+            "pgfault": 486825,
+            "pgmajfault": 8,
+            "pgscan": 46,
+            "pgsteal": 46
+          },
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "events_local": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0
+          },
+          "pressure": "some avg10=0.00 avg60=0.00 avg300=0.00 total=11684\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=9533",
+          "proc": {
+            "VmPeak_bytes": 779558912,
+            "VmSize_bytes": 444276736,
+            "VmHWM_bytes": 465915904,
+            "VmRSS_bytes": 265072640,
+            "RssAnon_bytes": 233181184,
+            "RssFile_bytes": 31891456,
+            "RssShmem_bytes": 0,
+            "Threads": 5
+          }
+        },
+        "tail_samples": [
+          [
+            1796184152.4114,
+            313475072
+          ],
+          [
+            1796184152.4137,
+            313470976
+          ],
+          [
+            1796184152.4159,
+            313470976
+          ],
+          [
+            1796184152.4181,
+            313470976
+          ],
+          [
+            1796184152.4204,
+            273854464
+          ],
+          [
+            1796184152.4227,
+            273858560
+          ],
+          [
+            1796184152.4249,
+            273858560
+          ],
+          [
+            1796184152.4271,
+            273858560
+          ],
+          [
+            1796184152.43,
+            273858560
+          ],
+          [
+            1796184152.4323,
+            273989632
+          ],
+          [
+            1796184152.4345,
+            273989632
+          ],
+          [
+            1796184152.4368,
+            273985536
+          ],
+          [
+            1796184152.439,
+            273985536
+          ],
+          [
+            1796184152.4421,
+            273858560
+          ],
+          [
+            1796184152.4443,
+            273739776
+          ],
+          [
+            1796184152.4466,
+            273739776
+          ],
+          [
+            1796184152.4488,
+            273739776
+          ],
+          [
+            1796184152.4511,
+            273739776
+          ],
+          [
+            1796184152.4541,
+            273739776
+          ],
+          [
+            1796184152.4563,
+            273739776
+          ],
+          [
+            1796184152.4587,
+            273739776
+          ],
+          [
+            1796184152.461,
+            273739776
+          ],
+          [
+            1796184152.4633,
+            273739776
+          ],
+          [
+            1796184152.4656,
+            273739776
+          ],
+          [
+            1796184152.4678,
+            240140288
+          ],
+          [
+            1796184152.4701,
+            240140288
+          ],
+          [
+            1796184152.4723,
+            240140288
+          ],
+          [
+            1796184152.4746,
+            240140288
+          ],
+          [
+            1796184152.4778,
+            240140288
+          ],
+          [
+            1796184152.4801,
+            240140288
+          ],
+          [
+            1796184152.4823,
+            240140288
+          ],
+          [
+            1796184152.4845,
+            240140288
+          ],
+          [
+            1796184152.4868,
+            240140288
+          ],
+          [
+            1796184152.4893,
+            240140288
+          ],
+          [
+            1796184152.4916,
+            240140288
+          ],
+          [
+            1796184152.4938,
+            240132096
+          ],
+          [
+            1796184152.4961,
+            240132096
+          ],
+          [
+            1796184152.4983,
+            240132096
+          ],
+          [
+            1796184152.501,
+            240132096
+          ],
+          [
+            1796184152.5032,
+            240132096
+          ],
+          [
+            1796184152.5054,
+            240132096
+          ],
+          [
+            1796184152.5076,
+            240132096
+          ],
+          [
+            1796184152.5098,
+            240132096
+          ],
+          [
+            1796184152.512,
+            240132096
+          ],
+          [
+            1796184152.5143,
+            240132096
+          ],
+          [
+            1796184152.5166,
+            240132096
+          ],
+          [
+            1796184152.5188,
+            240132096
+          ],
+          [
+            1796184152.5211,
+            240132096
+          ],
+          [
+            1796184152.5241,
+            240132096
+          ],
+          [
+            1796184152.5263,
+            240132096
+          ]
+        ]
+      },
+      "memory_events_delta": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0
+      },
+      "container_state": {
+        "Status": "running",
+        "Running": true,
+        "OOMKilled": false,
+        "ExitCode": 0,
+        "Error": "",
+        "Pid": 2439555,
+        "StartedAt": "2026-12-02T04:01:46.639340885Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "RestartCount": 0
+      }
+    }
+  ],
+  "failure_scene": null,
+  "download_verify": {
+    "photos": 33,
+    "download_sha256_match": 33,
+    "verify_confirmed": 33
+  },
+  "database_checks": {
+    "backup_rows": 33,
+    "rows_complete_and_laid_out": 33,
+    "unverified_or_partial_rows": [],
+    "orphan_chunks": 0,
+    "quota_counters_match_rows": true,
+    "quota_site": [
+      33,
+      275243298,
+      0
+    ]
+  },
+  "quota_tool": {
+    "exit": 0,
+    "output": "photo quota consistent: 6 scope rows"
+  },
+  "stderr_errors": [],
+  "db_name": "photo_burst_nearcap_c4_run1",
+  "accounts_for_recovery": null
+}

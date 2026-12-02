@@ -32,6 +32,7 @@ from pathlib import Path
 from uuid import uuid4
 
 LABEL_RUN_ID = "qingshi.acceptance.run_id"
+LABEL_INVOCATION_ID = "qingshi.acceptance.invocation_id"
 LABEL_OWNER = "qingshi.acceptance.owner"
 OWNER_VALUE = "photo-container-capacity"
 
@@ -193,12 +194,13 @@ def read_cgroup_snapshot(cg_dir, pid=None):
 
 
 class RunContext:
-    """Owns all Docker resources created by a single acceptance run."""
+    """Owns all Docker resources created by a single acceptance invocation."""
 
     def __init__(self, run_id: str, workdir: Path, out_dir: Path, image: str, api_port: int | None = None):
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,48}", run_id):
             raise ValueError(f"invalid run_id: {run_id}")
         self.run_id = run_id
+        self.invocation_id = uuid4().hex
         self.workdir = workdir
         self.out_dir = out_dir
         self.image = image
@@ -207,7 +209,7 @@ class RunContext:
         self.net_name = f"{self.slug}-net"
         self.net_id = None
         self.gateway = None
-        self.pg_volume_name = f"{self.slug}-pgdata"
+        self.pg_volume_name = f"{self.slug}-{self.invocation_id[:8]}-pgdata"
         self.pg_container_name = f"{self.slug}-db"
         self.pg_container_id = None
         self.tracked_containers = []  # [{"id": cid, "name": name}]
@@ -219,6 +221,7 @@ class RunContext:
     def label_args(self):
         return [
             "--label", f"{LABEL_RUN_ID}={self.run_id}",
+            "--label", f"{LABEL_INVOCATION_ID}={self.invocation_id}",
             "--label", f"{LABEL_OWNER}={OWNER_VALUE}",
         ]
 
@@ -243,11 +246,17 @@ class RunContext:
         return {"id": nid, "name": self.net_name, "gateway": gateway, "subnet": configs[0].get("Subnet")}
 
     def create_pg_volume(self):
+        if self._resource_exists("volume", self.pg_volume_name):
+            raise RuntimeError(f"volume already exists: {self.pg_volume_name}")
         vname = sh([
             "docker", "volume", "create",
             *self.label_args,
             self.pg_volume_name,
         ]).stdout.strip()
+        info = json.loads(sh(["docker", "volume", "inspect", vname]).stdout)[0]
+        labels = info.get("Labels") or {}
+        if labels.get(LABEL_INVOCATION_ID) != self.invocation_id:
+            raise RuntimeError(f"volume {vname} ownership mismatch: labels={labels}")
         self.tracked_volumes.append({"name": vname})
         return vname
 
@@ -265,12 +274,13 @@ class RunContext:
         return res.returncode == 0
 
     def _labeled_ids(self, kind: str):
+        flt = f"label={LABEL_INVOCATION_ID}={self.invocation_id}"
         if kind == "container":
-            cmd = ["docker", "ps", "-a", "--filter", f"label={LABEL_RUN_ID}={self.run_id}", "-q", "--no-trunc"]
+            cmd = ["docker", "ps", "-a", "--filter", flt, "-q", "--no-trunc"]
         elif kind == "network":
-            cmd = ["docker", "network", "ls", "--filter", f"label={LABEL_RUN_ID}={self.run_id}", "-q", "--no-trunc"]
+            cmd = ["docker", "network", "ls", "--filter", flt, "-q", "--no-trunc"]
         elif kind == "volume":
-            cmd = ["docker", "volume", "ls", "--filter", f"label={LABEL_RUN_ID}={self.run_id}", "-q"]
+            cmd = ["docker", "volume", "ls", "--filter", flt, "-q"]
         else:
             raise ValueError(kind)
         res = sh(cmd, check=False)
@@ -359,7 +369,9 @@ class RunContext:
 
         report = {
             "run_id": self.run_id,
-            "label": f"{LABEL_RUN_ID}={self.run_id}",
+            "invocation_id": self.invocation_id,
+            "ownership_label": f"{LABEL_INVOCATION_ID}={self.invocation_id}",
+            "run_label": f"{LABEL_RUN_ID}={self.run_id}",
             "tracked": {
                 "containers": self.tracked_containers,
                 "networks": self.tracked_networks,
@@ -380,7 +392,7 @@ class RunContext:
         (self.out_dir / "cleanup.json").write_text(json.dumps(report, indent=2) + "\n")
         if not report["ok"]:
             print(
-                f"CLEANUP FAILED for run_id={self.run_id}: "
+                f"CLEANUP FAILED for run_id={self.run_id} invocation_id={self.invocation_id}: "
                 + json.dumps({"verification": report["verification"], "errors": errors}, ensure_ascii=False),
                 file=sys.stderr,
                 flush=True,
@@ -1469,12 +1481,19 @@ def run_burst_c4_scenario(ctx: RunContext, fixtures: dict, run_label: str, round
             round_val_events = [e for e in cur_events if e.get("seq", 0) > prev_seq]
             val_summary = analyze_validate_events(round_val_events)
 
-            ev_before = (before_snap or {}).get("events") or {}
-            ev_after = (after_snap or mem_win.get("last_snapshot") or {}).get("events") or {}
-            ev_delta = {
-                k: ev_after.get(k, 0) - ev_before.get(k, 0)
-                for k in ("low", "high", "max", "oom", "oom_kill")
-            }
+            ev_before = (before_snap or {}).get("events") if isinstance(before_snap, dict) else None
+            ev_after_src = after_snap or mem_win.get("last_snapshot")
+            ev_after = ev_after_src.get("events") if isinstance(ev_after_src, dict) else None
+            ev_delta = {}
+            if isinstance(ev_before, dict) and isinstance(ev_after, dict):
+                for k in ("low", "high", "max", "oom", "oom_kill"):
+                    b_val = ev_before.get(k)
+                    a_val = ev_after.get(k)
+                    if (
+                        isinstance(b_val, int) and not isinstance(b_val, bool)
+                        and isinstance(a_val, int) and not isinstance(a_val, bool)
+                    ):
+                        ev_delta[k] = a_val - b_val
 
             final_statuses = [
                 (a["final"]["status"] if a and a.get("final") else "none") for a in per_acct
@@ -1706,13 +1725,103 @@ def run_resume_scenario(ctx: RunContext, fixtures: dict):
 # ---------------------------------------------------------------- acceptance evaluator
 
 
+def _is_nonneg_int(val):
+    return isinstance(val, int) and not isinstance(val, bool) and val >= 0
+
+
+def _is_pos_int(val):
+    return isinstance(val, int) and not isinstance(val, bool) and val > 0
+
+
+def _check_memory_limit(res, scenario, failures):
+    limits = res.get("container_limits")
+    if not isinstance(limits, dict):
+        failures.append({"scenario": scenario, "code": "memory_limit_missing_or_invalid", "detail": "container_limits missing"})
+        return None
+    cg_limits = limits.get("cgroup_limits")
+    raw_max = cg_limits.get("memory.max") if isinstance(cg_limits, dict) else None
+    parsed_max = None
+    if isinstance(raw_max, str) and raw_max.isdigit():
+        parsed_max = int(raw_max)
+    elif _is_pos_int(raw_max):
+        parsed_max = raw_max
+
+    if parsed_max is None:
+        failures.append({
+            "scenario": scenario,
+            "code": "memory_limit_missing_or_invalid",
+            "detail": f"cgroup memory.max={raw_max!r} (expected {MEM_LIMIT_BYTES})",
+        })
+    elif parsed_max != MEM_LIMIT_BYTES:
+        failures.append({
+            "scenario": scenario,
+            "code": "memory_limit_mismatch",
+            "detail": f"cgroup memory.max={parsed_max} != expected={MEM_LIMIT_BYTES}",
+        })
+
+    hc = limits.get("host_config")
+    hc_mem = hc.get("Memory") if isinstance(hc, dict) else None
+    if not _is_pos_int(hc_mem) or hc_mem != MEM_LIMIT_BYTES:
+        failures.append({
+            "scenario": scenario,
+            "code": "host_memory_limit_mismatch",
+            "detail": f"HostConfig.Memory={hc_mem!r} != expected={MEM_LIMIT_BYTES}",
+        })
+    return parsed_max
+
+
+def _check_memory_window(mem_win, mem_max, scenario, label, failures):
+    if not isinstance(mem_win, dict):
+        failures.append({"scenario": scenario, "code": "memory_samples_missing", "detail": f"{label}: memory_window missing"})
+        return
+    sample_count = mem_win.get("sample_count")
+    if not _is_pos_int(sample_count):
+        failures.append({
+            "scenario": scenario,
+            "code": "memory_samples_missing_or_zero",
+            "detail": f"{label}: sample_count={sample_count!r}",
+        })
+    peak_b = mem_win.get("peak_memory_current_bytes")
+    if not _is_pos_int(peak_b):
+        failures.append({
+            "scenario": scenario,
+            "code": "memory_peak_missing_or_zero",
+            "detail": f"{label}: peak_memory_current_bytes={peak_b!r}",
+        })
+        return
+    if mem_max is not None and peak_b >= mem_max:
+        failures.append({
+            "scenario": scenario,
+            "code": "memory_limit_reached",
+            "detail": f"{label}: peak={peak_b} >= max={mem_max}",
+        })
+
+
 def _check_memory_events(events, scenario, label, failures):
-    if not isinstance(events, dict):
-        failures.append({"scenario": scenario, "code": "missing_memory_events", "detail": label})
+    if not isinstance(events, dict) or len(events) == 0:
+        failures.append({
+            "scenario": scenario,
+            "code": "memory_events_missing_or_empty",
+            "detail": f"{label}: events={events!r}",
+        })
         return
     for key in ("max", "oom", "oom_kill"):
-        val = events.get(key, 0)
-        if val and val > 0:
+        if key not in events:
+            failures.append({
+                "scenario": scenario,
+                "code": "memory_event_key_missing",
+                "detail": f"{label}: missing memory.events.{key}",
+            })
+            continue
+        val = events[key]
+        if not _is_nonneg_int(val):
+            failures.append({
+                "scenario": scenario,
+                "code": "memory_event_value_invalid",
+                "detail": f"{label}: memory.events.{key}={val!r}",
+            })
+            continue
+        if val > 0:
             failures.append({
                 "scenario": scenario,
                 "code": f"memory_event_{key}",
@@ -1850,10 +1959,7 @@ def evaluate_acceptance(
 
     for name, res in sorted(results_by_name.items()):
         sc_failures = []
-        mem_max = MEM_LIMIT_BYTES
-        cg_lim = ((res.get("container_limits") or {}).get("cgroup_limits") or {}).get("memory.max")
-        if isinstance(cg_lim, str) and cg_lim.isdigit():
-            mem_max = int(cg_lim)
+        mem_max = _check_memory_limit(res, name, sc_failures)
 
         if res.get("stderr_errors"):
             sc_failures.append({"scenario": name, "code": "api_stderr_errors", "detail": res["stderr_errors"][:5]})
@@ -1865,9 +1971,7 @@ def evaluate_acceptance(
         if name.startswith("single-"):
             _check_container_state(res.get("container_state_after"), name, sc_failures)
             _check_memory_events((res.get("memory_after_window") or {}).get("events"), name, "after_window", sc_failures)
-            peak_b = (res.get("memory_window") or {}).get("peak_memory_current_bytes") or 0
-            if peak_b >= mem_max:
-                sc_failures.append({"scenario": name, "code": "memory_limit_reached", "detail": f"peak={peak_b} >= max={mem_max}"})
+            _check_memory_window(res.get("memory_window"), mem_max, name, "window", sc_failures)
             _check_photo_http_statuses(res.get("photos"), name, sc_failures, allow_interrupted_x=False)
             _check_integrity_and_quota(res, name, sc_failures)
 
@@ -1876,8 +1980,11 @@ def evaluate_acceptance(
             if res.get("container_died"):
                 sc_failures.append({"scenario": name, "code": "container_died_during_burst", "detail": str((res.get("failure_scene") or {}).get("container_inspect_state"))})
             _check_container_state(res.get("container_state_final"), name, sc_failures)
+            rounds_list = res.get("rounds") or []
+            if not rounds_list:
+                sc_failures.append({"scenario": name, "code": "empty_burst_rounds", "detail": "no rounds recorded"})
             confirmed_in_run = 0
-            for r in res.get("rounds") or []:
+            for r in rounds_list:
                 r_num = r.get("round")
                 if r.get("final_statuses") != [200, 200, 200, 200]:
                     sc_failures.append({"scenario": name, "code": "abnormal_http_status", "detail": f"round={r_num} statuses={r.get('final_statuses')}"})
@@ -1890,9 +1997,7 @@ def evaluate_acceptance(
                 _check_container_state(r.get("container_state"), name, sc_failures)
                 _check_memory_events((r.get("memory_after") or {}).get("events"), name, f"round_{r_num}", sc_failures)
                 _check_memory_events(r.get("memory_events_delta"), name, f"round_{r_num}_delta", sc_failures)
-                peak_b = (r.get("memory_window") or {}).get("peak_memory_current_bytes") or 0
-                if peak_b >= mem_max:
-                    sc_failures.append({"scenario": name, "code": "memory_limit_reached", "detail": f"round={r_num} peak={peak_b} >= max={mem_max}"})
+                _check_memory_window(r.get("memory_window"), mem_max, name, f"round_{r_num}", sc_failures)
                 vj = r.get("validate_jpeg") or {}
                 if any(not e.get("ok") for e in vj.get("exits") or []):
                     sc_failures.append({"scenario": name, "code": "validate_jpeg_error", "detail": f"round={r_num}"})
@@ -1910,9 +2015,7 @@ def evaluate_acceptance(
         elif name.startswith("resume-"):
             _check_container_state(res.get("container_state_after"), name, sc_failures)
             _check_memory_events((res.get("memory_after_window") or {}).get("events"), name, "after_window", sc_failures)
-            peak_b = (res.get("memory_window") or {}).get("peak_memory_current_bytes") or 0
-            if peak_b >= mem_max:
-                sc_failures.append({"scenario": name, "code": "memory_limit_reached", "detail": f"peak={peak_b} >= max={mem_max}"})
+            _check_memory_window(res.get("memory_window"), mem_max, name, "window", sc_failures)
             if res.get("all_completed") is not True:
                 sc_failures.append({"scenario": name, "code": "resume_incomplete", "detail": "all_completed is not True"})
             if res.get("all_resume_offsets_ok") is not True:
@@ -2046,11 +2149,12 @@ def main():
             for k, meta in manifest["fixtures"].items()
         }
 
-        net_meta = ctx.create_network()
         pg_vol = ctx.create_pg_volume()
+        net_meta = ctx.create_network()
 
         env_info = {
             "run_id": ctx.run_id,
+            "invocation_id": ctx.invocation_id,
             "api_port": ctx.api_port,
             "network": net_meta,
             "pg_volume": pg_vol,

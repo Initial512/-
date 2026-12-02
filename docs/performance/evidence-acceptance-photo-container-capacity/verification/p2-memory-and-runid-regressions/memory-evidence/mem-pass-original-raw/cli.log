@@ -1,0 +1,5 @@
+$ /Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-pass-original-raw --min-confirmed-rounds 5
+exit_code=0
+--- stdout ---
+{"passed": true, "failures": []}
+--- stderr ---

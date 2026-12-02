@@ -1,0 +1,33 @@
+{
+  "run_id": "dup-id-reg-01",
+  "invocation_id": "03bb621b0e80403ca46c14f509dc383a",
+  "ownership_label": "qingshi.acceptance.invocation_id=03bb621b0e80403ca46c14f509dc383a",
+  "run_label": "qingshi.acceptance.run_id=dup-id-reg-01",
+  "tracked": {
+    "containers": [],
+    "networks": [],
+    "volumes": [
+      {
+        "name": "qingshi-photo-cap-dup-id-reg-01-03bb621b-pgdata"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "volume",
+      "name": "qingshi-photo-cap-dup-id-reg-01-03bb621b-pgdata",
+      "exit": 0,
+      "stderr": ""
+    }
+  ],
+  "verification": {
+    "remaining_tracked_containers": [],
+    "remaining_tracked_networks": [],
+    "remaining_tracked_volumes": [],
+    "remaining_labeled_containers": [],
+    "remaining_labeled_networks": [],
+    "remaining_labeled_volumes": []
+  },
+  "errors": [],
+  "ok": true
+}

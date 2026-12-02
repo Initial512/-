@@ -1,0 +1,5 @@
+$ /Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/p2-memory-and-runid-regressions/memory-evidence/mem-fail-sample-zero --min-confirmed-rounds 5
+exit_code=1
+--- stdout ---
+{"passed": false, "failures": [{"scenario": "burst-nearcap-c4-run1", "code": "memory_samples_missing_or_zero", "detail": "round_5: sample_count=0"}, {"scenario": "burst-nearcap-c4-run1", "code": "memory_peak_missing_or_zero", "detail": "round_5: peak_memory_current_bytes=0"}, {"scenario": "single-common-c1", "code": "memory_samples_missing_or_zero", "detail": "window: sample_count=0"}, {"scenario": "single-common-c1", "code": "memory_peak_missing_or_zero", "detail": "window: peak_memory_current_bytes=0"}]}
+--- stderr ---

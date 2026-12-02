@@ -1,0 +1,73 @@
+{
+  "run_id": "dup-id-reg-01",
+  "invocation_id": "f977569e04134ef28f9c0798181a6648",
+  "ownership_label": "qingshi.acceptance.invocation_id=f977569e04134ef28f9c0798181a6648",
+  "run_label": "qingshi.acceptance.run_id=dup-id-reg-01",
+  "tracked": {
+    "containers": [
+      {
+        "id": "539422b858ae33e65803117a79fe37dbae6df4a6ae76821f057a0aed701d5738",
+        "name": "qingshi-photo-cap-dup-id-reg-01-db"
+      },
+      {
+        "id": "f2432e05da022f5676a8f16ef9b7dd16a0839f6026e658454071411b1934df35",
+        "name": "qingshi-photo-cap-dup-id-reg-01-setup-single-common-c1"
+      },
+      {
+        "id": "f222287d2fab7cd34046136cdccf5d86dd2b0beaa360f5bd9290180ea8384bda",
+        "name": "qingshi-photo-cap-dup-id-reg-01-api-single-common-c1"
+      },
+      {
+        "id": "b9f4dc416e250f72603e6ced990deef068298943a4bb7aade1e2626884dc0889",
+        "name": "qingshi-photo-cap-dup-id-reg-01-setup-burst-nearcap-c4-run1"
+      },
+      {
+        "id": "f85d6edf244bc554c6a8da9fb045f24ccaf5885f187a726d632a916c193715fa",
+        "name": "qingshi-photo-cap-dup-id-reg-01-api-burst-nearcap-c4-run1"
+      }
+    ],
+    "networks": [
+      {
+        "id": "e33623af1159e9694fd0648b222b70568ba7b5ab463e4ec44f15b971753ec902",
+        "name": "qingshi-photo-cap-dup-id-reg-01-net"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "qingshi-photo-cap-dup-id-reg-01-f977569e-pgdata"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "container",
+      "id": "539422b858ae33e65803117a79fe37dbae6df4a6ae76821f057a0aed701d5738",
+      "name": "qingshi-photo-cap-dup-id-reg-01-db",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "network",
+      "id": "e33623af1159e9694fd0648b222b70568ba7b5ab463e4ec44f15b971753ec902",
+      "name": "qingshi-photo-cap-dup-id-reg-01-net",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "volume",
+      "name": "qingshi-photo-cap-dup-id-reg-01-f977569e-pgdata",
+      "exit": 0,
+      "stderr": ""
+    }
+  ],
+  "verification": {
+    "remaining_tracked_containers": [],
+    "remaining_tracked_networks": [],
+    "remaining_tracked_volumes": [],
+    "remaining_labeled_containers": [],
+    "remaining_labeled_networks": [],
+    "remaining_labeled_volumes": []
+  },
+  "errors": [],
+  "ok": true
+}

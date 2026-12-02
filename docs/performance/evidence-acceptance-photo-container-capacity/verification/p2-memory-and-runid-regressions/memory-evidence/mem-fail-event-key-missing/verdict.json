@@ -1,0 +1,33 @@
+{
+  "run_id": null,
+  "passed": false,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": 8,
+  "scenario_checks": {
+    "burst-nearcap-c4-run1": {
+      "passed": false,
+      "failure_count": 2
+    },
+    "resume-verify-c1": {
+      "passed": false,
+      "failure_count": 1
+    }
+  },
+  "failures": [
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "memory_event_key_missing",
+      "detail": "round_4: missing memory.events.max"
+    },
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "memory_event_key_missing",
+      "detail": "round_4_delta: missing memory.events.oom"
+    },
+    {
+      "scenario": "resume-verify-c1",
+      "code": "memory_event_key_missing",
+      "detail": "after_window: missing memory.events.oom_kill"
+    }
+  ]
+}

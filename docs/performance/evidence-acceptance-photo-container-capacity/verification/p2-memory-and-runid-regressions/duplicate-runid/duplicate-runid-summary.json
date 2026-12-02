@@ -1,0 +1,52 @@
+{
+  "duplicate_run_id": "dup-id-reg-01",
+  "run1": {
+    "invocation_id": "f977569e04134ef28f9c0798181a6648",
+    "exit_code": 0,
+    "verdict_passed": true,
+    "confirmed_4_way_rounds": 2,
+    "pg_container_id": "539422b858ae33e65803117a79fe37dbae6df4a6ae76821f057a0aed701d5738",
+    "network_id": "e33623af1159e9694fd0648b222b70568ba7b5ab463e4ec44f15b971753ec902",
+    "pg_volume": "qingshi-photo-cap-dup-id-reg-01-f977569e-pgdata",
+    "intact_immediately_after_run2_exit": {
+      "pg_container_exists": true,
+      "pg_container_running": true,
+      "network_exists": true,
+      "pg_volume_exists": true
+    },
+    "post_run1_cleanup": {
+      "pg_container_absent": true,
+      "network_absent": true,
+      "pg_volume_absent": true,
+      "cleanup_ok": true
+    },
+    "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-p2-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-p2-20261202/workdir-run1 --out-dir /tmp/qingshi-photo-cap-p2-20261202/dup-out/run1-primary --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id dup-id-reg-01 --scenarios single-common,burst-c4 --single-count 2 --rounds 2 --min-confirmed-rounds 2"
+  },
+  "run2": {
+    "invocation_id": "03bb621b0e80403ca46c14f509dc383a",
+    "exit_code": 1,
+    "verdict_passed": false,
+    "failure_codes": [
+      "missing_scenario_result",
+      "runtime_exception"
+    ],
+    "reclaimed_own_resources": {
+      "tracked_volumes": [
+        "qingshi-photo-cap-dup-id-reg-01-03bb621b-pgdata"
+      ],
+      "all_tracked_volumes_absent": true,
+      "cleanup_ok": true,
+      "remaining_labeled_containers": [],
+      "remaining_labeled_networks": [],
+      "remaining_labeled_volumes": []
+    },
+    "command": "/usr/bin/python3 /tmp/qingshi-photo-cap-p2-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-p2-20261202/workdir-run2 --out-dir /tmp/qingshi-photo-cap-p2-20261202/dup-out/run2-duplicate-id --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id dup-id-reg-01 --scenarios single-common --single-count 1"
+  },
+  "post_host_check": {
+    "pre_host_volume_count": 9,
+    "post_host_volume_count": 9,
+    "any_owner_containers": [],
+    "any_owner_networks": [],
+    "any_owner_volumes": []
+  }
+}

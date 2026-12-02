@@ -216,7 +216,8 @@ ssh qingshiji-hk 'rm -rf /tmp/qingshi-photo-cap-20261202 && \
 | --- | --- |
 | `README.md` | 本验收报告、口径说明、单列对照与验收结论 |
 | `scripts/serve_probe.py` | 挂载进未改动 API 镜像的只读并发与 `validate_jpeg` 探针 |
-| `scripts/run_acceptance.py` | 隔离容器、显式 PostgreSQL 数据卷、2 ms cgroup 采样、4 并发齐发、通过标准判定（非零退出）与按 `run_id` 作用域清理核对驱动脚本 |
+| `scripts/run_acceptance.py` | 隔离容器、显式 PostgreSQL 数据卷、2 ms cgroup 采样、4 并发齐发、严格内存与通过标准判定（非零退出）及按 `invocation_id` 作用域清理核对驱动脚本 |
 | `raw/*` | 首轮完整实测原始证据（`api-build-*`、`environment.json`、`single-*`、`burst-nearcap-c4-run1.json`、`resume-verify-c1.json` 等共 12 个文件，与 `80f9e8b305d97c2e56dc868333e405b656862728` 逐字节一致） |
-| `verification/followup-regressions/` | 收尾回归核验报告、受控输入 CLI 回归（正常 + 4 组故障）与隔离 Linux 容器正常/故障/卷清理回归完整输出 |
+| `verification/followup-regressions/` | 首轮收尾回归核验报告、受控输入 CLI 回归与隔离 Linux 容器正常/故障/卷清理回归完整输出 |
+| `verification/p2-memory-and-runid-regressions/` | P2 修复回归核验：重复 `--run-id` 并发隔离实测与内存证据严格校验（7 组受控回归）完整输出 |
 | `SHA256SUMS` | 本归档目录全部文件 SHA-256 校验清单（含原始 `raw/` 逐字节校验值） |

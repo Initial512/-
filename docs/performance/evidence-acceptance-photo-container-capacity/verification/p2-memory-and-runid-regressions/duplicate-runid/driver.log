@@ -1,0 +1,12 @@
+Run 1 active: run_id=dup-id-reg-01 inv=f977569e pg=539422b858ae net=e33623af1159 vol=qingshi-photo-cap-dup-id-reg-01-f977569e-pgdata
+PASS Run 2 duplicate --run-id failed safely: exit=1 run2_inv=03bb621b run2_vol_reclaimed=qingshi-photo-cap-dup-id-reg-01-03bb621b-pgdata run1_intact={'pg_container_exists': True, 'pg_container_running': True, 'network_exists': True, 'pg_volume_exists': True}
+PASS Run 1 completed cleanly: exit=0 confirmed_4_way=2 run1_post_cleanup={'pg_container_absent': True, 'network_absent': True, 'pg_volume_absent': True, 'cleanup_ok': True}
+
+=== DUPLICATE --run-id REGRESSION PASSED ===
+{
+  "pre_host_volume_count": 9,
+  "post_host_volume_count": 9,
+  "any_owner_containers": [],
+  "any_owner_networks": [],
+  "any_owner_volumes": []
+}

@@ -1,0 +1,24 @@
+{
+  "run_id": null,
+  "passed": false,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": 8,
+  "scenario_checks": {
+    "burst-nearcap-c4-run1": {
+      "passed": false,
+      "failure_count": 2
+    }
+  },
+  "failures": [
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "memory_limit_mismatch",
+      "detail": "cgroup memory.max=1073741824 != expected=536870912"
+    },
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "host_memory_limit_mismatch",
+      "detail": "HostConfig.Memory=1073741824 != expected=536870912"
+    }
+  ]
+}

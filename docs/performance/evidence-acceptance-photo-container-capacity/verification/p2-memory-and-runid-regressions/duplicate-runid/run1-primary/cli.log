@@ -1,0 +1,14 @@
+$ /usr/bin/python3 /tmp/qingshi-photo-cap-p2-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-p2-20261202/workdir-run1 --out-dir /tmp/qingshi-photo-cap-p2-20261202/dup-out/run1-primary --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id dup-id-reg-01 --scenarios single-common,burst-c4 --single-count 2 --rounds 2 --min-confirmed-rounds 2
+exit_code=0
+--- stdout ---
+Run dup-id-reg-01: isolated PostgreSQL ready (vol=qingshi-photo-cap-dup-id-reg-01-f977569e-pgdata, net=qingshi-photo-cap-dup-id-reg-01-net, port=44151); alembic=0021
+
+=== Running single-common-c1 (2 measured + 1 warmup) ===
+  single-common-c1: ok=2/2 cgroup_sampled_peak=84.97 MiB final_p50=70.77 ms oom=False quota_exit=0
+
+=== Running burst-nearcap-c4-run1 (4 accounts x 2 rounds, nearcap 8.34 MB) ===
+  round 1: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=334.22 confirmed_4=True cgroup_sampled_peak=379.07 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+  round 2: statuses=[200, 200, 200, 200] val_enter=4 val_exit=4 max_conc_val=4 overlap_ms=366.443 confirmed_4=True cgroup_sampled_peak=403.76 MiB events_delta={'low': 0, 'high': 0, 'max': 0, 'oom': 0, 'oom_kill': 0} oom=False running=True
+
+=== Acceptance verdict: passed=True failures=0 ===
+--- stderr ---

@@ -1,0 +1,28 @@
+{
+  "run_id": null,
+  "passed": false,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": 8,
+  "scenario_checks": {
+    "burst-nearcap-c4-run1": {
+      "passed": false,
+      "failure_count": 1
+    },
+    "single-nearcap-c1": {
+      "passed": false,
+      "failure_count": 1
+    }
+  },
+  "failures": [
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "memory_samples_missing",
+      "detail": "round_3: memory_window missing"
+    },
+    {
+      "scenario": "single-nearcap-c1",
+      "code": "memory_samples_missing",
+      "detail": "window: memory_window missing"
+    }
+  ]
+}
