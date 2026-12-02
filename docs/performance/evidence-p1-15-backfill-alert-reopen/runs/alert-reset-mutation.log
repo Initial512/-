@@ -1,0 +1,42 @@
+--- src/features/records/DatePickerSheet.tsx.original	2026-12-02 12:46:30
++++ src/features/records/DatePickerSheet.tsx	2026-12-02 12:46:30
+@@ -46,7 +46,6 @@
+       setMonth({ y: p.y, m: p.m });
+       setChoice(initialDate);
+       setSlot('午餐');
+-      setBackfillError(null);
+     }
+   }
+   const min = firstDate ? parseIsoDate(firstDate) : null;
+
+> health-ai-app@0.4.9 test:ui
+> jest --config jest.config.cjs --runInBand --runTestsByPath __tests__/ui/album-backfill-overlay.test.tsx --testNamePattern=clears a visible unreached-meal alert --silent --verbose --reporters=default
+
+FAIL __tests__/ui/album-backfill-overlay.test.tsx (5.322 s)
+  ✕ AlbumBackfill clears a visible unreached-meal alert when closed and reopened without saving (690 ms)
+  ○ skipped closed AlbumBackfill renders DatePickerSheet zero times before and after opening while HomeCalendar stays isolated
+  ○ skipped AlbumBackfill with real usePhotoCapture handles open, unreached-today block, cancel, reopen reset, and confirm enqueue
+
+  ● AlbumBackfill clears a visible unreached-meal alert when closed and reopened without saving
+
+    expect(received).toBeNull()
+
+    Received: <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={[{"color": "#17243B", "flexShrink": 1, "fontSize": 16, "lineHeight": 24}, {"color": "#B83D45"}]}>这一餐的时间 18:30 还没到，暂时不能补记</Text>
+
+      328 |     await screen.findByText('补记日期与餐次');
+      329 |     expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(2);
+    > 330 |     expect(screen.queryByRole('alert')).toBeNull();
+          |                                         ^
+      331 |     expect(screen.getByRole('button', { name: /^11月4日.*今天$/, selected: true })).toBeOnTheScreen();
+      332 |     expect(screen.getByRole('button', { name: '午餐', selected: true })).toBeOnTheScreen();
+      333 |     await expectNoSubmission();
+
+      at Object.toBeNull (__tests__/ui/album-backfill-overlay.test.tsx:330:41)
+      at asyncGeneratorStep (../../p1-15-backfill-alert-reopen/health-ai-app/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../p1-15-backfill-alert-reopen/health-ai-app/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 2 skipped, 3 total
+Snapshots:   0 total
+Time:        5.446 s
+Jest exit code: 1

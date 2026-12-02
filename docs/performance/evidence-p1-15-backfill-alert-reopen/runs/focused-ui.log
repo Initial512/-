@@ -1,0 +1,13 @@
+
+> health-ai-app@0.4.9 test:ui
+> jest --config jest.config.cjs --runInBand --runTestsByPath __tests__/ui/album-backfill-overlay.test.tsx --testNamePattern=clears a visible unreached-meal alert --silent --verbose --reporters=default
+
+PASS __tests__/ui/album-backfill-overlay.test.tsx
+  ✓ AlbumBackfill clears a visible unreached-meal alert when closed and reopened without saving (282 ms)
+  ○ skipped closed AlbumBackfill renders DatePickerSheet zero times before and after opening while HomeCalendar stays isolated
+  ○ skipped AlbumBackfill with real usePhotoCapture handles open, unreached-today block, cancel, reopen reset, and confirm enqueue
+
+Test Suites: 1 passed, 1 total
+Tests:       2 skipped, 1 passed, 3 total
+Snapshots:   0 total
+Time:        1.279 s

@@ -1,0 +1,6 @@
+
+> health-ai-app@0.4.9 typecheck
+> tsc --noEmit
+
+Typecheck passed
+Targeted ESLint passed
