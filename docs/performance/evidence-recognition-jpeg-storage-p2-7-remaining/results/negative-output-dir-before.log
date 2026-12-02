@@ -1,0 +1,13 @@
+old_sha=e27f5f23922b2b646f46563132bf6b2d2a0eb677
+case=missing-parent-then-dotdot-outside
+argument=/tmp/qingshi-p27-output-negative.Hq4Ro0/missing/../outside-created
+exit=0
+output=/private/tmp/qingshi-p27-output-negative.Hq4Ro0/outside-created
+resolved_target=/tmp/qingshi-p27-output-negative.Hq4Ro0/outside-created
+resolved_exists=yes
+case=dangling-symlink-outside
+argument=/tmp/qingshi-p27-output-negative.Hq4Ro0/dangling
+exit=0
+output=/private/tmp/qingshi-p27-output-negative.Hq4Ro0/dangling-target
+resolved_target=/tmp/qingshi-p27-output-negative.Hq4Ro0/dangling-target
+resolved_exists=yes

@@ -1,0 +1,769 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="16" skipped="0" tests="16" time="3.855" timestamp="2026-12-02T10:17:55.501032+08:00" hostname="xiangnengzhedeMac-Mini.local"><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_int]" time="0.288"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10ddf04a0&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne0'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control'])
+case = 'description_int'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10dd61550&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_list]" time="0.199"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10dff29c0&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne1'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control'])
+case = 'description_list'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10e410e30&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[prepared-description_too_long]" time="0.197"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10dc0f2f0&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne2'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'description_too_long'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10efbeb40&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[prepared-mime_not_jpeg]" time="0.245"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10f0312e0&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne3'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'mime_not_jpeg'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10f1dbc50&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_uppercase]" time="0.217"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10f27eea0&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne4'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'sha256_uppercase'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10f38c6e0&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_not_hex]" time="0.173"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10f549f10&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne5'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'sha256_not_hex'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10efd8260&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_short]" time="0.177"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10da5a570&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne6'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'sha256_short'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10dadcf20&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[prepared-sha256_mismatch]" time="0.193"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10d9aff50&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne7'))
+path = namespace(name='prepared', events=['control', 'control', 'dispatch', 'open', 'control', 'control', 'control'])
+case = 'sha256_mismatch'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10de1c710&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[in_lock-description_int]" time="0.185"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10f4079b0&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne8'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control'])
+case = 'description_int'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10dd52e40&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[in_lock-description_list]" time="0.160"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10f615fd0&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne9'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control'])
+case = 'description_list'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10dbc33e0&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[in_lock-description_too_long]" time="0.161"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10db0af60&gt;, app=&lt;fastapi.applications.FastAPI object at ...vate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne10'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'description_too_long'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10da799a0&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[in_lock-mime_not_jpeg]" time="0.169"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10db08da0&gt;, app=&lt;fastapi.applications.FastAPI object at ...vate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne11'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'mime_not_jpeg'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10f071a60&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_uppercase]" time="0.216"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10f2f3a70&gt;, app=&lt;fastapi.applications.FastAPI object at ...vate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne12'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'sha256_uppercase'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10f35be60&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_not_hex]" time="0.236"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10f549760&gt;, app=&lt;fastapi.applications.FastAPI object at ...vate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne13'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'sha256_not_hex'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10f0339e0&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_short]" time="0.227"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10f0f9520&gt;, app=&lt;fastapi.applications.FastAPI object at ...vate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne14'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'sha256_short'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10dd63da0&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase><testcase classname="tests.test_recognition_jpeg_payload" name="test_malformed_jpeg_payload_never_sends_or_spends[in_lock-sha256_mismatch]" time="0.226"><failure message="Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10e3ed6d0&gt;, app=&lt;fastapi.applications.FastAPI object at ...vate/tmp/qingshi-p27-remaining-evidence/tmp/negative-prior-code-protocol-postgresql/test_malformed_jpeg_payload_ne15'))
+path = namespace(name='in_lock', events=['control', 'control', 'dispatch', 'control', 'open', 'control', 'control'])
+case = 'sha256_mismatch'
+
+    @pytest.mark.parametrize("case", MALFORMED_CASES)
+    def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa: F811
+        env = paid  # noqa: F811
+        sends(env, "recognition", 3)
+        rid, _ = submit(env)
+        env.now[0] += 1  # claim order: created_at, then a random id
+        good, good_body = submit(env)
+        if case == "image_column_text":
+            if env.engine.dialect.name == "postgresql":
+                pytest.skip("bytea cannot hold text; SQLite stores any type")
+            with env.engine.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE ai_payloads SET image = 'not-bytes' WHERE request_id = :r"
+                    ),
+                    {"r": rid},
+                )
+        else:
+            outer, _ = stored(env, rid)
+            change = malformed(env.queue.vault, rid, outer)[case]
+            with Session(env.engine) as db, db.begin():
+                row = db.get(AIPayload, rid)
+                for column, value in change.items():
+                    setattr(row, column, value)
+        before = ledger_snapshot(env), counters(env), consumed(env)
+        assert before[2] == 0
+        conn = FakeConnection(
+            FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+        )
+        worker = Worker(
+            env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+        )
+        path.events.clear()
+&gt;       unavailable(worker.run_one)
+
+tests/test_recognition_jpeg_payload.py:630: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+call = &lt;bound method Worker.run_one of &lt;app.worker.Worker object at 0x10de78590&gt;&gt;
+
+    def unavailable(call):
+&gt;       with pytest.raises(Fault) as caught:
+E       Failed: DID NOT RAISE &lt;class 'app.auth.Fault'&gt;
+
+tests/test_recognition_jpeg_payload.py:75: Failed</failure></testcase></testsuite></testsuites>

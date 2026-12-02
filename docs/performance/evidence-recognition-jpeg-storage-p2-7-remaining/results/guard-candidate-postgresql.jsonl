@@ -1,0 +1,12 @@
+{"db": "sqlite", "case": "tag_without_image", "refused": "drain", "jpeg_rows": 1}
+{"db": "sqlite", "case": "image_without_tag", "refused": "drain", "jpeg_rows": 1}
+{"db": "sqlite", "case": "writer_first", "downgrade_error": "database is locked", "waited_s": 5.21}
+{"db": "sqlite", "case": "writer_first_committed", "refused": "drain", "jpeg_rows": 1}
+{"db": "sqlite", "case": "migration_first", "writer_error": "database is locked"}
+{"db": "sqlite", "case": "drained", "legacy_dispatched": true}
+{"db": "postgresql", "case": "tag_without_image", "refused": "drain", "jpeg_rows": 1}
+{"db": "postgresql", "case": "image_without_tag", "refused": "drain", "jpeg_rows": 1}
+{"db": "postgresql", "case": "writer_first", "downgrade_error": "could not obtain lock on relation \"ai_payloads\"", "waited_s": 0.01}
+{"db": "postgresql", "case": "writer_first_committed", "refused": "drain", "jpeg_rows": 1}
+{"db": "postgresql", "case": "migration_first", "held": ["AccessShareLock", "AccessExclusiveLock"], "waiting": ["RowExclusiveLock"], "writer_error": "column \"image\" of relation \"ai_payloads\" does not exist"}
+{"db": "postgresql", "case": "drained", "legacy_dispatched": true}

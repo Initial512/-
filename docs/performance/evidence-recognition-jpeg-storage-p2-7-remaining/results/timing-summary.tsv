@@ -1,0 +1,8 @@
+image	dispatch_prior_ms	dispatch_new_ms	prepare_prior_ms	prepare_new_ms	samples	upstream_equal
+50KB	2.4	2.9	0.8	1.2	10	True
+200KB	3.7	5.0	1.5	3.1	10	True
+500KB	6.2	8.6	3.9	6.4	10	True
+1MB	9.5	14.6	7.0	12.1	10	True
+2MB	16.6	26.7	13.9	24.1	10	True
+3MB	22.7	34.5	20.1	31.6	10	True
+4.5MB	36.7	55.5	33.7	52.8	10	True

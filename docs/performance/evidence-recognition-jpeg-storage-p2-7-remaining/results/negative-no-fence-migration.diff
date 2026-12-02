@@ -1,0 +1,15 @@
+--- /private/tmp/qingshi-p27-remaining-evidence/src/new/backend/migrations/versions/0021_recognition_jpeg_payload.py	2026-12-01 22:40:11
++++ /private/tmp/qingshi-p27-remaining-evidence/src/no-fence/backend/migrations/versions/0021_recognition_jpeg_payload.py	2026-12-02 10:13:38
+@@ -29,10 +29,10 @@
+     # then fails on the dropped column.
+     dialect = op.get_bind().dialect.name
+     if dialect == "postgresql":
+-        op.execute("LOCK TABLE ai_payloads IN ACCESS EXCLUSIVE MODE NOWAIT")
++        pass  # fence removed for the negative control
+     else:
+         # A write opens the SQLite transaction and holds the database write lock.
+-        op.execute("UPDATE ai_payloads SET expires_at = expires_at WHERE 0 = 1")
++        pass  # fence removed for the negative control
+     remaining = (
+         op.get_bind()
+         .execute(

@@ -1,0 +1,13 @@
+candidate-sqlite exit=0 645 passed, 51 skipped, 7 warnings in 86.21s (0:01:26)
+candidate-postgresql exit=0 694 passed, 2 skipped, 7 warnings in 135.21s (0:02:15)
+negative-prior-code-guard-sqlite exit=1 1 failed, 1 skipped, 9 deselected, 1 warning in 0.67s
+negative-prior-code-malformed-sqlite exit=1 22 failed, 8 passed, 32 deselected, 2 warnings in 4.26s
+negative-no-fence-guard-sqlite exit=1 1 failed, 1 skipped, 9 deselected, 1 warning in 5.97s
+negative-prior-code-guard-postgresql exit=1 2 failed, 9 deselected, 1 warning in 0.87s
+negative-prior-code-malformed-postgresql exit=1 22 failed, 6 passed, 2 skipped, 32 deselected, 2 warnings in 5.95s
+negative-no-fence-guard-postgresql exit=1 2 failed, 9 deselected, 1 warning in 36.08s
+{"steps": 30, "result": "ok", "db": "sqlite"}
+{"steps": 33, "result": "ok", "db": "sqlite"}
+{"steps": 30, "result": "ok", "db": "postgresql+psycopg"}
+{"steps": 33, "result": "ok", "db": "postgresql+psycopg"}
+p27-rerun exit=0

@@ -1,0 +1,6 @@
+{"db": "sqlite", "case": "tag_without_image", "refused": "drain", "jpeg_rows": 1}
+{"db": "sqlite", "case": "image_without_tag", "refused": "drain", "jpeg_rows": 1}
+{"db": "sqlite", "case": "writer_first", "downgrade_error": "database is locked", "waited_s": 5.21}
+{"db": "sqlite", "case": "writer_first_committed", "refused": "drain", "jpeg_rows": 1}
+{"db": "postgresql", "case": "tag_without_image", "refused": "drain", "jpeg_rows": 1}
+{"db": "postgresql", "case": "image_without_tag", "refused": "drain", "jpeg_rows": 1}
