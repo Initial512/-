@@ -100,23 +100,34 @@ def cases_for(prompts, blank):
     ]
 
 
+@pytest.mark.parametrize(
+    "routing", ["AB", "AA", "BA"], ids=["paired", "same-prompt", "swapped-prompts"]
+)
 def test_recognition_prompt_ab_replay(
     env,  # noqa: F811
     tmp_path,
     caplog,
     baseline_food_system,
     monkeypatch,
+    routing,
 ):
     prompts = {"A": baseline_food_system, "B": BUNDLE["food_system"]}
+    expected_hashes = json.loads(
+        (ROOT / "tests/fixtures/recognition-prompt-ab-sha256.json").read_bytes()
+    )
+    assert {arm: digest(prompt.encode("utf-8")) for arm, prompt in prompts.items()} == (
+        expected_hashes
+    )
     assert len(prompts["B"].encode()) < len(prompts["A"].encode())
     caplog.set_level(logging.INFO, logger="qingshi.worker")
     key = str(key_file(tmp_path))
     blank = base64.b64decode(payload()["image"]["base64"])
     report = {"mode": "offline", "cases": [], "submissions": [], "worker": []}
     wire = {}
-    for index, (case, jpeg, labels, contents, finish, expected) in enumerate(
-        cases_for(prompts, blank)
-    ):
+    cases = cases_for(prompts, blank)
+    if routing != "AB":
+        cases = cases[:1]
+    for index, (case, jpeg, labels, contents, finish, expected) in enumerate(cases):
         sha = digest(jpeg)
         with Image.open(io.BytesIO(jpeg)) as picture:
             width, height = picture.size
@@ -132,7 +143,9 @@ def test_recognition_prompt_ab_replay(
         )
         bodies = {}
         for arm in "AB" if index % 2 == 0 else "BA":
-            content = contents["AB".index(arm)]
+            arm_index = "AB".index(arm)
+            actual_arm = routing[arm_index]
+            content = contents[arm_index]
             raw = completion("recognition")
             raw["choices"] = [
                 {"finish_reason": finish, "message": {"content": content}}
@@ -164,7 +177,7 @@ def test_recognition_prompt_ab_replay(
             assert submitted.status_code == 202
             request_id = submitted.json()["request_id"]
             with monkeypatch.context() as scoped:
-                scoped.setitem(BUNDLE, "food_system", prompts[arm])
+                scoped.setitem(BUNDLE, "food_system", prompts[actual_arm])
                 assert Worker(env.queue, provider).run_one()
             terminal = env.client.get(
                 "/v1/ai/operations/" + operation, headers=headers(env.tokens)
@@ -204,11 +217,17 @@ def test_recognition_prompt_ab_replay(
             assert (method, path) == ("POST", "/chat/completions")
             request_body = json.loads(request_bytes)
             prompt = request_body["messages"][0]["content"]
-            assert prompt == prompts[arm]
+            assert prompt == prompts[actual_arm]
+            prompt_hash = digest(prompt.encode("utf-8"))
+            assert (
+                event["food_system_sha256"]
+                == prompt_hash
+                == expected_hashes[actual_arm]
+            )
             wire[arm] = {
                 "systemChars": len(prompt),
                 "systemBytes": len(prompt.encode()),
-                "systemSha256": digest(prompt.encode()),
+                "systemSha256": prompt_hash,
             }
             assert request_body["model"] == "deepseek-flash"
             assert (
@@ -229,7 +248,7 @@ def test_recognition_prompt_ab_replay(
     assert len({row["requestId"] for row in report["submissions"]}) == len(
         report["submissions"]
     )
-    (tmp_path / "recognition-prompt-ab.json").write_text(
+    (tmp_path / f"recognition-prompt-{routing}.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
 

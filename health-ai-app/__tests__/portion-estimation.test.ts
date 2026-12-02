@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
@@ -229,6 +230,31 @@ test('不同组但精确指向同一区域与视觉线索时去重', () => {
   const result = estimate(candidate('水饺', 180, 300, evidence({ count: [8, 9] })),
     candidate('白色饺子', 180, 300, evidence({ count: [8, 9], group: 'extra' })));
   assert.equal(result.food_items.length, 1);
+});
+
+test('B 组提示词样例的同盘异组水饺只计 480 kcal，不同区域各计一份', () => {
+  const bundle = JSON.parse(readFileSync(new URL('../../backend/prompts/bundle.json', import.meta.url), 'utf8')) as { food_system: string };
+  const example = JSON.parse(bundle.food_system.split('\n').at(-1)!);
+  const [dumplings] = example.food_items;
+  const extra = { ...dumplings, portion: { ...dumplings.portion, group: 'extra' } };
+  const estimateWith = (duplicate: typeof extra) => {
+    const parsed = parseFoodRecognition(JSON.stringify({ ...example, food_items: [dumplings, duplicate] }),
+      { requirePortion: true });
+    assert.ok(parsed.ok);
+    return estimateRecognizedMeal(parsed.value);
+  };
+
+  const separate = estimateWith({ ...extra, portion: { ...extra.portion, region: '另一餐盘' } });
+  assert.deepEqual(separate.food_items.map(item => item.kcal), [480, 480]);
+
+  const samePlate = estimateWith(extra);
+  assert.deepEqual({
+    servings: samePlate.food_items.length,
+    kcal: samePlate.food_items.reduce((sum, item) => sum + (item.kcal ?? 0), 0),
+  }, { servings: 1, kcal: 480 });
+  assert.equal(samePlate.excluded_items?.find(item => item.portion.group === 'extra')?.portion.scope, 'duplicate');
+  assert.ok(dumplings.visual_evidence.trim().length >= 8);
+  assert.ok(example.excluded_items[0].visual_evidence.trim().length >= 8);
 });
 
 test('单件重量支持大型煎饺 600 g 时保留，异常偏低和单件单位冲突时重估', () => {

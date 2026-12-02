@@ -1,6 +1,6 @@
 # AI 识图提示词配对 A/B
 
-2026-12-02，北京时间。A 是开工时本地 `master` 的已提交版本 `d806af0b983abe0e5fef70e409de3a3ded49d378`。B 是 `codex/vision-prompt-ab` 上修改 [识图提示词](../../../backend/prompts/bundle.json) 的提交。从候选工作树运行 `git log -1 --format=%H -- backend/prompts/bundle.json` 可取得其完整 SHA。
+2026-12-02，北京时间。A 是开工时本地 `master` 的已提交版本 `d806af0b983abe0e5fef70e409de3a3ded49d378`。B 在 `codex/vision-prompt-ab` 的原候选 `47411d6ecef7de2c0fae87fa5d077475aaeed3d3` 上完成三项 P2 修复。从候选工作树运行 `git log -1 --format=%H -- backend/prompts/bundle.json` 可取得修后完整 SHA。[B 提示词](../../../backend/prompts/bundle.json)
 
 ## 真实 Provider 与真机
 
@@ -17,21 +17,32 @@
 
 | 静态项 | A | B | 差值 |
 |---|---:|---:|---:|
-| 系统提示词字符数 | 6,165 | 2,922 | −3,243（−52.6%） |
-| 系统提示词 UTF-8 字节数 | 9,359 | 4,874 | −4,485（−47.9%） |
+| 系统提示词字符数 | 6,165 | 2,997 | −3,168（−51.4%） |
+| 系统提示词 UTF-8 字节数 | 9,359 | 5,043 | −4,316（−46.1%） |
 | 完整 JSON 示例数 | 7 | 1 | −6 |
-| 同一水饺与蘸料示例的紧凑 JSON 字节数 | 948 | 809 | −139（−14.7%） |
+| 同一水饺与蘸料示例的紧凑 JSON 字节数 | 948 | 845 | −103（−10.9%） |
 
-B 合并重复的分组、份量与排除说明，要求证据字段用短语、避免重复描述，以一份完整示例保留主菜与排除项结构。保留整道菜及共享菜归属、饮料容量和标签格式、必需字段、无法可靠辨认时的 `unreliable_image` 与清晰无食物时的空结果。
+B 合并重复的分组、份量与排除说明，以一份完整示例保留主菜与排除项结构。P2 修复要求 `visual_evidence` 使用至少 8 字的短语，写出画面可见的位置、容器或外观，同一实物的区域和视觉证据使用相同措辞。整道菜及共享菜归属、饮料容量和标签格式、必需字段、无法可靠辨认时的 `unreliable_image` 与清晰无食物时的空结果沿用基线。
 
 按实际经过 Provider 适配器的请求体比较，遮去 `food_system` 后 A、B 每对相等。模型为 `deepseek-flash`，thinking 为 `disabled`，`max_tokens=2048`，JSON object 模式。客户端基线的最长边为 1,280 px、JPEG 质量为 0.7。离线同对使用逐字节相同的 JPEG。A/B 使用各自提示词的 SHA-256 区分，沿用 `food-portion-v8` 契约版本。
 
 - A 提示词 SHA-256 `34e36458617b6e68450dc6e7b4498c400797ee517bb708f74a2299700291cd45`
-- B 提示词 SHA-256 `88f8d3d135daa8a8c6e5169064080c1e4f16946743027221ca9d3d5e617f67f8`
+- 修后 B 提示词 SHA-256 `2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39`
+
+## P2 修前与修后
+
+| 检查 | 修前 | 修后 |
+|---|---|---|
+| 同盘异组水饺 | 2 份、960 kcal | 1 份、480 kcal。不同区域的同名菜各计一份，共 960 kcal |
+| 共享别名及预测换序 | 同一组菜名按顺序得到 1 或 2 个匹配 | 两种顺序均为 2 个匹配 |
+| 等量错认与漏认替换 | 只比较总量，遗漏退化 | 报告新增的具体菜名和次数。A 漏煎蛋、B 漏米饭时，B 新增漏认米饭 |
+| Provider 提示词与请求 ID | Worker 日志缺逐请求摘要，共用提示词和串组仍可计入配对 | 正常回放 8/8 对通过摘要核验。共用提示词、串组、摘要缺失和 ID 错配均排除受影响的配对 |
+
+Worker 从传给 Provider 的系统提示词正文计算 UTF-8 SHA-256，随 `worker_finished` 记录。离线回放同时从 HTTPS 替身收到的 POST 体独立重算摘要并核对日志。汇总按业务 ID 验证两组各自固定摘要。未到达 Worker 的提交和失败继续纳入原始计数。[修前后回归记录](raw/regression.txt) · [固定摘要](../../../backend/tests/fixtures/recognition-prompt-ab-sha256.json)
 
 ## 离线回放
 
-真实 ASGI 路由、队列、Worker 及 Provider 适配器接固定 HTTPS 回放，按 AB、BA 交替发送 8 对。每组的 8 个独立业务请求均与 Worker 日志对齐。结果用当前客户端解析器的 `requirePortion: true` 校验。
+真实 ASGI 路由、队列、Worker 及 Provider 适配器接固定 HTTPS 回放，按 AB、BA 交替发送 8 对。每组的 8 个独立业务请求均与 Worker 日志对齐并通过摘要核验。结果用当前客户端解析器的 `requirePortion: true` 校验。
 
 | 回放项 | A | B |
 |---|---:|---:|
@@ -41,7 +52,7 @@ B 合并重复的分组、份量与排除说明，要求证据字段用短语、
 | 结束原因 stop / length / 无响应 | 6 / 1 / 1 | 6 / 1 / 1 |
 | completionTokens / 提示词缓存命中次数 | 固定 20，7 / 7 | 固定 20，7 / 7 |
 
-4 个通过用例覆盖普通餐食、短字段与排除项、无法可靠识别和清晰空结果。其余 4 个用例故意注入故障。离线 Worker 原始毫秒值和固定用量见 [逐请求数据](raw/offline-requests.json)，可复算 [汇总](raw/offline-summary.json)。Jest 单独走相册入口到结果首帧的埋点，回放请求没有真机首帧。固定响应及本机计时仅用于契约回归。
+4 个通过用例覆盖普通餐食、简洁字段与排除项、无法可靠识别和清晰空结果。其余 4 个用例故意注入故障。Jest 单独走相册入口到结果首帧的埋点，回放请求没有真机首帧。固定响应及本机计时仅用于契约回归。[逐请求数据](raw/offline-requests.json) · [汇总](raw/offline-summary.json) · [共用提示词负控](raw/offline-same-prompt.json) · [串组负控](raw/offline-swapped-prompts.json)
 
 历史 wire golden 和一次性探针测试按原 manifest 在原始提示词上复跑。用候选提示词运行历史探针的回归验证了 manifest 不匹配时零次发送。旧 `backend/scripts/compatibility.mjs` 在 A、B 都引用了已删除的客户端请求构建文件，当前解析器和 11 个已存预期输出已直接校验。
 
@@ -67,8 +78,11 @@ trial_dir=$(mktemp -d)
   env -u QINGSHI_AUTH_TEST_DATABASE uv run pytest -q -ra
   env -u QINGSHI_AUTH_TEST_DATABASE uv run pytest -q --basetemp "$trial_dir/pytest" tests/test_recognition_prompt_ab.py
 )
-node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$evidence_dir/summarize.mjs" \
-  "$trial_dir"/pytest/test_recognition_prompt_ab_rep0/recognition-prompt-ab.json
+for replay in "$trial_dir"/pytest/test_recognition_prompt_ab_rep*/recognition-prompt-*.json; do
+  node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$evidence_dir/summarize.mjs" "$replay" \
+    > "$trial_dir/$(basename "$replay" .json)-summary.json"
+done
+node --test "$evidence_dir/summarize.test.mjs"
 (
   cd health-ai-app
   node --import ./__tests__/helpers/externalNetworkGuard.cjs --test \
@@ -90,7 +104,10 @@ for (const c of JSON.parse(readFileSync('backend/tests/fixtures.json', 'utf8')))
   assert.deepEqual(JSON.parse(JSON.stringify(result)), c.expected, c.name);
 }
 JS
+(cd "$evidence_dir" && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+  summarize.mjs raw/offline-requests.json | cmp - raw/offline-summary.json)
 (cd "$evidence_dir" && shasum -a 256 -c SHA256SUMS)
+git diff --check
 ```
 
 已记录 [回归结果](raw/regression.txt) 和 [实测采样与统计口径](live-protocol.md)。

@@ -1,22 +1,46 @@
-2026-12-02 Asia/Shanghai  Offline recognition contract regression
-A master d806af0b983abe0e5fef70e409de3a3ded49d378
-B compact food_system in codex/vision-prompt-ab
+2026-12-02 Asia/Shanghai  Offline P2 regression
+A baseline d806af0b983abe0e5fef70e409de3a3ded49d378
+B before 47411d6ecef7de2c0fae87fa5d077475aaeed3d3
+B revised on codex/vision-prompt-ab
 
-A backend SQLite  690 passed, 51 skipped (PostgreSQL-only), 0 failed
-A client Node  101 passed
-A client Jest  21 passed
-A client Jest timing with mocked gateway metadata  [info] recognition.timing {"prepareStartedMs":7,"photoPreparedMs":7,"postSentMs":7,"postAcknowledgedMs":7,"successObservedMs":509,"persistedMs":510,"resultFrameMs":522,"providerMs":321,"completionTokens":140,"promptCacheHitTokens":640}
-A legacy compatibility.mjs  ERR_MODULE_NOT_FOUND for removed visionRequest.ts
+Before, reproduced with the regression tests
+Deduplication: the original B example counted the same plate with different groups twice.
+  Actual { servings: 2, kcal: 960 }, expected { servings: 1, kcal: 480 }.
+Scoring: 4 targeted failures.
+  Shared alias with orders [主食, 米饭] / [米饭, 主食]: 1 / 2 matches.
+  The old summary reported 0 regressions for one-for-one wrong or missed dish replacements
+  and for a replacement involving repeated dish names.
+Prompt evidence: 5 summary failures and a missing digest assertion at the HTTPS seam.
+  The Worker event had no food_system_sha256 for the A POST.
+  The old summary accepted same-prompt, swapped-prompt and missing-digest pairs in timing.
+  An unmatched Worker request ID stopped the whole summary.
 
-B backend SQLite  692 passed, 51 skipped (PostgreSQL-only), 0 failed
-B client Node  101 passed
-B client Jest  21 passed
-B client Jest timing with mocked gateway metadata  [info] recognition.timing {"prepareStartedMs":9,"photoPreparedMs":9,"postSentMs":10,"postAcknowledgedMs":10,"successObservedMs":511,"persistedMs":511,"resultFrameMs":526,"providerMs":321,"completionTokens":140,"promptCacheHitTokens":640}
-B legacy compatibility.mjs  ERR_MODULE_NOT_FOUND for removed visionRequest.ts
+After, verified with the actual client parser and estimator
+Same plate, distinct groups: 1 serving, 480 kcal, second candidate scope duplicate.
+Separate regions with the same name: 2 servings, 480 kcal each.
+Shared alias in either model order: 2 matches.
+New wrong dish from equal-count replacement: 青菜.
+New missed dish when A misses 煎蛋 and B misses 米饭: 米饭.
+Repeated name counts distinguish newly wrong or missed occurrences.
+Complete-to-invalid JSON and a new unreliable-image mismatch remain regressions.
 
-B paired ASGI/Worker HTTPS replay and historical probe gate  2 passed
-B direct client parser/estimator replay of backend/tests/fixtures.json  11 cases passed
-B aggregation verification  failure categories, paired P50/P95 and percentages,
-  dish regression attribution and duplicate request rejection passed on offline data
-B Ruff  all changed Python test files passed
-Fixture and wire check  only backend bundle food_system differs, identical JPEG per pair
+After, verified at the Worker / HTTPS replay seam and by the summary
+Normal: 8 submitted pairs, 8 verified pairs, 16 Worker digests match captured POST content.
+Both posts actually use A: 1 submitted pair, 0 verified pairs.
+Both posts use the other arm: 1 submitted pair, 0 verified pairs.
+Missing digest: 0 verified pairs, the raw truncation remains counted.
+Wrong business ID: 0 verified pairs, the unmatched Worker ID is reported.
+No Worker on a timed-out submission: 0 verified pairs, submission and timeout stay counted.
+Live-shaped test input: the same verification rule excludes the affected pair.
+A 4/8 and B 4/8 complete JSON on the normal replay; injected failures are unchanged.
+
+Backend SQLite: 694 passed, 51 PostgreSQL-only skipped, 0 failed.
+Targeted backend replay and frozen probe: 4 passed.
+Client Node recognition / portion tests: 102 passed.
+Client Jest recognition UI to queue: 21 passed.
+Summary scoring and prompt evidence: 12 passed.
+Existing output fixtures via client parser and estimator: 11 passed.
+Ruff for changed Python files and git diff --check passed.
+A digest matches the original committed bundle. Non-prompt bundle entries match A.
+The previous compatibility.mjs import still targets the removed visionRequest.ts.
+Live provider and device A/B: 0 submissions in both arms.

@@ -6,6 +6,7 @@ import signal
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from pathlib import Path
 from time import monotonic_ns
 from uuid import uuid4
@@ -80,6 +81,12 @@ class Worker:
                 raise
             if not dispatched:
                 return self.queue.abort_unsent(request_id, fence, self.id)
+            prompt_evidence = {}
+            if kind == "recognition":
+                system = body["messages"][0]["content"]
+                prompt_evidence["food_system_sha256"] = sha256(
+                    system.encode("utf-8")
+                ).hexdigest()
             raw, failure = None, None
             provider_started = monotonic_ns()
             try:
@@ -112,6 +119,7 @@ class Worker:
                                 "event": "worker_finished",
                                 "request_id": request_id,
                                 "kind": kind,
+                                **prompt_evidence,
                                 "provider_latency_ms": provider_latency_ms,
                                 "provider_failed": failure is not None,
                                 "provider_error": failure.code

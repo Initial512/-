@@ -7,6 +7,10 @@ import { estimateRecognizedMeal } from '../../../health-ai-app/src/domain/recogn
 const data = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 assert(['live', 'offline'].includes(data.mode));
 const { cases, submissions, worker } = data;
+const expectedPromptSha256 = JSON.parse(readFileSync(new URL(
+  '../../../backend/tests/fixtures/recognition-prompt-ab-sha256.json', import.meta.url), 'utf8'));
+for (const arm of ['A', 'B']) assert.match(expectedPromptSha256[arm], /^[a-f0-9]{64}$/);
+assert.notEqual(expectedPromptSha256.A, expectedPromptSha256.B);
 const finite = Number.isFinite;
 const count = (rows, key) => rows.filter(row => row[key]).length;
 const ratio = (a, b) => b ? a / b : null;
@@ -36,14 +40,42 @@ function delta(a, b) {
 
 const normalize = name => name.normalize('NFKC').trim().toLowerCase();
 function score(labels, predictions) {
-  const remaining = [...labels];
-  const misidentified = [];
-  for (const name of predictions) {
-    const i = remaining.findIndex(aliases => aliases.some(alias => normalize(alias) === normalize(name)));
-    if (i >= 0) remaining.splice(i, 1);
-    else misidentified.push(name);
+  const dishes = [...predictions].sort();
+  const names = dishes.map(normalize);
+  const aliases = labels.map(label => new Set(label.map(normalize)));
+  const assigned = labels.map(() => -1);
+
+  // Reassign an earlier prediction when it can take another label.
+  function match(prediction, visited) {
+    for (const [index, label] of aliases.entries()) {
+      if (visited.has(index) || !label.has(names[prediction])) continue;
+      visited.add(index);
+      if (assigned[index] === -1 || match(assigned[index], visited)) {
+        assigned[index] = prediction;
+        return true;
+      }
+    }
+    return false;
   }
-  return { correct: labels.length - remaining.length, misidentified, missed: remaining.map(aliases => aliases[0]) };
+  for (const index of dishes.keys()) match(index, new Set());
+  const matched = new Set(assigned.filter(prediction => prediction !== -1));
+  return {
+    correct: matched.size,
+    misidentified: dishes.filter((_, index) => !matched.has(index)),
+    missed: labels.filter((_, index) => assigned[index] === -1).map(label => label[0]),
+  };
+}
+
+function addedNames(before, after) {
+  const remaining = new Map();
+  for (const name of before.map(normalize)) remaining.set(name, (remaining.get(name) ?? 0) + 1);
+  return after.filter(name => {
+    const key = normalize(name);
+    const available = remaining.get(key) ?? 0;
+    if (!available) return true;
+    remaining.set(key, available - 1);
+    return false;
+  });
 }
 
 indexBy(cases, 'id');
@@ -62,7 +94,7 @@ if (data.mode === 'live') {
 const backend = indexBy(worker, 'request_id');
 const byRequest = indexBy(submissions.filter(row => row.requestId !== null), 'requestId');
 indexBy(submissions, 'operationId');
-for (const id of backend.keys()) assert(byRequest.has(id), `Unmatched backend request ${id}`);
+const unmatchedWorkerRequestIds = [...backend.keys()].filter(id => !byRequest.has(id)).sort();
 assert(submissions.length <= cases.length * 2);
 
 const rows = submissions.map((submission, index) => {
@@ -80,10 +112,18 @@ const rows = submissions.map((submission, index) => {
   ));
   const event = backend.get(submission.requestId);
   if (event) assert(event.event === 'worker_finished' && event.kind === 'recognition');
+  const foodSystemSha256 = event?.food_system_sha256 ?? null;
+  let promptVerification = 'missing_worker';
+  if (event) {
+    if (!foodSystemSha256) promptVerification = 'missing_digest';
+    else promptVerification = foodSystemSha256 === expectedPromptSha256[arm] ? 'verified' : 'digest_mismatch';
+  }
   for (const value of [event?.provider_latency_ms, submission.resultFrameMs]) {
     assert(value == null || (finite(value) && value >= 0), 'Invalid timing');
   }
-  if (finite(submission.resultFrameMs)) assert(event?.final_state === 'succeeded', 'Unmatched result frame');
+  if (promptVerification === 'verified' && finite(submission.resultFrameMs)) {
+    assert(event.final_state === 'succeeded', 'Unmatched result frame');
+  }
   const result = event?.result;
   const finishReason = result?.finish_reason ?? null;
   const truncated = finishReason === 'length';
@@ -99,11 +139,12 @@ const rows = submissions.map((submission, index) => {
     ? [...recognition.food_items, ...unestimatedFoods(recognition)].map(item => item.display_name)
     : [];
   const usage = result?.usage;
-  if (finite(submission.providerMs) && finite(event?.provider_latency_ms)) {
+  if (promptVerification === 'verified' && finite(submission.providerMs) && finite(event.provider_latency_ms)) {
     assert.equal(submission.providerMs, event.provider_latency_ms, `Provider timing mismatch for ${submission.requestId}`);
   }
   return {
     caseId: photo.id, arm, operationId: submission.operationId, requestId: submission.requestId,
+    foodSystemSha256, promptVerification,
     providerMs: event?.provider_latency_ms ?? null, resultFrameMs: submission.resultFrameMs ?? null,
     completionTokens: usage?.completion_tokens ?? null, promptCacheHitTokens: usage?.prompt_cache_hit_tokens ?? null,
     promptCacheMissTokens: usage?.prompt_cache_miss_tokens ?? null, finishReason, workerState: event?.final_state ?? null,
@@ -115,29 +156,38 @@ const rows = submissions.map((submission, index) => {
   };
 });
 
+const submittedPairs = [...Map.groupBy(rows, row => row.caseId).values()]
+  .filter(pair => pair.length === 2);
+const validPairs = submittedPairs.filter(pair => pair.every(row => row.promptVerification === 'verified'))
+  .map(pair => pair.sort((a, b) => a.arm.localeCompare(b.arm)));
+
 function group(arm) {
-  const results = rows.filter(row => row.arm === arm);
+  const submitted = rows.filter(row => row.arm === arm);
+  const results = validPairs.map(pair => pair[arm === 'A' ? 0 : 1]);
   const correct = results.reduce((n, row) => n + row.correct, 0);
   const misidentified = results.reduce((n, row) => n + row.misidentified.length, 0);
   const missed = results.reduce((n, row) => n + row.missed.length, 0);
   const finishReasons = Object.create(null);
-  for (const row of results) {
+  for (const row of submitted) {
     const reason = row.finishReason ?? 'unavailable';
     finishReasons[reason] = (finishReasons[reason] ?? 0) + 1;
   }
   const hit = results.filter(row => finite(row.promptCacheHitTokens));
-  const complete = count(results, 'jsonComplete');
+  const complete = count(submitted, 'jsonComplete');
+  const promptVerification = { verified: 0, missing_worker: 0, missing_digest: 0, digest_mismatch: 0 };
+  for (const row of submitted) promptVerification[row.promptVerification]++;
   return {
-    submitted: results.length, withWorker: count(results, 'workerState'),
+    submitted: submitted.length, withWorker: submitted.length - promptVerification.missing_worker,
+    validPairedRequests: results.length, promptVerification,
     providerMs: percentiles(results.map(row => row.providerMs)),
     resultFrameMs: percentiles(results.map(row => row.resultFrameMs)),
     completionTokens: percentiles(results.map(row => row.completionTokens)), finishReasons,
     promptCache: { observed: hit.length, withHit: hit.filter(row => row.promptCacheHitTokens > 0).length },
     json: {
-      complete, rate: ratio(complete, results.length), timeout: count(results, 'timeout'),
-      providerTimeout: count(results, 'providerTimeout'), clientTimeout: count(results, 'clientTimeout'),
-      truncated: count(results, 'truncated'), invalidJson: count(results, 'invalidJson'),
-      validationFailed: count(results, 'validationFailed'), responseMissing: count(results, 'responseMissing'),
+      complete, rate: ratio(complete, submitted.length), timeout: count(submitted, 'timeout'),
+      providerTimeout: count(submitted, 'providerTimeout'), clientTimeout: count(submitted, 'clientTimeout'),
+      truncated: count(submitted, 'truncated'), invalidJson: count(submitted, 'invalidJson'),
+      validationFailed: count(submitted, 'validationFailed'), responseMissing: count(submitted, 'responseMissing'),
     },
     quality: { correct, misidentified, missed, accuracy: ratio(correct, correct + misidentified + missed),
       unreliableImageMismatches: count(results, 'unreliableImageMismatch') },
@@ -146,23 +196,24 @@ function group(arm) {
 
 const A = group('A');
 const B = group('B');
-const pairs = [...Map.groupBy(rows, row => row.caseId).values()]
-  .filter(pair => pair.length === 2)
-  .map(pair => pair.sort((a, b) => a.arm.localeCompare(b.arm)));
 
 function pairedLatency(key) {
-  const usable = pairs.filter(pair => pair.every(row => finite(row[key])));
+  const usable = validPairs.filter(pair => pair.every(row => finite(row[key])));
   const a = percentiles(usable.map(pair => pair[0][key]));
   const b = percentiles(usable.map(pair => pair[1][key]));
   return { A: a, B: b, deltaP50: delta(a.p50, b.p50), deltaP95: delta(a.p95, b.p95) };
 }
 
-const regressions = pairs.filter(([a, b]) => b.correct < a.correct ||
-  b.misidentified.length > a.misidentified.length || b.missed.length > a.missed.length ||
-  (b.unreliableImageMismatch && !a.unreliableImageMismatch) || (a.jsonComplete && !b.jsonComplete))
-  .map(([a, b]) => ({ caseId: a.caseId, A: a, B: b }));
+const regressions = validPairs.flatMap(([a, b]) => {
+  const newMisidentified = addedNames(a.misidentified, b.misidentified);
+  const newMissed = addedNames(a.missed, b.missed);
+  const regressed = b.correct < a.correct || newMisidentified.length || newMissed.length ||
+    (b.unreliableImageMismatch && !a.unreliableImageMismatch) || (a.jsonComplete && !b.jsonComplete);
+  return regressed ? [{ caseId: a.caseId, A: a, B: b, newMisidentified, newMissed }] : [];
+});
 console.log(JSON.stringify({
-  mode: data.mode, plannedPairs: cases.length, submittedPairs: pairs.length,
+  mode: data.mode, expectedPromptSha256, plannedPairs: cases.length,
+  submittedPairs: submittedPairs.length, validPairs: validPairs.length, unmatchedWorkerRequestIds,
   A, B, paired: { providerMs: pairedLatency('providerMs'), resultFrameMs: pairedLatency('resultFrameMs') },
   regressions, rows,
 }, null, 2));
