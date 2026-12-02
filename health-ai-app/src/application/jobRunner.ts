@@ -35,6 +35,7 @@ import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRe
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
 import { markRecognitionTiming, settleRecognitionTiming } from './recognitionTiming.ts';
+import { abortQueuedUploads, beginUploadPost, endUploadPost, prepareJobUpload } from './queuedUpload.ts';
 
 export interface RunOptions {
   trigger?: string;
@@ -69,10 +70,12 @@ type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: Err
 const jobControllers = new Map<string, { mealId: string; controller: AbortController }>();
 
 export function abortMealJobs(mealId: string): void {
+  abortQueuedUploads(mealId);
   for (const entry of jobControllers.values()) if (entry.mealId === mealId) entry.controller.abort();
 }
 
 export function abortAllJobs(): void {
+  abortQueuedUploads();
   for (const entry of jobControllers.values()) entry.controller.abort();
 }
 
@@ -116,7 +119,7 @@ function enqueue(work: () => Promise<RunSummary>, settle: () => void): Promise<R
     if (isMaintenanceActive()) { settle(); return { ...emptySummary(), stopReason: 'busy' as const }; }
     let started: Promise<RunSummary>;
     try { started = withLocalActivity(work); } catch (error) { settle(); throw error; }
-    activeRun = started.finally(() => { activeRun = null; settle(); });
+    activeRun = started.finally(() => { endUploadPost(); activeRun = null; settle(); });
     return activeRun;
   });
   tail = run.catch(() => undefined);
@@ -362,9 +365,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         notifyRecordsChanged(scoped, job.mealId);
         return { ...summary, processed: 1, failed: 1 };
       }
-      markRecognitionTiming(timingDb, job.jobId, 'prepareStarted');
-      const image = await deps.prepareImage(deps.files.toUri(job.relativePath));
-      markRecognitionTiming(timingDb, job.jobId, 'photoPrepared');
+      const image = await prepareJobUpload(deps, timingDb, job, identity);
       if (image.base64.length > UPLOAD_MAX_BASE64_CHARS) {
         await fail(deps, job, 'payload_too_large', '图片超过上传限制', {}, true);
         notifyRecordsChanged(scoped, job.mealId);
@@ -392,6 +393,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
           sending = gateway.submit(job.jobId, image.base64, image.sha256, job.userDescription,
             job.isAppend ? 'append' : job.userDescription ? 'correction' : 'initial');
           void sending.catch(() => undefined);
+          beginUploadPost(timingDb, job.jobId, identity, scoped.signal);
           return true;
         });
         if (started !== 'started' || !sending) {
