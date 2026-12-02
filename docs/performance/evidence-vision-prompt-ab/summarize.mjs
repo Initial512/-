@@ -94,7 +94,6 @@ if (data.mode === 'live') {
 const backend = indexBy(worker, 'request_id');
 const enqueuedByOperation = indexBy(enqueued, 'operation_id');
 const enqueuedByRequest = indexBy(enqueued, 'request_id');
-indexBy(submissions.filter(row => row.requestId !== null), 'requestId');
 const submittedByOperation = indexBy(submissions, 'operationId');
 const unmatchedWorkerRequestIds = [...backend.keys()]
   .filter(id => !submittedByOperation.has(enqueuedByRequest.get(id)?.operation_id)).sort();
@@ -113,11 +112,13 @@ const rows = submissions.map((submission, index) => {
   assert(Array.isArray(photo.labels) && photo.labels.every(
     aliases => Array.isArray(aliases) && aliases.length > 0 && aliases.every(alias => typeof alias === 'string' && alias.trim()),
   ));
+  const { requestId } = submission;
+  assert(requestId === null || (typeof requestId === 'string' && requestId.length > 0), 'Missing requestId');
   const enqueuedRequestId = enqueuedByOperation.get(submission.operationId)?.request_id ?? null;
   let enqueueVerification = 'verified';
   if (enqueuedRequestId === null) enqueueVerification = 'missing_enqueue';
-  else if (submission.requestId === null) enqueueVerification = 'missing_client_request_id';
-  else if (enqueuedRequestId !== submission.requestId) enqueueVerification = 'request_id_mismatch';
+  else if (requestId === null) enqueueVerification = 'missing_client_request_id';
+  else if (enqueuedRequestId !== requestId) enqueueVerification = 'request_id_mismatch';
 
   // Attribute raw Worker outcomes by the server's mapping, including invalid pairs.
   const event = backend.get(enqueuedRequestId);
@@ -151,10 +152,10 @@ const rows = submissions.map((submission, index) => {
     : [];
   const usage = result?.usage;
   if (promptVerification === 'verified' && finite(submission.providerMs) && finite(event.provider_latency_ms)) {
-    assert.equal(submission.providerMs, event.provider_latency_ms, `Provider timing mismatch for ${submission.requestId}`);
+    assert.equal(submission.providerMs, event.provider_latency_ms, `Provider timing mismatch for ${requestId}`);
   }
   return {
-    caseId: photo.id, arm, operationId: submission.operationId, requestId: submission.requestId,
+    caseId: photo.id, arm, operationId: submission.operationId, requestId,
     enqueuedRequestId, enqueueVerification, foodSystemSha256, promptVerification,
     providerMs: event?.provider_latency_ms ?? null, resultFrameMs: submission.resultFrameMs ?? null,
     completionTokens: usage?.completion_tokens ?? null, promptCacheHitTokens: usage?.prompt_cache_hit_tokens ?? null,

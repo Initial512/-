@@ -48,10 +48,11 @@ Worker 从传给 Provider 的系统提示词正文计算 UTF-8 SHA-256，随 `wo
 |---|---|---|
 | 正常回放 | 8 对 | 8 对，A 4/8、B 4/8，B − A 为 0 个百分点 |
 | A 组两张图互换业务 ID，摘要均正确 | 8 对入选 | 6 对入选，报告两条具体错配 |
+| 第二张 A 图重复上报第一张的业务 ID | `292447c` 报 `Duplicate requestId`，整批退出 | 7 对入选，只报告第二张错配。版本完整率两组各 3/7，全量各 4/8 |
 | 两组实际使用 A | 0 对入选，仅有全量 B 1/1 | 版本 B 为 0/0、不可计算，全量 B 仍为 1/1 |
 | 正确配对混入错组和超时 | 仅有全量 A 4/8、B 3/8 | 版本 A 3/7、B 2/7，B − A 为 −14.29 个百分点。全量仍记录错组和每组 1 次超时 |
 
-缺少入队记录或 Worker 完成记录的提交保留在全量统计。完整响应仍由客户端必需字段校验，`length` 截断单独记为失败。[修前后数据与具体错配](raw/enqueue-json-review.json) · [回归记录](raw/regression.txt)
+缺少入队记录或 Worker 完成记录的提交保留在全量统计。完整响应仍由客户端必需字段校验，`length` 截断单独记为失败。[入队与完整率证据](raw/enqueue-json-review.json) · [重复客户端 ID 修前后证据](raw/duplicate-client-id-review.json) · [回归记录](raw/regression.txt)
 
 ## 离线回放
 
@@ -126,4 +127,4 @@ JS
 git diff --check
 ```
 
-已记录 [回归结果](raw/regression.txt) 和 [实测采样与统计口径](live-protocol.md)。
+可从候选根目录用 `node --test --test-name-pattern '第二张 A 图重复' docs/performance/evidence-vision-prompt-ab/summarize.test.mjs` 单独复跑重复客户端 ID 的反例。[回归结果](raw/regression.txt) · [实测采样与统计口径](live-protocol.md)

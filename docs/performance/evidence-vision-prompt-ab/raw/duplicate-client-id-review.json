@@ -1,0 +1,130 @@
+{
+  "beforeSha": "292447c66aec6dd6de5cbbc0c47b5a2fe0f5cf7d",
+  "sourceReplay": "offline-requests.json",
+  "sourceReplaySha256": "d81404f8b0a693435abaca7529d41ba15259f873fcec9b102c03eb2e592e07c3",
+  "changedSubmission": {
+    "caseId": "compact-example",
+    "arm": "A",
+    "operationId": "692dfa24-767c-46f4-a579-d7f61ca256f7",
+    "requestIdBefore": "39779439-fb80-4f4e-ab9e-43ee1654568c",
+    "requestIdAfter": "1dc411f6-e6ca-4eef-bb1e-c6805d9eced3"
+  },
+  "before": {
+    "exitCode": 1,
+    "error": "Duplicate requestId: 1dc411f6-e6ca-4eef-bb1e-c6805d9eced3"
+  },
+  "after": {
+    "exitCode": 0,
+    "submittedPairs": 8,
+    "validPairs": 7,
+    "pairedJson": {
+      "A": {
+        "complete": 3,
+        "denominator": 7,
+        "rate": 0.42857142857142855
+      },
+      "B": {
+        "complete": 3,
+        "denominator": 7,
+        "rate": 0.42857142857142855
+      },
+      "deltaComplete": 0,
+      "deltaPercentagePoints": 0
+    },
+    "enqueueMismatches": [
+      {
+        "caseId": "compact-example",
+        "arm": "A",
+        "operationId": "692dfa24-767c-46f4-a579-d7f61ca256f7",
+        "requestId": "1dc411f6-e6ca-4eef-bb1e-c6805d9eced3",
+        "enqueuedRequestId": "39779439-fb80-4f4e-ab9e-43ee1654568c"
+      }
+    ],
+    "unmatchedWorkerRequestIds": [],
+    "raw": {
+      "A": {
+        "submitted": 8,
+        "complete": 4,
+        "rate": 0.5,
+        "timeout": 1,
+        "providerTimeout": 1,
+        "clientTimeout": 0,
+        "truncated": 1,
+        "invalidJson": 1,
+        "validationFailed": 1,
+        "responseMissing": 1
+      },
+      "B": {
+        "submitted": 8,
+        "complete": 4,
+        "rate": 0.5,
+        "timeout": 1,
+        "providerTimeout": 1,
+        "clientTimeout": 0,
+        "truncated": 1,
+        "invalidJson": 1,
+        "validationFailed": 1,
+        "responseMissing": 1
+      }
+    }
+  },
+  "freshReplay": {
+    "validPairs": 8,
+    "pairedJson": {
+      "A": {
+        "complete": 4,
+        "denominator": 8,
+        "rate": 0.5
+      },
+      "B": {
+        "complete": 4,
+        "denominator": 8,
+        "rate": 0.5
+      },
+      "deltaComplete": 0,
+      "deltaPercentagePoints": 0
+    },
+    "raw": {
+      "A": {
+        "submitted": 8,
+        "complete": 4,
+        "rate": 0.5,
+        "timeout": 1,
+        "providerTimeout": 1,
+        "clientTimeout": 0,
+        "truncated": 1,
+        "invalidJson": 1,
+        "validationFailed": 1,
+        "responseMissing": 1
+      },
+      "B": {
+        "submitted": 8,
+        "complete": 4,
+        "rate": 0.5,
+        "timeout": 1,
+        "providerTimeout": 1,
+        "clientTimeout": 0,
+        "truncated": 1,
+        "invalidJson": 1,
+        "validationFailed": 1,
+        "responseMissing": 1
+      }
+    },
+    "samePromptValidPairs": 0,
+    "swappedPromptsValidPairs": 0
+  },
+  "duplicateServerEvidence": {
+    "enqueueOperation": {
+      "exitCode": 1,
+      "error": "Duplicate operation_id"
+    },
+    "enqueueRequest": {
+      "exitCode": 1,
+      "error": "Duplicate request_id"
+    },
+    "workerRequest": {
+      "exitCode": 1,
+      "error": "Duplicate request_id"
+    }
+  }
+}

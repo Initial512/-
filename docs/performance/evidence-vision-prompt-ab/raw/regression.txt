@@ -83,3 +83,23 @@ Client Jest recognition UI to queue: 21 passed.
 Summary alignment, completeness, scoring and digest controls: 16 passed.
 Changed Python test Ruff and git diff --check passed.
 Live A/B submissions in this follow-up: 0.
+
+2026-12-02 Asia/Shanghai  Repeated client request ID follow-up
+Before 292447c66aec6dd6de5cbbc0c47b5a2fe0f5cf7d
+
+The second A image reported the first A image's requestId. Both operation IDs,
+the server enqueue rows and the Worker logs were identical to the normal replay.
+Before: Duplicate requestId, exit code 1, no summary.
+After: exit code 0, one mismatch for compact-example A, seven of eight valid pairs.
+A and B each had 3/7 complete paired JSON and 4/8 complete raw JSON.
+Each arm retained eight raw submissions and one timeout, truncation,
+invalid JSON and required-field failure each.
+Duplicate server enqueue operation IDs, enqueue request IDs and Worker request IDs
+still fail validation.
+
+Fresh backend replay and frozen probe: 4 passed.
+Fresh normal replay: eight valid pairs, A 4/8 and B 4/8 complete paired JSON.
+Fresh same-prompt and swapped-prompt controls: zero valid pairs.
+Summary regressions: 17 passed, including same-arm ID swaps, same prompt and mixed timeouts.
+Archive checksums and git diff --check passed.
+Live A/B submissions in this follow-up: 0.

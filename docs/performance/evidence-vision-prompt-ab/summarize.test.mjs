@@ -201,6 +201,43 @@ test('同组两张不同照片交换客户端业务 ID 时仅排除这两对', t
   assert.equal(report.B.json.complete, 4);
 });
 
+test('第二张 A 图重复上报第一张的业务 ID 时只排除第二对', t => {
+  const normal = summarize(t, replay);
+  assert.equal(normal.validPairs, 8);
+  const data = structuredClone(replay);
+  const [first, second] = data.submissions.filter(row => row.arm === 'A');
+  assert.notEqual(first.jpegSha256, second.jpegSha256);
+  const enqueued = data.enqueued.find(row => row.operation_id === second.operationId);
+  assert.equal(second.requestId, enqueued.request_id);
+  second.requestId = first.requestId;
+
+  const report = summarize(t, data);
+  assert.equal(report.submittedPairs, 8);
+  assert.equal(report.validPairs, 7);
+  assert.deepEqual(report.enqueueMismatches, [{
+    caseId: second.caseId, arm: 'A', operationId: second.operationId,
+    requestId: first.requestId, enqueuedRequestId: enqueued.request_id,
+  }]);
+  assert.deepEqual(report.unmatchedWorkerRequestIds, []);
+  const a1 = report.rows.find(row => row.operationId === first.operationId);
+  const a2 = report.rows.find(row => row.operationId === second.operationId);
+  assert.equal(a1.promptVerification, 'verified');
+  assert.equal(a2.enqueueVerification, 'request_id_mismatch');
+  assert.equal(a2.foodSystemSha256, expectedSha256.A);
+  assert.equal(a2.correct, normal.rows.find(row => row.operationId === second.operationId).correct);
+  for (const arm of ['A', 'B']) {
+    assert.equal(report[arm].submitted, 8);
+    assert.equal(report[arm].withWorker, 8);
+    assert.equal(report.paired.providerMs[arm].n, 7);
+    assert.deepEqual(report[arm].json, normal[arm].json);
+  }
+  assert.deepEqual(report.paired.json, {
+    A: { complete: 3, denominator: 7, rate: 3 / 7 },
+    B: { complete: 3, denominator: 7, rate: 3 / 7 },
+    deltaComplete: 0, deltaPercentagePoints: 0,
+  });
+});
+
 test('缺少服务端入队记录时不凭客户端 ID 采信 Worker，保留原始提交', t => {
   const data = firstPair();
   const [submitted] = data.submissions;
