@@ -1,0 +1,28 @@
+server_clock_utc=2026-12-02T06:51:39.964779499Z
+role=primary
+live_reset_events=0
+generation=1
+health_records=1
+reset_receipts=0
+isolated_listener_uses_acceptance_gate_config=true
+acceptance_gate_process_running=true
+reset_route_empty_post_status=422
+reset_route_empty_post_code=invalid_reset_fixture_request
+{"stamp": "2026-12-02T06:45:35.635512383Z", "method": "GET", "path": "/v1/sync/consent", "status": 200}
+{"stamp": "2026-12-02T06:45:35.952947899Z", "method": "POST", "path": "/v1/sync/pull", "status": 200}
+{"stamp": "2026-12-02T06:45:50.665678445Z", "method": "GET", "path": "/v1/sync/consent", "status": 200}
+{"stamp": "2026-12-02T06:45:50.990581080Z", "method": "POST", "path": "/v1/sync/pull", "status": 200}
+{"stamp": "2026-12-02T06:45:55.742579775Z", "method": "GET", "path": "/v1/sync/consent", "status": 200}
+{"stamp": "2026-12-02T06:45:56.055499602Z", "method": "POST", "path": "/v1/sync/pull", "status": 200}
+{"stamp": "2026-12-02T06:46:11.014555349Z", "method": "GET", "path": "/v1/sync/consent", "status": 200}
+{"stamp": "2026-12-02T06:46:11.340838929Z", "method": "POST", "path": "/v1/sync/pull", "status": 200}
+{"stamp": "2026-12-02T06:46:16.039219159Z", "method": "GET", "path": "/v1/sync/consent", "status": 200}
+{"stamp": "2026-12-02T06:46:16.355905132Z", "method": "POST", "path": "/v1/sync/pull", "status": 200}
+{"stamp": "2026-12-02T06:46:37.420967730Z", "method": "GET", "path": "/v1/sync/consent", "status": 200}
+{"stamp": "2026-12-02T06:46:37.773799964Z", "method": "POST", "path": "/v1/sync/pull", "status": 200}
+{"stamp": "2026-12-02T06:47:08.118460335Z", "method": "GET", "path": "/v1/sync/consent", "status": 200}
+{"stamp": "2026-12-02T06:47:08.449451236Z", "method": "POST", "path": "/v1/sync/pull", "status": 200}
+{"stamp": "2026-12-02T06:48:08.760717780Z", "method": "GET", "path": "/v1/sync/consent", "status": 200}
+{"stamp": "2026-12-02T06:48:09.068507676Z", "method": "POST", "path": "/v1/sync/pull", "status": 200}
+{"stamp": "2026-12-02T06:50:09.405619308Z", "method": "GET", "path": "/v1/sync/consent", "status": 200}
+{"stamp": "2026-12-02T06:50:09.729043358Z", "method": "POST", "path": "/v1/sync/pull", "status": 200}

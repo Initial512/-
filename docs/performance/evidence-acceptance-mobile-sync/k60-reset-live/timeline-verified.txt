@@ -1,0 +1,10 @@
+operation_id=81cd1245-a05a-4d61-8ffb-4cd62cd09bf0
+server_429_at=2026-12-02T14:52:37.401+08:00
+device_429_handled=2026-12-02T14:52:37.429+08:00
+device_retry_deadline=2026-12-02T14:53:07.429+08:00
+server_retry_received=2026-12-02T14:53:08.010+08:00
+server_retry_response=2026-12-02T14:53:08.027+08:00
+server_minus_device_deadline_raw_ms=581
+same_server_clock_margin_ms=609
+device_completion=2026-12-02T14:53:08.802+08:00
+after_success_observed_ms=61374

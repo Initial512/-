@@ -1,0 +1,2 @@
+{"error": {"code": "invalid_reset_fixture_request"}}
+http_code=422 ssl_verify_result=0

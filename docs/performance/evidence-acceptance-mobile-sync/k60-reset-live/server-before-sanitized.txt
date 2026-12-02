@@ -1,0 +1,6 @@
+server_clock_utc=2026-12-02T06:44:30.253506403Z
+role=primary
+live_reset_events=0
+generation=1
+health_records=1
+reset_receipts=0

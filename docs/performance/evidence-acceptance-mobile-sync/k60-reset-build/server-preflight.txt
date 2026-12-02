@@ -1,0 +1,6 @@
+schema=0021
+primary_ready=true
+primary_generation=1
+primary_records=1
+reset_events=0
+reset_receipts=0

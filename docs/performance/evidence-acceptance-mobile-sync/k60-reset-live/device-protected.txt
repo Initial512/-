@@ -1,0 +1,2 @@
+user=0 CE=ce-0 DE=de-0 installed=true enabled=3
+user=12 CE=ce-12 DE=de-12 installed=true enabled=3

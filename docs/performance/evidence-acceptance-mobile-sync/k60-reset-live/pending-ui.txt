@@ -1,0 +1,54 @@
+2026-12-02T06:45:51.106+00:00
+154,250 Button true 返回通用设置
+825,250 View true 云同步
+703,495 TextView true 同步状态
+1237,495 TextView true 同步中
+720,698 Button false 立即同步
+797,698 TextView true 立即同步
+693,875 TextView true 开启云同步
+693,956 TextView true 关闭会撤回账号授权，已有数据会保留。
+1228,912 Switch true 开启云同步
+748,1126 View true K60 验收
+720,1287 Button true 删除全部云端及设备数据
+752,1287 TextView true 删除全部云端及设备数据
+154,250 Button true 返回设置
+825,250 View true 通用设置
+720,495 Button true 云同步，已同步
+657,495 TextView true 云同步
+1146,495 TextView true 已同步
+720,698 Button true 清除缓存，0 B
+692,698 TextView true 清除缓存
+1181,698 TextView true 0 B
+154,250 Button true 返回我的
+825,250 View true 设置
+748,418 View true 账号
+797,541 TextView true 账号邮箱
+797,614 TextView true [synthetic email redacted]
+720,789 Button true 账号与安全
+752,789 TextView true 账号与安全
+720,1069 Button true 通用设置
+752,1069 TextView true 通用设置
+720,1349 Button true 权限说明
+752,1349 TextView true 权限说明
+720,1552 Button true 隐私政策
+752,1552 TextView true 隐私政策
+748,1755 View true 关于
+720,1916 Button true 关于轻食记，0.4.9
+677,1916 TextView true 关于轻食记
+1166,1916 TextView true 0.4.9
+720,2196 Button true 退出登录
+720,2196 TextView true 退出登录
+146,235 View true 我的
+849,467 TextView true [synthetic email redacted]
+548,772 View true 健康档案
+1145,772 Button true 开始建档
+1128,771 TextView true 开始建档
+719,914 TextView true 还未建立健康档案
+720,1181 Button true 设置
+752,1181 TextView true 设置
+166,3060 Button true 首页
+443,3060 Button true 饮食
+720,3060 Button true 记录一餐
+996,3060 Button true 食谱
+1273,3060 Button true 我的
+1324,3059 TextView true 我的

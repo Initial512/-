@@ -1,0 +1,9 @@
+server_clock_utc=2026-12-02T06:54:50.689186977Z
+role=primary
+live_reset_events=2
+{"operation_id":"81cd1245-a05a-4d61-8ffb-4cd62cd09bf0","received_ms":1796194357395,"response_ms":1796194357401,"status":429,"retry_after_seconds":30,"injected":true}
+{"operation_id":"81cd1245-a05a-4d61-8ffb-4cd62cd09bf0","received_ms":1796194388010,"response_ms":1796194388027,"status":200,"injected":false}
+generation=2
+health_records=0
+reset_receipts=1
+81cd1245-a05a-4d61-8ffb-4cd62cd09bf0|2|1796194388

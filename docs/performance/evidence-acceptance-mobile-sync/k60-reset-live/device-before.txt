@@ -1,0 +1,4 @@
+user=0 CE=ce-0 DE=de-0 installed=true enabled=0
+user=11 CE=ce-11 DE=de-11 installed=true enabled=0
+user=12 CE=ce-12 DE=de-12 installed=true enabled=0
+installed_apk_sha256=9e25a24562c10e457fff082d57ca3926e81263fba4edac33a24fc462f14c3c16
