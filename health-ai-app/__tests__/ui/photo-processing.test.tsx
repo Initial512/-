@@ -116,7 +116,7 @@ test('Android PNG 用同一张 2048px 引用生成主图、缩略图和上传图
   });
   expect(manipulate).toHaveBeenCalledTimes(3);
   expect(digest).toHaveBeenCalledTimes(1);
-  expect(release.mock.calls).toEqual([['upload'], ['main'], ['thumb']]);
+  expect(release.mock.calls).toEqual([['upload', true], ['main'], ['thumb']]);
   for (const { ref, ctx } of [main, thumb, upload]) {
     expect(ref.release).toHaveBeenCalledTimes(1);
     expect(ctx.release).toHaveBeenCalledTimes(1);
