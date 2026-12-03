@@ -1,0 +1,2 @@
+# Keep the original pytest output byte-for-byte, including its whitespace.
+evidence/backend-original-pin.log -text -diff

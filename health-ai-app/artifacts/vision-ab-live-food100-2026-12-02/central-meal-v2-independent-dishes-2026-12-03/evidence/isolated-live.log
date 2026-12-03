@@ -1,0 +1,10 @@
+Before
+0021
+f|administrator_stop|58|58|58
+sha256:f7c71357fc32737f271c4cf56c790205adca5b3aee3242769d343ffa257f5f71
+Isolated test key permissions: 10001:600
+Frozen JPEG, request settings, and prior actual POSTs verified for all three cases
+Recorded 3 completion POST attempts
+After
+0021
+f|administrator_stop|58|58|58

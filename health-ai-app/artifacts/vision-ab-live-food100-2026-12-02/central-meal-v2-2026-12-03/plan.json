@@ -1,0 +1,293 @@
+{
+  "runtimeSha": "88635bc331afbf50758fc653a68844dea89d89c9",
+  "runnerSha256": "0eed5d610bb5a7ef2489cadfdb4bd667b5eeca5c17468199607570c355bfb5e6",
+  "manifestSha256": "d92e9666bd693a77be5b20f9dd122c5c34e7aab7707690bdf22263000789907d",
+  "bundles": {
+    "v1": "3ca233dd3ac37ca91cdda6446d9bd56f6aad8c28ee83f127b7de2505e3e924c4",
+    "v2": "a011d521e0617b3196957856dc0dfb9e294666a7aa5654f6d0c5c4ec0518a31d"
+  },
+  "endpoint": "https://api.deepseek.com/chat/completions",
+  "model": "deepseek-flash",
+  "maxTokens": 2048,
+  "thinking": "disabled",
+  "stream": false,
+  "responseFormat": "json_object",
+  "deadlineSeconds": 60,
+  "holdoutPairs": 12,
+  "maxCalls": 24,
+  "currency": "CNY",
+  "priceVersion": "dsflash-doc-20261118-cny-nano-peak-v1",
+  "peakRates": {
+    "input_hit": 40,
+    "input_miss": 2000,
+    "output": 8000
+  },
+  "reservePerCallNanoCny": 2200000000,
+  "totalReserveNanoCny": 52800000000,
+  "requests": [
+    {
+      "caseId": "CN-015",
+      "pair": 1,
+      "arm": "v1",
+      "jpegSha256": "a87f854a15bd8976c0f6ffb4a3b033d913d5b10957ab6ae4e57456ececa14a82",
+      "width": 1280,
+      "height": 853,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "ea3c6093c3799bf1cd247720a0779d81d2dbc5ae8b451e42c2484662cc338277",
+      "wireSha256": "ebb11e65105f10b49398b530f9809d176991e5240b735d96f3e8297944f24ef4"
+    },
+    {
+      "caseId": "CN-015",
+      "pair": 1,
+      "arm": "v2",
+      "jpegSha256": "a87f854a15bd8976c0f6ffb4a3b033d913d5b10957ab6ae4e57456ececa14a82",
+      "width": 1280,
+      "height": 853,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "ea3c6093c3799bf1cd247720a0779d81d2dbc5ae8b451e42c2484662cc338277",
+      "wireSha256": "cd990765bada04303c7f3c28dad189e889179a8be311cb6c206d8eddca02f9ac"
+    },
+    {
+      "caseId": "CX-005",
+      "pair": 2,
+      "arm": "v2",
+      "jpegSha256": "6ca9e078c053950e6e089b312090706d5d20c0f06110aa9b4c9b7e0d079753aa",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "37835b7546a83f431866264210cab854090b7280d3458cb8d04a5931ef8b430a",
+      "wireSha256": "f07e2480caa27e2dde1e97b647b314579f3ca4d5034e1a5ccf180abea5541f6e"
+    },
+    {
+      "caseId": "CX-005",
+      "pair": 2,
+      "arm": "v1",
+      "jpegSha256": "6ca9e078c053950e6e089b312090706d5d20c0f06110aa9b4c9b7e0d079753aa",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "37835b7546a83f431866264210cab854090b7280d3458cb8d04a5931ef8b430a",
+      "wireSha256": "0d5af33790fbdd3c5a0e2605dc93b31b586396a64d7ac78a8350676e502c3907"
+    },
+    {
+      "caseId": "CX-015",
+      "pair": 3,
+      "arm": "v1",
+      "jpegSha256": "597f4945b71160afe65b59c8330d52174ff861fc7e9ebbfd079d30a6810c4b01",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "f45b631156fff907a68b38f01f9db8be96c0eb848f8f105f679d43eb0e4836ef",
+      "wireSha256": "681de81a4d1e22cf71637d519d7e77ffa12d4566550afce165d2817151f4922c"
+    },
+    {
+      "caseId": "CX-015",
+      "pair": 3,
+      "arm": "v2",
+      "jpegSha256": "597f4945b71160afe65b59c8330d52174ff861fc7e9ebbfd079d30a6810c4b01",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "f45b631156fff907a68b38f01f9db8be96c0eb848f8f105f679d43eb0e4836ef",
+      "wireSha256": "be6bb1fabd49ff62c4da1859f4f233f8210eec5d8a504f4cb77c27b5d7e86fba"
+    },
+    {
+      "caseId": "CX-017",
+      "pair": 4,
+      "arm": "v2",
+      "jpegSha256": "530aeef6bd0c99d6d9d4a4e608448dd0551e7afce911e4832fbe91701e6aafb0",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "725c041d222e797d11f0ad9fe2d6735d016e3a48bfbdc3a17be54d9c5ab3afad",
+      "wireSha256": "69d69c4d881f0209768e5ea3113843c890163ce24e9491ad9776ca08728e2dd9"
+    },
+    {
+      "caseId": "CX-017",
+      "pair": 4,
+      "arm": "v1",
+      "jpegSha256": "530aeef6bd0c99d6d9d4a4e608448dd0551e7afce911e4832fbe91701e6aafb0",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "725c041d222e797d11f0ad9fe2d6735d016e3a48bfbdc3a17be54d9c5ab3afad",
+      "wireSha256": "ebff10a470b9d233c139ca688215c1761eb2e09b6712b6b02cc875520a722e9f"
+    },
+    {
+      "caseId": "CN-027",
+      "pair": 5,
+      "arm": "v1",
+      "jpegSha256": "72d3b4f45959b860386fa30ecb48b883b8facf70487dc10b86ebcb7bf952038e",
+      "width": 1280,
+      "height": 960,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "2b085ca613d531c69f3c0c0dfdfbe4e78e27d1fd65453ddac213a23d10e625a8",
+      "wireSha256": "24963d9e5c3f74442dd71d4dc38cce5b5875a639cd5d1f39c6d7112153aa70e1"
+    },
+    {
+      "caseId": "CN-027",
+      "pair": 5,
+      "arm": "v2",
+      "jpegSha256": "72d3b4f45959b860386fa30ecb48b883b8facf70487dc10b86ebcb7bf952038e",
+      "width": 1280,
+      "height": 960,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "2b085ca613d531c69f3c0c0dfdfbe4e78e27d1fd65453ddac213a23d10e625a8",
+      "wireSha256": "b68b87cda306da7da2175e55ca475e581544b73036a9d0b72523a3525b1d4522"
+    },
+    {
+      "caseId": "HD-009",
+      "pair": 6,
+      "arm": "v2",
+      "jpegSha256": "43478f8f4c5f2747f5ac05934f70922f6533642483c88916083e4c604810072b",
+      "width": 1280,
+      "height": 853,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "9269c6b07774eb4545a4cee5aaa793ee769799a5ec10f2c06de55ba73dce3c20",
+      "wireSha256": "17d3ccd63d07df59880926be4e751f281e37b90d35976d9c982f71107251c155"
+    },
+    {
+      "caseId": "HD-009",
+      "pair": 6,
+      "arm": "v1",
+      "jpegSha256": "43478f8f4c5f2747f5ac05934f70922f6533642483c88916083e4c604810072b",
+      "width": 1280,
+      "height": 853,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "9269c6b07774eb4545a4cee5aaa793ee769799a5ec10f2c06de55ba73dce3c20",
+      "wireSha256": "80650f26d44da135d98c272a08f14e4d9cbfc47ff1fe0b3f289b21a4cc35f31a"
+    },
+    {
+      "caseId": "CX-004",
+      "pair": 7,
+      "arm": "v1",
+      "jpegSha256": "5e6a5d7e5828fca9437fd5f1121fe157de8a19843d92df8bcc0693e0ed1410e4",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "5f1788b113e9e13de1b0ba53e8493f483863b0fce508434abced92552b00ac74",
+      "wireSha256": "902118e02fc524f746952ec604a1c9cdd3999e03764a5f2010dc3c1afa7efb87"
+    },
+    {
+      "caseId": "CX-004",
+      "pair": 7,
+      "arm": "v2",
+      "jpegSha256": "5e6a5d7e5828fca9437fd5f1121fe157de8a19843d92df8bcc0693e0ed1410e4",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "5f1788b113e9e13de1b0ba53e8493f483863b0fce508434abced92552b00ac74",
+      "wireSha256": "4440a05e910a56ff17e7f3977811ebde899ab4156bef109077bf073e5f6b81bf"
+    },
+    {
+      "caseId": "HD-005",
+      "pair": 8,
+      "arm": "v2",
+      "jpegSha256": "c20befdd91bbf0175dbff81017c2064f1190aa05b2ea160e7304dc2a266cf2ab",
+      "width": 1280,
+      "height": 579,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "eb222de0fa92e71843b5ed1f6d3817c200b4e074bae5466d89630a33b169168d",
+      "wireSha256": "2938d220a47706bb9442c6e35f3da5bcb332021bafb41e8edefc1d5aee103428"
+    },
+    {
+      "caseId": "HD-005",
+      "pair": 8,
+      "arm": "v1",
+      "jpegSha256": "c20befdd91bbf0175dbff81017c2064f1190aa05b2ea160e7304dc2a266cf2ab",
+      "width": 1280,
+      "height": 579,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "eb222de0fa92e71843b5ed1f6d3817c200b4e074bae5466d89630a33b169168d",
+      "wireSha256": "f87fea9967ba2873854ba358a1a9847922db1bcf67f7f64c87598992df40f373"
+    },
+    {
+      "caseId": "WF-013",
+      "pair": 9,
+      "arm": "v1",
+      "jpegSha256": "aca378104f72c0982390d263bd6c5782b4bb7f44c9a30222e2c077434fc128f5",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "79e3153f98d06dae0b682506fefff9808ef04b6cf2fddb5fde6ae8cbe1af3309",
+      "wireSha256": "296d72024dd917bb6e034ee9adec41660bd066f6f62cc41a930e79920c8ff843"
+    },
+    {
+      "caseId": "WF-013",
+      "pair": 9,
+      "arm": "v2",
+      "jpegSha256": "aca378104f72c0982390d263bd6c5782b4bb7f44c9a30222e2c077434fc128f5",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "79e3153f98d06dae0b682506fefff9808ef04b6cf2fddb5fde6ae8cbe1af3309",
+      "wireSha256": "4d301b5384d9843725fb4bc92942ed4bdf5a1a4800105b90543b2799c94e78d7"
+    },
+    {
+      "caseId": "CN-021",
+      "pair": 10,
+      "arm": "v2",
+      "jpegSha256": "ecf395b4cbfa920a8119999c28773a053e73fa8f006fb57c29c4287af7a8144f",
+      "width": 1280,
+      "height": 853,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "9448431f540560ae55aa1602041715608e75dc5343f518c1b040a9572b2796ec",
+      "wireSha256": "037f6ec52135cf14d81e8d89be980346e965ed772b78f27c52a3ff52c39b6bab"
+    },
+    {
+      "caseId": "CN-021",
+      "pair": 10,
+      "arm": "v1",
+      "jpegSha256": "ecf395b4cbfa920a8119999c28773a053e73fa8f006fb57c29c4287af7a8144f",
+      "width": 1280,
+      "height": 853,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "9448431f540560ae55aa1602041715608e75dc5343f518c1b040a9572b2796ec",
+      "wireSha256": "dad6be21a08588460d91e68e2b1893043890677d2ebf5626cd93244009c756fd"
+    },
+    {
+      "caseId": "HD-002",
+      "pair": 11,
+      "arm": "v1",
+      "jpegSha256": "438c9d9dabb961b62ef89270691d0a28ad1e3ccb2bfe785e1944bffdaf3f6706",
+      "width": 1280,
+      "height": 960,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "b5785520d3dc481c989a2b6401185a7795ac1db5bb019c113faf81a2121d645e",
+      "wireSha256": "35b1f9db80f1ffdfe9a7229fce2ab11fd60d63777e8f2be132add80d5aa5a628"
+    },
+    {
+      "caseId": "HD-002",
+      "pair": 11,
+      "arm": "v2",
+      "jpegSha256": "438c9d9dabb961b62ef89270691d0a28ad1e3ccb2bfe785e1944bffdaf3f6706",
+      "width": 1280,
+      "height": 960,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "b5785520d3dc481c989a2b6401185a7795ac1db5bb019c113faf81a2121d645e",
+      "wireSha256": "b7ea4c7a90fe15817fe6f33291f9e2b2f2ed0ecf4a57392f0c32251c03c0c115"
+    },
+    {
+      "caseId": "CX-002",
+      "pair": 12,
+      "arm": "v2",
+      "jpegSha256": "b09f5fe8bb47df363823276e41f8a5745afc73991f10d102c7d76e0bf90385d8",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+      "wireWithoutSystemSha256": "9e5c100d1bfe3f59d53a9b66c15695f9aed84c3ad9c8f4048d22d3da4393e7ef",
+      "wireSha256": "4cfbe9107bddfc4d98c056f481d0abcb5bd74cd162a89f95154764e03679c402"
+    },
+    {
+      "caseId": "CX-002",
+      "pair": 12,
+      "arm": "v1",
+      "jpegSha256": "b09f5fe8bb47df363823276e41f8a5745afc73991f10d102c7d76e0bf90385d8",
+      "width": 640,
+      "height": 480,
+      "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+      "wireWithoutSystemSha256": "9e5c100d1bfe3f59d53a9b66c15695f9aed84c3ad9c8f4048d22d3da4393e7ef",
+      "wireSha256": "bf46eed368f4742360126c18e23029ce6e21696a68bf47ea2a00c61fd30ef47e"
+    }
+  ]
+}

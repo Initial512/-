@@ -1,0 +1,38 @@
+....F............                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_candidate_worker_sends_v2_prompt_once __________________
+backend/tests/test_recognition_prompt_ab.py:342: in test_candidate_worker_sends_v2_prompt_once
+    assert digest(request["messages"][0]["content"].encode("utf-8")) == expected
+E   AssertionError: assert '065f7f353760...3bbe25fd36ed4' == '0ecf6394c725...b4998a7dec862'
+E     
+E     - 0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862
+E     + 065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "cdaeb1f4-d66f-44e1-8b68-0e0b48f0ca8e", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 14.8}
+{"event": "http", "request_id": "058e7e09-19cd-4c0a-affc-d0aa2a1bda7b", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 16.7}
+{"event": "http", "request_id": "1aaad807-6a36-41cf-a056-25c54194ceff", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.4}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "cdaeb1f4-d66f-44e1-8b68-0e0b48f0ca8e", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 14.8}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "058e7e09-19cd-4c0a-affc-d0aa2a1bda7b", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 16.7}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "1aaad807-6a36-41cf-a056-25c54194ceff", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.4}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "681382df-54db-4290-bbe0-9f38f48659a2", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.2}
+{"event": "ai_dispatch", "request_id": "8f83caa4-483c-4634-b7ad-c32b4347cbc6", "kind": "recognition", "queue_wait_ms": 0}
+{"event": "worker_finished", "request_id": "8f83caa4-483c-4634-b7ad-c32b4347cbc6", "kind": "recognition", "food_system_sha256": "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "681382df-54db-4290-bbe0-9f38f48659a2", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.2}
+INFO     qingshi.queue:queue.py:1072 {"event": "ai_dispatch", "request_id": "8f83caa4-483c-4634-b7ad-c32b4347cbc6", "kind": "recognition", "queue_wait_ms": 0}
+INFO     qingshi.worker:worker.py:116 {"event": "worker_finished", "request_id": "8f83caa4-483c-4634-b7ad-c32b4347cbc6", "kind": "recognition", "food_system_sha256": "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+=============================== warnings summary ===============================
+../../../../Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_recognition_prompt_ab.py::test_recognition_prompt_ab_replay[paired]
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED backend/tests/test_recognition_prompt_ab.py::test_candidate_worker_sends_v2_prompt_once
+1 failed, 16 passed, 2 warnings in 5.12s

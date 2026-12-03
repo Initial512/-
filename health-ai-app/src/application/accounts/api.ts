@@ -1,4 +1,5 @@
 import { CURRENT_AGREEMENTS, isAgreementReceipt, type AgreementReceipt } from './agreements.ts';
+import { CENTRAL_MEAL_V2_FORMAT } from '../../domain/recognition/foodRecognition.ts';
 
 export interface AccountUser { id: string; email: string | null; status: 'pending_verification' | 'active' | 'disabled' | 'deleting' | 'deleted'; email_verified?: boolean; agreements?: AgreementReceipt | null }
 export interface TokenPair { access_token: string; refresh_token: string; expires_in: number; token_type: string }
@@ -52,6 +53,7 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
       if (signal?.aborted) throw new AccountError(0, 'cancelled');
       const response = await fetcher(origin + path, { method, headers: { 'Content-Type': 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}),
         ...(path === '/v1/me' && method === 'GET' ? { 'X-Qingshi-Privacy-Version': CURRENT_AGREEMENTS.privacy_version } : {}),
+        ...(path === '/v1/ai/recognitions' && method === 'POST' ? { 'X-Qingshi-Recognition-Format': CENTRAL_MEAL_V2_FORMAT } : {}),
         ...(operation ? { 'Idempotency-Key': operation } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal, redirect: 'error' });
       try { observeHttp?.(response.status); } catch { /* Observation cannot affect the request. */ }
       if (!response.ok) {

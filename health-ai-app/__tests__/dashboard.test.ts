@@ -119,7 +119,8 @@ test('首页：仅选已确认且已生效的最新目标，未来和草稿不�
 
 test('首页：同餐多照片/多任务不倍增营养，超过 50 餐仍全部统计', () => withDb(async (db) => {
   for (let i = 0; i < 55; i++) { await meal(db, `${i}`); await food(db, `f${i}`, `${i}`, 10); }
-  await db.runAsync(`INSERT INTO meal_photos SELECT 'extra',meal_id,'photos/extra.jpg',sha256,byte_size,width,height,capture_source,status,created_at FROM meal_photos LIMIT 1`);
+  await db.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
+    SELECT 'extra',meal_id,'photos/extra.jpg',sha256,byte_size,width,height,capture_source,status,created_at FROM meal_photos LIMIT 1`);
   const data = await loadDashboard(db, NOW, 480);
   assert.equal(data.meals.length, 55); assert.equal(data.total?.kcal, 550);
 }));

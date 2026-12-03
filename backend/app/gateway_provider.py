@@ -2,12 +2,27 @@
 
 import json
 import re
-from app.provider import BUNDLE, MockProvider
+from app.provider import (
+    BUNDLE,
+    CENTRAL_MEAL_V2,
+    FROZEN_RECOGNITION_PROMPT,
+    MockProvider,
+)
+
+
+class PinnedRecognitionBody(dict):
+    """Carry the trusted queue prompt alongside the provider's plain wire fields."""
+
+    def __init__(self, body, prompt):
+        super().__init__(body)
+        self.prompt = prompt
 
 
 def build_request(kind, payload):
+    frozen = None
     if kind == "recognition":
-        text = BUNDLE["food_user"]
+        frozen = payload.get(FROZEN_RECOGNITION_PROMPT)
+        text = frozen["user"] if frozen else BUNDLE["food_user"]
         # ECMAScript trim includes BOM and excludes Python-only whitespace.
         description = re.sub(
             r"^[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$",
@@ -17,7 +32,10 @@ def build_request(kind, payload):
         if description:
             text += "\n用户补充线索：" + description
         messages = [
-            {"role": "system", "content": BUNDLE["food_system"]},
+            {
+                "role": "system",
+                "content": frozen["system"] if frozen else BUNDLE["food_system"],
+            },
             {
                 "role": "user",
                 "content": [
@@ -63,7 +81,7 @@ def build_request(kind, payload):
     }
     if kind == "recipe":
         body["response_format"] = {"type": "json_object"}
-    return body
+    return PinnedRecognitionBody(body, frozen) if frozen else body
 
 
 class ProviderFailure(Exception):
@@ -98,7 +116,11 @@ class FakeProvider:
             raise ProviderFailure(self.mode, definitely_unbilled=True)
         if self.mode in {"timeout", "disconnect"}:
             raise ProviderFailure(self.mode)
-        result = MockProvider().complete(kind)
+        result = MockProvider().complete(
+            kind,
+            central_meal_v2=isinstance(request, PinnedRecognitionBody)
+            and request.prompt["version"] == CENTRAL_MEAL_V2,
+        )
         if kind == "recognition" and self.recognition_fixture is not None:
             result["content"] = self.recognition_fixture
         if self.mode == "invalid":
@@ -118,7 +140,7 @@ def reject_nonfinite(_value):
     raise ValueError("nonfinite JSON number")
 
 
-def response_result(raw):
+def response_result(raw, *, recognition_format=None):
     """Transport/JSON check only; client remains authoritative for nutrition/recipes."""
     result = None
     try:
@@ -159,10 +181,30 @@ def response_result(raw):
             if not wrapped:
                 raise ValueError()
             text = wrapped.group(1)
-        if choice.get("finish_reason") == "length" or not isinstance(
-            json.loads(text, parse_constant=reject_nonfinite), dict
-        ):
+        parsed = json.loads(text, parse_constant=reject_nonfinite)
+        if not isinstance(parsed, dict):
             raise ValueError()
+        if recognition_format == CENTRAL_MEAL_V2:
+            if (
+                parsed.get("format") != CENTRAL_MEAL_V2
+                or {"food_items", "ingredients"} & parsed.keys()
+            ):
+                return None, "response_parse"
+        elif recognition_format == "food_items" and (
+            not isinstance(parsed.get("food_items"), list)
+            or parsed.get("format") in ("central-meal-v1", CENTRAL_MEAL_V2)
+        ):
+            return None, "response_parse"
+        if choice.get("finish_reason") == "length":
+            return result, "response_parse"
         return result, "json_valid_client_validation_required"
     except (KeyError, IndexError, TypeError, ValueError):
+        if (
+            recognition_format is not None
+            and result is not None
+            and result["finish_reason"] == "length"
+        ):
+            # A fragment cannot prove which contract it belongs to. Queue.finish
+            # still retains the exact provider response for diagnostics and billing.
+            return None, "response_parse"
         return result, "response_parse"

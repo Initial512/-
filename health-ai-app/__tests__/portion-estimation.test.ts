@@ -131,7 +131,7 @@ test('F-14 托管识别返回的瓶装雪碧和零热量水分别进入 SQLite�
     assert.equal(edited.total?.carbs, 44.4);
     assert.equal(env.calls.length, 2, '调整摄入比例在本机完成');
     assert.equal((await env.deps.db.getFirstAsync<{ version: number }>(
-      'SELECT MAX(version) AS version FROM schema_migrations'))?.version, 22);
+      'SELECT MAX(version) AS version FROM schema_migrations'))?.version, 23);
   } finally {
     env.cleanup();
   }
@@ -233,8 +233,8 @@ test('不同组但精确指向同一区域与视觉线索时去重', () => {
 });
 
 test('B 组提示词样例的同盘异组水饺只计 480 kcal，不同区域各计一份', () => {
-  const bundle = JSON.parse(readFileSync(new URL('../../backend/prompts/bundle.json', import.meta.url), 'utf8')) as { food_system: string };
-  const example = JSON.parse(bundle.food_system.split('\n').at(-1)!);
+  const prompt = readFileSync(new URL('../../backend/tests/fixtures/recognition-prompt-ab-b-food-system.txt', import.meta.url), 'utf8');
+  const example = JSON.parse(prompt.trimEnd().split('\n').at(-1)!);
   const [dumplings] = example.food_items;
   const extra = { ...dumplings, portion: { ...dumplings.portion, group: 'extra' } };
   const estimateWith = (duplicate: typeof extra) => {

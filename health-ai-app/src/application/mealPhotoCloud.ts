@@ -148,7 +148,7 @@ export class MealPhotoCloud {
     }
     const photo = await db.getFirstAsync<PendingPhoto>(`SELECT p.*,b.failures,b.retry_after,b.consent_receipt
       FROM meal_photo_backup b JOIN meal_photos p ON p.id=b.photo_id JOIN meals m ON m.id=p.meal_id
-      WHERE m.deleted_at IS NULL AND p.status='local_saved' AND ${officialPhoto('p')}
+      WHERE m.deleted_at IS NULL AND p.status='local_saved' AND p.remote_photo_json IS NULL AND ${officialPhoto('p')}
         AND b.confirmed_sha256 IS NULL AND p.byte_size<=?
         AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=m.id)
         ${backupAllowed}
@@ -179,7 +179,8 @@ export class MealPhotoCloud {
     let data = '';
     for (;;) {
       if (!await db.getFirstAsync(`SELECT 1 FROM meal_photo_backup b WHERE photo_id=? AND confirmed_sha256 IS NULL
-        AND b.consent_receipt IS ? ${backupAllowed}`, [photo.id, photo.consent_receipt])) return;
+        AND EXISTS (SELECT 1 FROM meal_photos p WHERE p.id=b.photo_id AND p.sha256=? AND p.remote_photo_json IS NULL)
+        AND b.consent_receipt IS ? ${backupAllowed}`, [photo.id, photo.sha256, photo.consent_receipt])) return;
       const reply = await this.request('upload', { ...ref, offset, data }, context) as {
         offset: number; complete: boolean; sha256: string; byte_size: number;
       };
@@ -189,7 +190,7 @@ export class MealPhotoCloud {
       }
       if (reply.complete === true && reply.offset === photo.byte_size) {
         await db.runAsync(`UPDATE meal_photo_backup SET generation=?,confirmed_sha256=?
-          WHERE photo_id=? AND EXISTS (SELECT 1 FROM meal_photos WHERE id=? AND status!='deleted' AND sha256=?)
+          WHERE photo_id=? AND EXISTS (SELECT 1 FROM meal_photos WHERE id=? AND status!='deleted' AND sha256=? AND remote_photo_json IS NULL)
             AND EXISTS (SELECT 1 FROM sync_state WHERE generation=? AND reset_pending=0)`,
         [context.generation, photo.sha256, photo.id, photo.id, photo.sha256, context.generation]);
         return;
@@ -275,6 +276,7 @@ export class MealPhotoCloud {
 
   private async eligible(context: Context, tx: SqlExecutor) {
     const photos = await tx.getAllAsync<Photo>(live + available + `
+      AND p.remote_photo_json IS NULL
       AND EXISTS (SELECT 1 FROM meal_photo_backup b WHERE b.photo_id=p.id AND b.generation=? AND b.confirmed_sha256=p.sha256)
       AND EXISTS (SELECT 1 FROM sync_state WHERE generation=? AND reset_pending=0 AND disabled=0)`,
     [context.generation, context.generation]);
@@ -325,6 +327,7 @@ export class MealPhotoCloud {
       let canRemove = false;
       await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
         const matches = await tx.getFirstAsync<Photo>(live + available + ` AND p.id=? AND p.relative_path=? AND p.sha256=?
+          AND p.remote_photo_json IS NULL
           AND EXISTS (SELECT 1 FROM meal_photo_backup WHERE photo_id=p.id AND generation=? AND confirmed_sha256=p.sha256)
           AND EXISTS (SELECT 1 FROM sync_state WHERE generation=? AND reset_pending=0 AND disabled=0)`,
         [photo.id, photo.relative_path, photo.sha256, confirmation.context.generation, confirmation.context.generation]);

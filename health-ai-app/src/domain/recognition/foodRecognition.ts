@@ -1,4 +1,5 @@
 import { PORTION_KINDS, PORTION_SCOPES, PORTION_SIZES, type PortionEvidence } from './portionEvidence.ts';
+import { assessMacroEnergy } from './macroEnergy.ts';
 
 /**
  * 模型输出的结构化校验（TDD §3.2）。模型输出是不可信输入：
@@ -42,6 +43,19 @@ export interface FoodRecognition {
   uncertainty_notes: string[];
   portion_warning?: boolean;
   excluded_items?: ExcludedFood[];
+  central_meal?: CentralMealDetails;
+}
+
+type CentralMealDetails = { dishes: string[] } & (
+  | { ingredients: string[]; analysis?: never }
+  | { analysis: string; ingredients?: never }
+);
+
+export const CENTRAL_MEAL_V1_FORMAT = 'central-meal-v1';
+export const CENTRAL_MEAL_V2_FORMAT = 'central-meal-v2';
+
+export function isCentralMealFormat(value: unknown): value is typeof CENTRAL_MEAL_V1_FORMAT | typeof CENTRAL_MEAL_V2_FORMAT {
+  return value === CENTRAL_MEAL_V1_FORMAT || value === CENTRAL_MEAL_V2_FORMAT;
 }
 
 /** Foreground evidence remains recognizable even when no personal intake can be calculated. */
@@ -125,6 +139,80 @@ function nutrition(o: Record<string, unknown>, path: string, portion: number) {
 function strList(v: unknown, path: string): string[] {
   if (!Array.isArray(v)) fail(path, '应为数组');
   return v.map((x, i) => description(x, `${path}[${i}]`)).filter(Boolean).slice(0, MAX_LIST);
+}
+
+export function centralMealDetails(raw: unknown): CentralMealDetails | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const details = raw as Record<string, unknown>;
+  const { dishes, ingredients, analysis } = details;
+  const names = (value: unknown): value is string[] => Array.isArray(value) && value.length <= MAX_LIST
+    && value.every(name => typeof name === 'string' && name.trim().length > 0 && name.trim().length <= MAX_STR
+      && !name.includes('\0') && !name.trimStart().startsWith('data:image/'));
+  if (!names(dishes)) return undefined;
+  const trimmedDishes = dishes.map(name => name.trim());
+  if (Object.hasOwn(details, 'analysis')) {
+    if (Object.hasOwn(details, 'ingredients') || typeof analysis !== 'string') return undefined;
+    const sentence = analysis.trim();
+    const sentenceBody = sentence.replace(/(\d)[.．](?=\d)/gu, '$1').slice(0, -1);
+    if (sentence.length > MAX_STR || sentence.startsWith('data:image/') || !/\p{Script=Han}/u.test(sentence)
+      || /[\r\n\u2028\u2029]/u.test(analysis) || analysis.includes('\0') || /[。．.！？!?]/u.test(sentenceBody)) return undefined;
+    return { dishes: trimmedDishes, analysis: sentence };
+  }
+  if (!names(ingredients)) return undefined;
+  return { dishes: trimmedDishes, ingredients: ingredients.map(name => name.trim()) };
+}
+
+const CENTRAL_MEAL_FIELDS = ['format', 'meal_name', 'dishes', 'grams', 'kcal', 'carbs_g', 'fat_g', 'protein_g'];
+const NO_CENTRAL_MEAL_FIELDS = ['format', 'meal_name', 'unreliable_image'];
+
+/** Verify the wire contract and project it onto the existing one-photo nutrition snapshot. */
+export function validateCentralMealRecognition(raw: unknown): ParseResult {
+  return validateCentralMeal(raw, true);
+}
+
+/** Stored estimates keep their recorded values when a synchronized snapshot is restored. */
+export function restoreCentralMealRecognition(raw: unknown): ParseResult {
+  return validateCentralMeal(raw, false);
+}
+
+function validateCentralMeal(raw: unknown, checkEnergy: boolean): ParseResult {
+  try {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('$', '应为对象');
+    const o = raw as Record<string, unknown>;
+    if (!isCentralMealFormat(o.format)) fail('$.format', '不支持的中央主餐格式');
+    const detailField = o.format === CENTRAL_MEAL_V2_FORMAT ? 'analysis' : 'ingredients';
+    const noMeal = o.meal_name === null;
+    const allowed = noMeal ? NO_CENTRAL_MEAL_FIELDS : [...CENTRAL_MEAL_FIELDS, detailField];
+    for (const key of Object.keys(o)) if (!allowed.includes(key)) fail(`$.${key}`, '中央主餐格式不支持此字段');
+    const common = { shared_plate_or_portion_ambiguous: false, uncertainty_notes: [] };
+    if (noMeal) return { ok: true, value: { ...common, food_items: [], unreliable_image: bool(o.unreliable_image, '$.unreliable_image') } };
+
+    const display_name = str(o.meal_name, '$.meal_name', false);
+    if (!Object.hasOwn(o, detailField)) fail(`$.${detailField}`, '缺少必需字段');
+    const details = centralMealDetails(o);
+    if (!details) fail('$', detailField === 'analysis'
+      ? 'dishes 必须是菜品名称数组，analysis 必须是单句中文描述'
+      : 'dishes 和 ingredients 必须是名称数组，每组最多 10 项');
+    const grams = bounded(o.grams, '$.grams', 1, MAX_PORTION_G);
+    const kcal = bounded(o.kcal, '$.kcal', 0, grams * MAX_KCAL_PER_G);
+    const carbs_g = bounded(o.carbs_g, '$.carbs_g', 0, grams);
+    const fat_g = bounded(o.fat_g, '$.fat_g', 0, grams);
+    const protein_g = bounded(o.protein_g, '$.protein_g', 0, grams);
+    if (carbs_g + fat_g + protein_g > grams) fail('$', '三项宏量营养之和不能超过总克重');
+    if (checkEnergy && assessMacroEnergy({ kcal, protein_g, fat_g, carbs_g }).inconsistent) fail('$.kcal', '热量与宏量营养换算明显冲突');
+
+    return { ok: true, value: {
+      ...common, unreliable_image: false, central_meal: details,
+      food_items: [{
+        display_name, estimated_portion_g: grams, portion_lower_g: grams, portion_upper_g: grams,
+        kcal, carbs_g, fat_g, protein_g,
+        visual_evidence: '', preparation: '', possible_hidden_ingredients: [], needs_user_confirmation: false,
+      }],
+    } };
+  } catch (e) {
+    if (e instanceof ValidationError) return { ok: false, reason: e.message };
+    throw e;
+  }
 }
 
 function choice<T extends string>(v: unknown, allowed: readonly T[], path: string): T {
@@ -215,8 +303,11 @@ export function validateFoodRecognition(raw: unknown, options: ValidateFoodRecog
         foodItems.push(item(rawItem, path, options.requirePortion === true));
       }
     }
+    // Optional labels belong to the stored singleton, and must not change legacy readability.
+    const centralMeal = foodItems.length === 1 ? centralMealDetails(o.central_meal) : undefined;
     const value: FoodRecognition = {
       food_items: foodItems,
+      ...(centralMeal ? { central_meal: centralMeal } : {}),
       ...(excludedItems.length ? { excluded_items: excludedItems } : {}),
       shared_plate_or_portion_ambiguous: bool(o.shared_plate_or_portion_ambiguous, '$.shared_plate_or_portion_ambiguous'),
       unreliable_image: bool(o.unreliable_image, '$.unreliable_image'),

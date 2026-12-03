@@ -18,7 +18,17 @@ import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
  * 不绑定索引名称；CASE 的真假与原 WHERE 条件一致，包括 NULL。
  */
 export function activeResultJson(mealAlias: string): string {
-  return `(SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=${mealAlias}.id AND CASE WHEN old.state='completed' THEN 1 ELSE 0 END AND old.result_json IS NOT NULL
+  return `(SELECT CASE WHEN json_type(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.central_meal.analysis')='text'
+              THEN CASE WHEN EXISTS (SELECT 1 FROM food_items f JOIN meal_photos p ON p.id=f.source_photo_id AND p.meal_id=f.meal_id
+                WHERE f.meal_id=old.meal_id AND f.meal_revision=${mealAlias}.revision AND f.status='active' AND f.candidate_index=0
+                  AND f.source_job_id=old.id AND f.source_photo_id=old.photo_id AND p.status<>'deleted'
+                  AND (p.remote_photo_json IS NULL OR old.model='cloud_sync'))
+                THEN json_remove(old.result_json,'$.raw_response')
+                ELSE json_remove(old.result_json,'$.raw_response','$.central_meal') END
+              WHEN json_type(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.raw_response')='text'
+                THEN json_remove(old.result_json,'$.raw_response')
+              ELSE old.result_json END
+              FROM ai_jobs old WHERE old.meal_id=${mealAlias}.id AND CASE WHEN old.state='completed' THEN 1 ELSE 0 END AND old.result_json IS NOT NULL
               AND (old.idempotency_key NOT LIKE '${REPLACE_PREFIX}%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.replace_review.status')='accepted')
               AND (old.idempotency_key NOT LIKE '${APPEND_PREFIX}%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.append_review.status')='accepted')
               ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=old.meal_id AND f.meal_revision=(SELECT rm.revision FROM meals rm WHERE rm.id=old.meal_id) AND f.status='active')

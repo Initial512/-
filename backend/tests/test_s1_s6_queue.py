@@ -554,7 +554,13 @@ def test_envelope_format_aad_and_historical_rows(env, tmp_path):  # noqa: F811
     )
     expected = Recognition.model_validate(body).model_dump(mode="json")
     jpeg_bytes = base64.b64decode(expected["image"].pop("base64"))
-    assert json.loads(clear) == expected
+    assert json.loads(clear) == expected | {
+        "_recognition_prompt": {
+            "version": BUNDLE["food_prompt_version"],
+            "system": BUNDLE["food_system"],
+            "user": BUNDLE["food_user"],
+        }
+    }
     assert AESGCM(key).decrypt(image[:12], image[12:], (context + ":image").encode()) == (
         jpeg_bytes
     )

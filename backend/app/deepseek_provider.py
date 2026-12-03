@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 import json
 from pydantic import SecretStr
-from app.gateway_provider import ProviderFailure
+from app.gateway_provider import PinnedRecognitionBody, ProviderFailure
 from app.provider import BUNDLE
 from app.schemas import decode_jpeg
 
@@ -99,6 +99,8 @@ def prepare_body(kind, body):
         raise ValueError("provider parameters are server controlled")
     messages = body["messages"]
     system = BUNDLE["food_system" if kind == "recognition" else "recipe_system"]
+    if kind == "recognition" and isinstance(body, PinnedRecognitionBody):
+        system = body.prompt["system"]
     if (
         not isinstance(messages, list)
         or not messages

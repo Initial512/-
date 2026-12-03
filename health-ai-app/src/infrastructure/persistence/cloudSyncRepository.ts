@@ -1,6 +1,7 @@
 import { normalizeNutritionTarget } from '../../domain/dashboard/dashboard.ts';
 import { needsNutritionPlanConfirmation } from '../../domain/health/nutritionPlan.ts';
 import { pickProfileDetails, validateProfileDetails } from '../../domain/health/profileDetails.ts';
+import { CENTRAL_MEAL_V1_FORMAT, CENTRAL_MEAL_V2_FORMAT, centralMealDetails, restoreCentralMealRecognition } from '../../domain/recognition/foodRecognition.ts';
 import { CHANGED_INITIAL_MANIFEST_V2, INITIAL_MANIFEST_V2, INVALID_OPERATION_ID, NEW_OPERATION_ID } from './cloudSyncSql.ts';
 import { readDashboardTarget } from './dashboardRepository.ts';
 import { PlanningError, readCurrentPlanning } from './healthRepository.ts';
@@ -60,8 +61,23 @@ function parsed(value: unknown): unknown {
 }
 function rows(value: unknown): Row[] { return Array.isArray(value) ? value as Row[] : []; }
 
+const MEAL_SOURCE_COLUMNS = `id,meal_id,photo_id,model,created_at,updated_at,
+  CASE WHEN json_valid(result_json) THEN json_extract(result_json,'$.central_meal') END AS central_meal_json,
+  CASE WHEN json_valid(result_json) THEN json_extract(result_json,'$.food_items[0].estimated_portion_g') END AS central_meal_grams`;
+
+function centralSourceFood(foods: Row[], source: Row, revision: SqlValue | undefined): Row | undefined {
+  const matched = foods.filter(food => food.source_job_id === source.id && food.source_photo_id === source.photo_id
+    && food.meal_id === source.meal_id && food.meal_revision === revision && food.status === 'active');
+  return matched.length === 1 && matched[0]?.candidate_index === 0 ? matched[0] : undefined;
+}
+
+function syncedPhotoDescriptor(photo: Row): Row {
+  return (parsed(photo.remote_photo_json) as Row | null) ?? photo;
+}
+
 function mealPayload(meal: Row | null, photos: Row[], foods: Row[], corrections: Row[], sources: Row[]): Record<string, unknown> {
   if (!meal || meal.deleted_at !== null) return { schema_version: 1 };
+  const visiblePhotos = new Map(photos.filter(photo => photo.status !== 'deleted').map(photo => [photo.id, photo]));
   return {
     schema_version: 1,
     meal: {
@@ -71,11 +87,14 @@ function mealPayload(meal: Row | null, photos: Row[], foods: Row[], corrections:
       created_at: meal.created_at, updated_at: meal.updated_at, deleted_at: meal.deleted_at,
       user_description: meal.user_description,
     },
-    photos: photos.map(photo => ({
-      id: photo.id, meal_id: photo.meal_id, sha256: photo.sha256, byte_size: photo.byte_size,
-      width: photo.width, height: photo.height, capture_source: photo.capture_source,
-      status: photo.status, created_at: photo.created_at,
-    })),
+    photos: photos.map(photo => {
+      const descriptor = syncedPhotoDescriptor(photo);
+      return {
+        id: photo.id, meal_id: photo.meal_id, sha256: descriptor.sha256, byte_size: descriptor.byte_size,
+        width: descriptor.width, height: descriptor.height, capture_source: descriptor.capture_source,
+        status: photo.status === 'deleted' ? 'deleted' : descriptor.status, created_at: descriptor.created_at,
+      };
+    }),
     foods: foods.map(food => ({
       id: food.id, meal_id: food.meal_id, meal_revision: food.meal_revision, display_name: food.display_name,
       status: food.status, kcal_est: food.kcal_est, kcal_low: food.kcal_low, kcal_high: food.kcal_high,
@@ -89,8 +108,17 @@ function mealPayload(meal: Row | null, photos: Row[], foods: Row[], corrections:
       display_name: correction.display_name, portion_note: correction.portion_note, created_at: correction.created_at,
       estimate: parsed(correction.estimate_json), intake_ratio: correction.intake_ratio, linked_revision: correction.linked_revision,
     })),
-    sources: sources.map(source => ({ id: source.id, meal_id: source.meal_id, photo_id: source.photo_id,
-      created_at: source.created_at, updated_at: source.updated_at })),
+    sources: sources.map(source => {
+      const details = centralMealDetails(parsed(source.central_meal_json));
+      const grams = optionalNumber(source.central_meal_grams);
+      const photo = visiblePhotos.get(source.photo_id);
+      return { id: source.id, meal_id: source.meal_id, photo_id: source.photo_id,
+        created_at: source.created_at, updated_at: source.updated_at,
+        ...(details && grams !== null && photo && (!photo.remote_photo_json || source.model === 'cloud_sync')
+            && centralSourceFood(foods, source, meal.revision)
+          ? { central_meal: { ...details, grams } } : {}),
+      };
+    }),
   };
 }
 
@@ -102,7 +130,7 @@ export async function serializeEntity(tx: SqlExecutor, entityType: SyncEntityTyp
       tx.getAllAsync<Row>('SELECT * FROM meal_photos WHERE meal_id=? ORDER BY created_at,id', [entityId]),
       tx.getAllAsync<Row>('SELECT * FROM food_items WHERE meal_id=? ORDER BY meal_revision,id', [entityId]),
       tx.getAllAsync<Row>('SELECT * FROM meal_food_corrections WHERE meal_id=? ORDER BY created_at,id', [entityId]),
-      tx.getAllAsync<Row>(`SELECT id,meal_id,photo_id,created_at,updated_at FROM ai_jobs
+      tx.getAllAsync<Row>(`SELECT ${MEAL_SOURCE_COLUMNS} FROM ai_jobs
         WHERE meal_id=? AND state='completed' AND result_json IS NOT NULL ORDER BY created_at,id`, [entityId]),
     ]);
     return { deleted: false, payload: mealPayload(meal, photos, foods, corrections, sources) };
@@ -199,7 +227,7 @@ async function serializeMealChunk(tx: SqlExecutor, chunk: DirtyOutboxRow[]): Pro
     tx.getAllAsync<Row>(`SELECT * FROM meal_photos WHERE meal_id IN (${marks}) ORDER BY meal_id,created_at,id`, ids),
     tx.getAllAsync<Row>(`SELECT * FROM food_items WHERE meal_id IN (${marks}) ORDER BY meal_id,meal_revision,id`, ids),
     tx.getAllAsync<Row>(`SELECT * FROM meal_food_corrections WHERE meal_id IN (${marks}) ORDER BY meal_id,created_at,id`, ids),
-    tx.getAllAsync<Row>(`SELECT id,meal_id,photo_id,created_at,updated_at FROM ai_jobs
+    tx.getAllAsync<Row>(`SELECT ${MEAL_SOURCE_COLUMNS} FROM ai_jobs
       WHERE meal_id IN (${marks}) AND state='completed' AND result_json IS NOT NULL ORDER BY meal_id,created_at,id`, ids),
   ]);
   const mealById = new Map(meals.map(meal => [String(meal.id), meal]));
@@ -384,10 +412,29 @@ function optionalNumber(value: unknown): number | null { return typeof value ===
 function optionalString(value: unknown): string | null { return typeof value === 'string' ? value : null; }
 function intBoolean(value: unknown): number { return value === true || value === 1 ? 1 : 0; }
 
+/** Rebuild the old-reader snapshot from the linked food row and the synchronized labels. */
+function restoreCentralMealSource(source: Row, foods: Row[], revision: number): string | null {
+  if (source.central_meal == null) return null;
+  const metadata = object(source.central_meal);
+  const details = centralMealDetails(metadata);
+  if (!details) throw new Error(Object.hasOwn(metadata, 'analysis')
+    ? '远端中央主餐的菜品名称或分析无效' : '远端中央主餐的菜品或食材名称列表无效');
+  const food = centralSourceFood(foods, source, revision);
+  if (!food) throw new Error('远端中央主餐与有效食物的任务或照片来源不一致');
+  const result = restoreCentralMealRecognition({
+    format: details.analysis === undefined ? CENTRAL_MEAL_V1_FORMAT : CENTRAL_MEAL_V2_FORMAT,
+    meal_name: food.display_name, ...details, grams: metadata.grams,
+    kcal: food.kcal_est, protein_g: food.protein_g, fat_g: food.fat_g, carbs_g: food.carbs_g,
+  });
+  if (!result.ok) throw new Error(`远端中央主餐无效: ${result.reason}`);
+  return json(result.value);
+}
+
 async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, unknown>, now: number): Promise<void> {
   const meal = object(payload.meal);
   if (requiredString(meal.id, 'meal.id') !== id) throw new Error('远端餐食标识不一致');
   const status = requiredString(meal.status, 'meal.status');
+  const revision = requiredNumber(meal.revision, 'meal.revision');
   const safeStatus = ['queued', 'processing', 'retry_wait'].includes(status) ? 'local_saved' : status;
   const restoring = !!await tx.getFirstAsync('SELECT 1 FROM meals WHERE id=? AND deleted_at IS NOT NULL', [id]);
   await tx.runAsync(`INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,meal_type,status,revision,created_at,updated_at,deleted_at,user_description)
@@ -398,7 +445,7 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     revision=excluded.revision,created_at=excluded.created_at,updated_at=excluded.updated_at,deleted_at=excluded.deleted_at,user_description=excluded.user_description`,
   [id, requiredString(meal.client_op_id, 'client_op_id'), requiredNumber(meal.captured_at_utc, 'captured_at_utc'),
     requiredNumber(meal.local_tz_offset_min, 'local_tz_offset_min'), requiredString(meal.statistics_date, 'statistics_date'),
-    optionalString(meal.meal_type), safeStatus, requiredNumber(meal.revision, 'meal.revision'), requiredNumber(meal.created_at, 'created_at'),
+    optionalString(meal.meal_type), safeStatus, revision, requiredNumber(meal.created_at, 'created_at'),
     requiredNumber(meal.updated_at, 'updated_at'), optionalNumber(meal.deleted_at), optionalString(meal.user_description)]);
 
   await tx.runAsync('DELETE FROM meal_food_corrections WHERE meal_id=?', [id]);
@@ -406,20 +453,50 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
   const localPhotos = await tx.getAllAsync<Row>('SELECT * FROM meal_photos WHERE meal_id=?', [id]);
   const localById = new Map(localPhotos.map(photo => [String(photo.id), photo]));
   const photos = rows(payload.photos);
+  const replacedPhotoJobs = new Set<string>();
   for (const value of photos) {
     const photoId = requiredString(value.id, 'photo.id');
     if (requiredString(value.meal_id, 'photo.meal_id') !== id) throw new Error('远端照片来源不一致');
     const local = localById.get(photoId);
     const remoteStatus = requiredString(value.status, 'photo.status');
-    if ((local?.status === 'deleted' && !restoring) || (local?.status === 'local_saved' && remoteStatus !== 'deleted')) continue;
+    const sha = requiredString(value.sha256, 'photo.sha256');
+    if (local?.status === 'deleted' && !restoring) continue;
+    if (local && syncedPhotoDescriptor(local).sha256 !== sha) {
+      // A photo ID can survive a JPEG change. Existing tasks still describe the old bytes.
+      const jobs = await tx.getAllAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=? AND photo_id=?', [id, photoId]);
+      for (const job of jobs) replacedPhotoJobs.add(job.id);
+      await tx.runAsync(`UPDATE ai_jobs SET result_json=json_remove(result_json,'$.central_meal')
+        WHERE meal_id=? AND photo_id=?
+          AND json_type(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.central_meal')='object'`,
+      [id, photoId]);
+    }
+    const keepLocal = local?.status === 'local_saved' && remoteStatus !== 'deleted';
+    if (keepLocal && local.sha256 === sha) {
+      if (local.remote_photo_json !== null) {
+        await tx.runAsync('UPDATE meal_photos SET remote_photo_json=NULL WHERE id=?', [photoId]);
+      }
+      continue;
+    }
+    const descriptor = {
+      sha256: sha, byte_size: requiredNumber(value.byte_size, 'photo.byte_size'),
+      width: optionalNumber(value.width), height: optionalNumber(value.height),
+      capture_source: requiredString(value.capture_source, 'photo.capture_source'),
+      status: remoteStatus, created_at: requiredNumber(value.created_at, 'photo.created_at'),
+    };
+    if (keepLocal) {
+      const snapshot = json(descriptor);
+      if (local.remote_photo_json !== snapshot) {
+        await tx.runAsync('UPDATE meal_photos SET remote_photo_json=? WHERE id=?', [snapshot, photoId]);
+      }
+      continue;
+    }
     const nextStatus = remoteStatus === 'deleted' ? 'deleted' : 'missing';
     const path = typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.jpg`;
     await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
       VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sha256=excluded.sha256,byte_size=excluded.byte_size,width=excluded.width,
-      height=excluded.height,capture_source=excluded.capture_source,status=excluded.status,created_at=excluded.created_at`,
-    [photoId, id, path, requiredString(value.sha256, 'photo.sha256'), requiredNumber(value.byte_size, 'photo.byte_size'),
-      optionalNumber(value.width), optionalNumber(value.height), requiredString(value.capture_source, 'photo.capture_source'),
-      nextStatus, requiredNumber(value.created_at, 'photo.created_at')]);
+      height=excluded.height,capture_source=excluded.capture_source,status=excluded.status,created_at=excluded.created_at,remote_photo_json=NULL`,
+    [photoId, id, path, descriptor.sha256, descriptor.byte_size, descriptor.width, descriptor.height,
+      descriptor.capture_source, nextStatus, descriptor.created_at]);
     if (restoring && nextStatus === 'missing') {
       await tx.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
     }
@@ -456,11 +533,13 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     if (requiredString(source.meal_id, 'source.meal_id') !== id) throw new Error('远端任务来源不一致');
     const state = sourceIds.has(jobId) || (foods.length > 0 && safeStatus === 'completed') ? 'completed'
       : safeStatus === 'failed_final' ? 'failed_final' : 'cancelled';
+    const result = replacedPhotoJobs.has(jobId) ? null : restoreCentralMealSource(source, foods, revision);
     await tx.runAsync(`INSERT INTO ai_jobs(id,idempotency_key,kind,meal_id,photo_id,state,attempts,model,prompt_version,result_json,created_at,updated_at)
-      VALUES(?,?,'recognize_photo',?,?,?,0,'cloud_sync','cloud_sync',NULL,?,?)
-      ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at
+      VALUES(?,?,'recognize_photo',?,?,?,0,'cloud_sync','cloud_sync',?,?,?)
+      ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at,
+        result_json=COALESCE(excluded.result_json,ai_jobs.result_json)
       WHERE ai_jobs.model='cloud_sync' AND ai_jobs.meal_id=excluded.meal_id AND ai_jobs.photo_id=excluded.photo_id`,
-    [jobId, `cloud_sync:${jobId}`, id, photoId, state, requiredNumber(source.created_at, 'source.created_at'), requiredNumber(source.updated_at, 'source.updated_at')]);
+    [jobId, `cloud_sync:${jobId}`, id, photoId, state, result, requiredNumber(source.created_at, 'source.created_at'), requiredNumber(source.updated_at, 'source.updated_at')]);
     const valid = await tx.getFirstAsync('SELECT 1 FROM ai_jobs WHERE id=? AND meal_id=? AND photo_id=?', [jobId, id, photoId]);
     if (!valid) throw new Error('远端食物来源与本机任务不一致');
   }
@@ -477,6 +556,17 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
       requiredString(food.source_version, 'food.source_version'), optionalString(food.uncertainty_notes) ?? '', requiredNumber(food.updated_at, 'food.updated_at'),
       optionalString(food.source_photo_id), optionalString(food.source_job_id), optionalNumber(food.candidate_index), optionalNumber(food.intake_ratio) ?? 1]);
   }
+  // A later revision can retire the food whose labels were restored on a prior pull.
+  await tx.runAsync(`UPDATE ai_jobs SET result_json=NULL WHERE meal_id=? AND model='cloud_sync' AND result_json IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=ai_jobs.meal_id AND f.meal_revision=?
+      AND f.status='active' AND f.source_job_id=ai_jobs.id AND f.source_photo_id=ai_jobs.photo_id AND f.candidate_index=0)`,
+  [id, revision]);
+  // A deleted photo retires its restored labels even when its recorded nutrition still counts.
+  await tx.runAsync(`UPDATE ai_jobs SET result_json=json_remove(result_json,'$.central_meal')
+    WHERE meal_id=? AND model='cloud_sync'
+      AND json_type(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.central_meal')='object'
+      AND EXISTS (SELECT 1 FROM meal_photos p WHERE p.meal_id=ai_jobs.meal_id AND p.id=ai_jobs.photo_id AND p.status='deleted')`,
+  [id]);
   for (const correction of rows(payload.corrections)) {
     if (requiredString(correction.meal_id, 'correction.meal_id') !== id) throw new Error('远端纠正来源不一致');
     await tx.runAsync(`INSERT INTO meal_food_corrections(id,meal_id,food_id,display_name,portion_note,created_at,estimate_json,intake_ratio,linked_revision)

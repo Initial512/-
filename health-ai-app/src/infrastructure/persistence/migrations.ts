@@ -648,6 +648,11 @@ CREATE INDEX idx_sync_conflicts_unread ON sync_conflicts(notice_generation,id)
   WHERE notice_generation IS NOT NULL AND notice_read_at IS NULL;
 `,
   },
+  {
+    version: 23,
+    // A retained local JPEG can differ from the server's version of its photo ID.
+    sql: `ALTER TABLE meal_photos ADD COLUMN remote_photo_json TEXT;`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

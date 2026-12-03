@@ -239,6 +239,8 @@ test('v9 SQLite retries an interrupted v10 upgrade and preserves food, photo, co
     const reopened = new DatabaseSync(path);
     try {
       const after = capture(reopened);
+      assert.equal(after[1]![0]!.remote_photo_json, null);
+      delete after[1]![0]!.remote_photo_json;
       assert.equal(after[2]![0]!.intake_ratio, 1);
       delete after[2]![0]!.intake_ratio;
       assert.deepEqual(after, before);

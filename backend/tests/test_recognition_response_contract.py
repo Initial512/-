@@ -1,0 +1,334 @@
+"""Public recognition API, persistent queue and DeepSeek adapter with offline HTTPS."""
+
+from hashlib import sha256
+import json
+import shutil
+import subprocess
+
+import pytest
+from sqlalchemy.orm import Session
+
+from app import provider
+from app.db import AIReservation, AIResult
+from app.real_vision_provider import RealVisionProvider
+from app.worker import Worker
+from test_api import payload
+from test_auth import headers
+from test_m3b01 import FakeConnection, FakeResponse, key_file
+from test_provider_safety import completion, enable_vault
+from test_queue import authenv, env  # noqa: F401
+from test_sync_central_meal import APP, ROOT, checkout_legacy_client
+
+
+CAPABILITY = "X-Qingshi-Recognition-Format"
+V2 = "central-meal-v2"
+V2_MEAL = {
+    "format": V2,
+    "meal_name": "鸡肉便当",
+    "dishes": ["米饭", "鸡肉", "西兰花"],
+    "analysis": "米饭、主菜和蔬菜分区摆放在同一个餐盒里。",
+    "grams": 440,
+    "kcal": 560,
+    "carbs_g": 72,
+    "fat_g": 16,
+    "protein_g": 32,
+}
+
+
+def post(server, body, capability):
+    request_headers = headers(server.tokens) | {"Idempotency-Key": body["operation_id"]}
+    if capability is not None:
+        request_headers[CAPABILITY] = capability
+    return server.client.post("/v1/ai/recognitions", json=body, headers=request_headers)
+
+
+def poll(server, body):
+    response = server.client.get(
+        "/v1/ai/operations/" + body["operation_id"], headers=headers(server.tokens)
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def fake_upstream(server, tmp_path, content, *, finish_reason="stop"):
+    raw = completion("recognition")
+    raw["choices"][0]["finish_reason"] = finish_reason
+    if content is not None:
+        raw["choices"][0]["message"]["content"] = (
+            content
+            if isinstance(content, str)
+            else json.dumps(content, ensure_ascii=False, separators=(",", ":"))
+        )
+    connection = FakeConnection(FakeResponse(200, [json.dumps(raw).encode()]))
+    adapter = RealVisionProvider(
+        server.queue.cfg.model_copy(
+            update={"deepseek_key_file": str(key_file(tmp_path))}
+        ),
+        connection_factory=connection,
+    )
+    return adapter, connection
+
+
+@pytest.mark.parametrize("capability", [None, "unknown-format", V2])
+def test_recognition_keeps_enqueue_choice_through_lease_recovery(
+    env,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    capability,
+):
+    enable_vault(env, tmp_path)
+    uses_v2 = capability == V2
+    body = payload() | {"user_description": "  同一份便当  "}
+    ack = post(env, body, capability)
+    assert ack.status_code == 202
+    expected_version = V2 if uses_v2 else "food-portion-v8"
+    assert ack.json()["prompt_version"] == expected_version
+    assert ack.json()["state"] == "queued"
+    rid = ack.json()["request_id"]
+    expected_system = (
+        provider.CENTRAL_MEAL_V2_SYSTEM if uses_v2 else provider.BUNDLE["food_system"]
+    )
+    expected_user = provider.BUNDLE["food_user"] + "\n用户补充线索：同一份便当"
+    if not uses_v2:
+        assert '"food_items"' in expected_system
+    assert env.queue.claim("worker-that-exited")[0] == rid
+    env.now[0] += env.queue.cfg.lease_seconds + 1
+    assert env.queue.recover_leases(limit=10)[0]
+    monkeypatch.setitem(provider.BUNDLE, "food_system", "later legacy system")
+    monkeypatch.setitem(provider.BUNDLE, "food_user", "later shared user prompt")
+    monkeypatch.setitem(provider.BUNDLE, "food_prompt_version", "later-legacy-version")
+    monkeypatch.setattr(provider, "CENTRAL_MEAL_V2_SYSTEM", "later v2 system")
+    assert post(env, body, capability).json()["request_id"] == rid
+    assert post(env, body, None if uses_v2 else V2).status_code == 409
+
+    adapter, connection = fake_upstream(env, tmp_path, V2_MEAL if uses_v2 else None)
+    worker = Worker(env.queue, adapter)
+    assert worker.run_one()
+    assert not worker.run_one()
+    [(method, path, raw, _)] = connection.sent
+    assert (method, path) == ("POST", "/chat/completions")
+    [system, photo] = json.loads(raw)["messages"]
+    assert system["content"] == expected_system
+    assert photo["content"][0]["text"] == expected_user
+    terminal = poll(env, body)
+    assert terminal["request_id"] == rid and terminal["state"] == "succeeded"
+    assert terminal["prompt_version"] == expected_version
+    content = json.loads(terminal["result"]["content"])
+    assert content == V2_MEAL if uses_v2 else content["food_items"] == []
+    assert post(env, body, capability).json() == terminal
+
+
+@pytest.mark.parametrize("capability, provider_content", [(None, V2_MEAL), (V2, None)])
+@pytest.mark.parametrize("finish_reason", ["stop", "length"])
+def test_recognition_does_not_deliver_a_different_response_contract(
+    env,  # noqa: F811
+    tmp_path,
+    capability,
+    provider_content,
+    finish_reason,
+):
+    body = payload()
+    assert post(env, body, capability).status_code == 202
+    adapter, connection = fake_upstream(
+        env, tmp_path, provider_content, finish_reason=finish_reason
+    )
+    worker = Worker(env.queue, adapter)
+    assert worker.run_one()
+    assert not worker.run_one()
+    assert len(connection.sent) == 1
+    result = poll(env, body)
+    assert (result["state"], result["error_code"], result["result"]) == (
+        "failed",
+        "response_parse",
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "capability", [None, V2], ids=["legacy-receives-v2", "v2-receives-food-items"]
+)
+def test_truncated_cross_contract_has_no_public_result(env, tmp_path, capability):  # noqa: F811
+    enable_vault(env, tmp_path)
+    wrong_shape = (
+        V2_MEAL if capability is None else {"food_items": [{"display_name": "米饭"}]}
+    )
+    text = json.dumps(wrong_shape, ensure_ascii=False, separators=(",", ":"))
+    fragment = text[:-2]
+    with pytest.raises(json.JSONDecodeError):
+        json.loads(fragment)
+    body = payload()
+    ack = post(env, body, capability)
+    assert ack.status_code == 202
+    rid = ack.json()["request_id"]
+    adapter, connection = fake_upstream(env, tmp_path, fragment, finish_reason="length")
+    worker = Worker(env.queue, adapter)
+    assert worker.run_one()
+    assert not worker.run_one()
+    assert len(connection.sent) == 1
+    result = poll(env, body)
+    with Session(env.engine) as db:
+        diagnostic = db.get(AIResult, rid)
+        raw = env.queue.vault.open(diagnostic.raw_response, rid + ":raw")
+        choice = raw["choices"][0]
+        assert choice["finish_reason"] == "length"
+        assert choice["message"]["content"] == fragment
+        assert diagnostic.validation_status == "response_parse"
+        budget = db.get(AIReservation, rid)
+        assert budget.state == "settled" and budget.actual == 140
+        print(
+            json.dumps(
+                {
+                    "capability": capability,
+                    "operation_id": body["operation_id"],
+                    "request_id": rid,
+                    "provider_posts": len(connection.sent),
+                    "public_result": result,
+                    "diagnostic_choice": choice,
+                    "reservation": budget.state,
+                    "actual_xts": int(budget.actual),
+                },
+                ensure_ascii=False,
+            )
+        )
+    assert (result["state"], result["error_code"], result["result"]) == (
+        "failed",
+        "response_parse",
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "uses_v2", [False, True], ids=["legacy-installed-client", "v2-client"]
+)
+def test_managed_recognition_clients_submit_poll_and_write_nutrition(
+    env,  # noqa: F811
+    tmp_path,
+    uses_v2,
+):
+    scenario = APP / "__tests__/helpers/managedRecognitionScenario.mjs"
+    if not scenario.is_file() or not shutil.which("node"):
+        pytest.skip("requires the app checkout and Node")
+    checkout = APP if uses_v2 else checkout_legacy_client(tmp_path)
+    jpeg = ROOT / "backend/tests/fixtures/tomato-with-egg.jpg"
+    enable_vault(env, tmp_path)
+    terminal, queued, local, conn, selected = None, None, None, None, None
+    posts = []
+    with (tmp_path / "client-stderr.txt").open("w+", encoding="utf-8") as errors:
+        client = subprocess.Popen(
+            [
+                "node",
+                "--disable-warning=ExperimentalWarning",
+                "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+                "--import",
+                str(APP / "__tests__/helpers/externalNetworkGuard.cjs"),
+                str(scenario),
+                str(checkout),
+                str(jpeg),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            text=True,
+            cwd=ROOT,
+        )
+        try:
+            for line in client.stdout:
+                message = json.loads(line)
+                if message["event"] == "ready":
+                    selected = (
+                        V2_MEAL if uses_v2 else json.loads(message["legacyContent"])
+                    )
+                    continue
+                if message["event"] == "complete":
+                    local = message
+                    break
+                assert message["event"] == "http"
+                if message["method"] == "POST":
+                    body = json.loads(message["body"])
+                    posts.append(body["operation_id"])
+                    assert message["path"] == "/v1/ai/recognitions"
+                    assert message["operation"] == body["operation_id"]
+                    assert message["capability"] == (V2 if uses_v2 else None)
+                    assert (
+                        body["image"]["sha256"] == sha256(jpeg.read_bytes()).hexdigest()
+                    )
+                    response = post(env, body, message["capability"])
+                    assert response.status_code == 202
+                    queued = response.json()
+                    adapter, conn = fake_upstream(env, tmp_path, selected)
+                    worker = Worker(env.queue, adapter)
+                    assert worker.run_one()
+                    assert not worker.run_one()
+                else:
+                    assert message["method"] == "GET"
+                    assert message["path"] == "/v1/ai/operations/" + posts[0]
+                    assert message["capability"] is None
+                    response = env.client.get(
+                        message["path"], headers=headers(env.tokens)
+                    )
+                    assert response.status_code == 200
+                    terminal = response.json()
+                client.stdin.write(
+                    json.dumps(
+                        {"status": response.status_code, "payload": response.json()}
+                    )
+                    + "\n"
+                )
+                client.stdin.flush()
+            client.stdin.close()
+            assert client.wait(timeout=10) == 0
+        finally:
+            if client.poll() is None:
+                client.kill()
+                client.wait(timeout=5)
+        if local is None:
+            errors.seek(0)
+            pytest.fail(errors.read() or "client returned no SQLite result")
+
+    assert len(posts) == 1
+    assert len(conn.sent) == 1
+    [(_, _, sent, _)] = conn.sent
+    wire = json.loads(sent)
+    assert {
+        "model": wire["model"],
+        "thinking": wire["thinking"],
+        "max_tokens": wire["max_tokens"],
+    } == {
+        "model": "deepseek-flash",
+        "thinking": {"type": "disabled"},
+        "max_tokens": 2048,
+    }
+    assert terminal["request_id"] == queued["request_id"]
+    assert (
+        terminal["prompt_version"]
+        == queued["prompt_version"]
+        == (V2 if uses_v2 else "food-portion-v8")
+    )
+    assert terminal["state"] == "succeeded"
+    assert json.loads(terminal["result"]["content"]) == selected
+    assert local["completed"] == local["items"] == 1
+    assert local["kcal"] == local["dayKcal"] == (560 if uses_v2 else 195)
+    assert local["centralMeal"] == (
+        {"dishes": V2_MEAL["dishes"], "analysis": V2_MEAL["analysis"]}
+        if uses_v2
+        else None
+    )
+    print(
+        json.dumps(
+            {
+                "client": "v2" if uses_v2 else "legacy",
+                "capability": V2 if uses_v2 else None,
+                "operation_id": posts[0],
+                "request_id": terminal["request_id"],
+                "prompt_version": terminal["prompt_version"],
+                "prompt_sha256": sha256(
+                    wire["messages"][0]["content"].encode()
+                ).hexdigest(),
+                "submit_count": len(posts),
+                "provider_post_count": len(conn.sent),
+                "terminal_content": terminal["result"]["content"],
+                "sqlite": local,
+            },
+            ensure_ascii=False,
+        )
+    )

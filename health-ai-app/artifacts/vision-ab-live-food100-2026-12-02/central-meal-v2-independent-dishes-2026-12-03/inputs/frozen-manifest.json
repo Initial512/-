@@ -1,0 +1,127 @@
+{
+  "sourceArchive": "central-meal-v2-2026-12-03",
+  "priorJournalSha256": "4e4d042e20c031c2cc2cf0c7aa8cd1ab3f77a62b784b635c5cda9a183b342e07",
+  "priorManifestSha256": "d92e9666bd693a77be5b20f9dd122c5c34e7aab7707690bdf22263000789907d",
+  "cases": [
+    {
+      "id": "CN-015",
+      "source": "https://commons.wikimedia.org/wiki/File:Beef_Noodles_soup_from_Jinyi_Beef_Noodle_Soup_Inn_in_Shenzhen.jpg",
+      "attribution": "Peachyeung316 / CC BY-SA 4.0 / https://commons.wikimedia.org/wiki/File:Beef_Noodles_soup_from_Jinyi_Beef_Noodle_Soup_Inn_in_Shenzhen.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "manualAcceptance": "中央主餐可见。撒在面上的葱花不另列为一道菜，分析句省略白勺。",
+      "original": {
+        "file": "CN-015/original.jpg",
+        "width": 1920,
+        "height": 1280,
+        "sha256": "b0b97a19a301d8c07840c94693467b15312ce05cb711377f84a4e70c0b880b31",
+        "priorFile": "originals/CN-015.jpg"
+      },
+      "jpeg": {
+        "file": "CN-015/upload.jpg",
+        "width": 1280,
+        "height": 853,
+        "sha256": "a87f854a15bd8976c0f6ffb4a3b033d913d5b10957ab6ae4e57456ececa14a82",
+        "priorFile": "upload/CN-015.jpg"
+      },
+      "responses": {
+        "v1": {
+          "operation": "61efd503-d91f-4cc4-98f5-9b6f25a0ee04",
+          "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+          "rawSha256": "2c452fd5b2f967fa473af9c9ef2fe45b439db3c5cf5d63c03633c82c461d31a9",
+          "contentSha256": "e09d74185c5dabca500a0b6ce80b2e01c54f1689e1d8c007387dd4ab3d252c53",
+          "file": "CN-015/v1-provider.json",
+          "contentFile": "CN-015/v1-content.json"
+        },
+        "v2": {
+          "operation": "922b295e-280a-465e-a9bd-b5b447ef4665",
+          "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+          "rawSha256": "cd37b11634888fa387fd15e1954b9a900ebd6921c820d41bb45cf0f9a9f2a7f8",
+          "contentSha256": "f605430c06b2f7e5e000c6ca881b3d6ae856737811d42be451e1791565780daf",
+          "file": "CN-015/v2-provider.json",
+          "contentFile": "CN-015/v2-content.json"
+        }
+      }
+    },
+    {
+      "id": "CN-027",
+      "source": "https://commons.wikimedia.org/wiki/File:Fuqi_Feipian.jpg",
+      "attribution": "ZhengZhou / CC BY-SA 4.0 / https://commons.wikimedia.org/wiki/File:Fuqi_Feipian.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "manualAcceptance": "撒在主菜表面的白芝麻不另列。花生等可见项是否独立呈上由评审逐图判断。",
+      "original": {
+        "file": "CN-027/original.jpg",
+        "width": 1920,
+        "height": 1440,
+        "sha256": "1ca42bed883fabb0b69ac8eb9d702d4283d62cb98d3e161f443b57c6307de556",
+        "priorFile": "originals/CN-027.jpg"
+      },
+      "jpeg": {
+        "file": "CN-027/upload.jpg",
+        "width": 1280,
+        "height": 960,
+        "sha256": "72d3b4f45959b860386fa30ecb48b883b8facf70487dc10b86ebcb7bf952038e",
+        "priorFile": "upload/CN-027.jpg"
+      },
+      "responses": {
+        "v1": {
+          "operation": "1fc20121-a58c-41fb-a3c2-da9281a28c14",
+          "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+          "rawSha256": "e61d3d9ba02b36258bdee01f51a8efed0bfb28549e73ceff17a76c02161f1b20",
+          "contentSha256": "5994b9cecd6738f11dc55e15af56d75cf0eddb4e8042a760ee05c33633c6694d",
+          "file": "CN-027/v1-provider.json",
+          "contentFile": "CN-027/v1-content.json"
+        },
+        "v2": {
+          "operation": "c534aa75-7f73-4fa1-8a90-2b006b76ee1e",
+          "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+          "rawSha256": "b5aa49b7a611e5d57932ee63d6d80d4bc25b3997cc01e1174cc768dd566b90f2",
+          "contentSha256": "f12ac28396569dab435dd4bd120164fdeef360aa24ec59431c0b3616d111bf89",
+          "file": "CN-027/v2-provider.json",
+          "contentFile": "CN-027/v2-content.json"
+        }
+      }
+    },
+    {
+      "id": "HD-009",
+      "source": "https://commons.wikimedia.org/wiki/File:Set_breakfast_leftover_Rose_Cafe_West_Green_Road_Tottenham_London_England_01.jpg",
+      "attribution": "Acabashi / CC BY-SA 4.0 / https://commons.wikimedia.org/wiki/File:Set_breakfast_leftover_Rose_Cafe_West_Green_Road_Tottenham_London_England_01.jpg",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "manualAcceptance": "可辨的豆子、薯条和香肠仍按独立菜品核对，分析句省略刀叉。",
+      "original": {
+        "file": "HD-009/original.jpg",
+        "width": 1920,
+        "height": 1280,
+        "sha256": "174e885349c7167e47f2be4d3a961b1a5e1c2062fed7167fa437f1eb1e7f856b",
+        "priorFile": "originals/HD-009.jpg"
+      },
+      "jpeg": {
+        "file": "HD-009/upload.jpg",
+        "width": 1280,
+        "height": 853,
+        "sha256": "43478f8f4c5f2747f5ac05934f70922f6533642483c88916083e4c604810072b",
+        "priorFile": "upload/HD-009.jpg"
+      },
+      "responses": {
+        "v2": {
+          "operation": "4a78c8ff-5b3b-4c64-891b-02e0c9b75956",
+          "promptSha256": "ebd89af5e11ac64c7054b1c55b77a83258198fc71efcf28ba312e8e68008e790",
+          "rawSha256": "b3f302bfb27befeba31f4aa80795b5f6680a6305e47ecd7fd67c4efb8aeb4874",
+          "contentSha256": "60309417fa5147ef4a5ad6f5ac067731d039e1436746ce23d55168133cb73ac0",
+          "file": "HD-009/v2-provider.json",
+          "contentFile": "HD-009/v2-content.json"
+        },
+        "v1": {
+          "operation": "8499e7ad-bfb7-4794-9438-0f84b8f9fe1e",
+          "promptSha256": "8e0c6b6d58438c733d9b7d44ae6da6ed6ab535bfb9f1303d457cb558dcec0b70",
+          "rawSha256": "f5eb611e660ca40a2ceb5f7a71d125301405923d828ba8a237b5a6bf2a7b7955",
+          "contentSha256": "0bd72b7eed379f4714c8f39d074f7af4b27802419e515a36bed6fac36798c05f",
+          "file": "HD-009/v1-provider.json",
+          "contentFile": "HD-009/v1-content.json"
+        }
+      }
+    }
+  ]
+}

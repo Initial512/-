@@ -1,0 +1,179 @@
+{
+  "planned": 3,
+  "submitted": 0,
+  "clientComplete": {
+    "previous": 3,
+    "revised": 0
+  },
+  "contentPassed": {
+    "previous": 1,
+    "revised": 0
+  },
+  "journalSha256": null,
+  "budget": {
+    "authorizedNanoCny": 6600000000,
+    "estimatedPeakNanoCny": 0,
+    "unresolvedReserveNanoCny": 0
+  },
+  "rows": [
+    {
+      "caseId": "CN-015",
+      "jpegSha256": "a87f854a15bd8976c0f6ffb4a3b033d913d5b10957ab6ae4e57456ececa14a82",
+      "width": 1280,
+      "height": 853,
+      "wireWithoutSystemSha256": "ea3c6093c3799bf1cd247720a0779d81d2dbc5ae8b451e42c2484662cc338277",
+      "before": {
+        "operation": "dc7d8b98-7854-4b72-8b60-46f2114b8ad7",
+        "submittedAtUnixMs": 1796288594912,
+        "promptSha256": "0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862",
+        "providerMs": 1440.408509,
+        "attemptElapsedMs": 1440.408509,
+        "finishReason": "stop",
+        "httpStatus": 200,
+        "transportFailure": null,
+        "rawResponseSha256": "9cf1362b048a529ed886acdf76e2a564fbace747790df535565cb1cba715e3db",
+        "contentSha256": "4b5190afd0b1ab43ebfbb78fa33cc82e472ad8a60d1c475a8996abd9d9e0d839",
+        "client": {
+          "ok": true,
+          "format": "central-meal-v2",
+          "unreliableImage": false
+        },
+        "complete": true,
+        "mealName": "牛肉面",
+        "centralMeal": {
+          "dishes": [
+            "面条",
+            "牛肉片",
+            "葱花"
+          ],
+          "analysis": "碗中面条浸在汤里，上面铺着牛肉片和大量葱花。"
+        },
+        "checks": {
+          "beefNoodlesNamed": true,
+          "singleDishNotSplit": false,
+          "omitsUtensils": true
+        },
+        "contentPassed": false,
+        "usage": {
+          "prompt_tokens": 1192,
+          "completion_tokens": 71,
+          "total_tokens": 1263,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "prompt_cache_hit_tokens": 0,
+          "prompt_cache_miss_tokens": 1192
+        },
+        "estimatedPeakNanoCny": 2952000,
+        "unresolvedReserveNanoCny": 0
+      },
+      "after": null,
+      "changeMs": null
+    },
+    {
+      "caseId": "CN-027",
+      "jpegSha256": "72d3b4f45959b860386fa30ecb48b883b8facf70487dc10b86ebcb7bf952038e",
+      "width": 1280,
+      "height": 960,
+      "wireWithoutSystemSha256": "2b085ca613d531c69f3c0c0dfdfbe4e78e27d1fd65453ddac213a23d10e625a8",
+      "before": {
+        "operation": "8c842cde-ab29-4adc-ad25-eb59438a1949",
+        "submittedAtUnixMs": 1796288596792,
+        "promptSha256": "0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862",
+        "providerMs": 1510.289275,
+        "attemptElapsedMs": 1510.289275,
+        "finishReason": "stop",
+        "httpStatus": 200,
+        "transportFailure": null,
+        "rawResponseSha256": "13314bec83c4dba4c27eda884540ddd229af041e19d683a617eae8e8ccbddb69",
+        "contentSha256": "8671f7bf933a00b4dcb8c86582fae350e3765d3186f896cd4e6eb01b82849bb3",
+        "client": {
+          "ok": true,
+          "format": "central-meal-v2",
+          "unreliableImage": false
+        },
+        "complete": true,
+        "mealName": "红油牛肉",
+        "centralMeal": {
+          "dishes": [
+            "牛肉",
+            "花生米"
+          ],
+          "analysis": "大片牛肉浸在红油中，表面撒花生米和白芝麻。"
+        },
+        "checks": {
+          "garnishesNotListed": false,
+          "omitsUtensils": true
+        },
+        "contentPassed": false,
+        "usage": {
+          "prompt_tokens": 1256,
+          "completion_tokens": 68,
+          "total_tokens": 1324,
+          "prompt_tokens_details": {
+            "cached_tokens": 384
+          },
+          "prompt_cache_hit_tokens": 384,
+          "prompt_cache_miss_tokens": 872
+        },
+        "estimatedPeakNanoCny": 2303360,
+        "unresolvedReserveNanoCny": 0
+      },
+      "after": null,
+      "changeMs": null
+    },
+    {
+      "caseId": "HD-009",
+      "jpegSha256": "43478f8f4c5f2747f5ac05934f70922f6533642483c88916083e4c604810072b",
+      "width": 1280,
+      "height": 853,
+      "wireWithoutSystemSha256": "9269c6b07774eb4545a4cee5aaa793ee769799a5ec10f2c06de55ba73dce3c20",
+      "before": {
+        "operation": "4fd7172e-4cbd-42f4-a007-6335c0fac974",
+        "submittedAtUnixMs": 1796288598815,
+        "promptSha256": "0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862",
+        "providerMs": 1266.25123,
+        "attemptElapsedMs": 1266.25123,
+        "finishReason": "stop",
+        "httpStatus": 200,
+        "transportFailure": null,
+        "rawResponseSha256": "c68be69105608e1442741cac2cee58769fb1a94f0e33a258c94a7ae4b3992847",
+        "contentSha256": "c0b65e22688b26bcb3868ad073d03a3c35b76e99b6173a09760f0803be2186a5",
+        "client": {
+          "ok": true,
+          "format": "central-meal-v2",
+          "unreliableImage": false
+        },
+        "complete": true,
+        "mealName": "香肠茄汁豆薯条餐",
+        "centralMeal": {
+          "dishes": [
+            "香肠",
+            "茄汁焗豆",
+            "炸薯条"
+          ],
+          "analysis": "盘中一侧为茄汁焗豆，一侧为炸薯条，上方有香肠。"
+        },
+        "checks": {
+          "separatelyListed": true,
+          "omitsUtensils": true
+        },
+        "contentPassed": true,
+        "usage": {
+          "prompt_tokens": 1192,
+          "completion_tokens": 86,
+          "total_tokens": 1278,
+          "prompt_tokens_details": {
+            "cached_tokens": 384
+          },
+          "prompt_cache_hit_tokens": 384,
+          "prompt_cache_miss_tokens": 808
+        },
+        "estimatedPeakNanoCny": 2319360,
+        "unresolvedReserveNanoCny": 0
+      },
+      "after": null,
+      "changeMs": null
+    }
+  ]
+}

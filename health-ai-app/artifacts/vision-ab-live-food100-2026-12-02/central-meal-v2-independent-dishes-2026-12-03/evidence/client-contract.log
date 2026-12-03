@@ -1,0 +1,30 @@
+✔ central meal v2 reads the provider analysis from one recognition without changing the nutrition total (25.425417ms)
+✔ central meal v2 validates a directly returned sentence and keeps the no-meal contract (14.078375ms)
+✔ a central bento persists one estimate and keeps dish and ingredient names as descriptions (17.66925ms)
+✔ a central energy conflict leaves existing meal nutrition intact and is not retried (32.256333ms)
+✔ a central estimate within the existing energy tolerance keeps the supplied kcal (15.807958ms)
+✔ a central half serving restores through SQLite synchronization with both name lists (31.526625ms)
+✔ a central half serving restores through SQLite synchronization from a legacy record without lists (27.52975ms)
+✔ a synced central quarter serving keeps its nutrition and retires the names when the photo is deleted (central-meal-v1) (28.34ms)
+ℹ {"nodeBuiltinModuleAvailable":true,"before":{"mealNames":["鸡肉便当"],"mealKcal":140,"dayKcal":140,"estimatedGrams":440,"labels":{"dishes":["米饭","鸡肉","西兰花"],"ingredients":["鸡肉","西兰花"]}},"after":{"mealNames":["鸡肉便当"],"mealKcal":140,"dayKcal":140,"estimatedGrams":440,"labels":null},"sourceExportedLabels":false}
+✔ a synced central quarter serving keeps its nutrition and retires the names when the photo is deleted (central-meal-v2) (27.73075ms)
+ℹ {"nodeBuiltinModuleAvailable":true,"before":{"mealNames":["鸡肉便当"],"mealKcal":140,"dayKcal":140,"estimatedGrams":440,"labels":{"dishes":["米饭","鸡肉","西兰花"],"analysis":"米饭、主菜和蔬菜分区摆放在同一个餐盒里。"}},"after":{"mealNames":["鸡肉便当"],"mealKcal":140,"dayKcal":140,"estimatedGrams":440,"labels":null},"sourceExportedLabels":false}
+✔ a changed JPEG retires v2 details on the original device while keeping its local raw response (14.033916ms)
+✔ a composite dish with a rough weight is accepted and peripheral objects do not enter the snapshot (14.755917ms)
+✔ all five meal totals are required and a name-only or missing-nutrient response never becomes nutrition (12.645667ms)
+✔ clear pictures without a main meal and unreliable pictures preserve separate outcomes (25.058ms)
+✔ legacy provider responses and saved rows still use the old contract (12.558541ms)
+✔ F-07 fresh responses require portion; historical stored responses remain readable (1.154208ms)
+✔ F-07 fresh response without portion is rejected and never becomes nutrition (21.310834ms)
+✔ F-10 finish_reason=length is a clear failure and never uses partial JSON (14.273459ms)
+✔ 排除项校验失败时，错误路径指向 excluded_items 而不是 food_items (0.250625ms)
+✔ descriptions are truncated and note lists discard blanks and keep ten entries (0.456875ms)
+✔ names, portion identifiers, and malformed description types remain strict (0.167083ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 411.687125

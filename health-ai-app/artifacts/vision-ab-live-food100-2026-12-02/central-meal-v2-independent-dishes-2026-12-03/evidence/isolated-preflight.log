@@ -1,0 +1,10 @@
+Before
+0021
+f|administrator_stop|58|58|58
+sha256:f7c71357fc32737f271c4cf56c790205adca5b3aee3242769d343ffa257f5f71
+Isolated test key permissions: 10001:600
+Frozen JPEG, request settings, and prior actual POSTs verified for all three cases
+{"available": true, "currency": "CNY", "providerBalanceNanoCny": 3790000000, "freshRunSlots": 3, "batchPlanningNanoCny": 98304000, "perCallReserveNanoCny": 2200000000, "approvedMaxNanoCny": 6600000000, "sufficient": true, "completionPosts": 0}
+After
+0021
+f|administrator_stop|58|58|58

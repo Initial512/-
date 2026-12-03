@@ -1,5 +1,6 @@
 import { namedNutritionReference, NUTRITION_REFERENCES } from './nutritionReferences.ts';
 import { beverageEvidence } from './beverageEvidence.ts';
+import { assessMacroEnergy } from './macroEnergy.ts';
 import type { FoodItemCandidate, FoodRecognition } from './foodRecognition.ts';
 import type { PortionEvidence } from './portionEvidence.ts';
 
@@ -54,9 +55,7 @@ function nutrientEstimate(food: FoodItemCandidate, portion: PortionEvidence, gra
     return { kcal: density.kcal * factor, protein_g: density.protein_g * factor, fat_g: density.fat_g * factor,
       carbs_g: density.carbs_g * factor, nutrition_reference: fallback, nutritionIssue: '按常见食物营养参考估算' };
   }
-  const macroEnergy = 4 * (protein_g + carbs_g) + 9 * fat_g;
-  const tolerance = Math.max(15, Math.max(kcal, macroEnergy) * 0.25);
-  const inconsistent = Math.abs(kcal - macroEnergy) > tolerance;
+  const { macroEnergy, tolerance, inconsistent } = assessMacroEnergy({ kcal, protein_g, fat_g, carbs_g });
   const factor = grams / food.estimated_portion_g;
   if (!macroEnergy && !kcal && !drink?.zeroAllowed) return null;
   if (drink?.water && (macroEnergy || kcal)) return null;

@@ -72,7 +72,13 @@ from app.db import (
     AIPayload,
     AIResult,
 )
-from app.provider import BUNDLE
+from app.provider import (
+    BUNDLE,
+    CENTRAL_MEAL_V2,
+    FROZEN_RECOGNITION_PROMPT,
+    freeze_recognition_prompt,
+    prompt_version,
+)
 from app.gateway_provider import response_result, build_request
 from app.content_vault import ContentVault
 from app.dispatch_gate import database_identity, deployment_epoch, require_binding
@@ -88,6 +94,12 @@ JPEG_PAYLOAD = "aes256gcm-jpeg-v1"
 _CONTROL_LOCK = "qingshi_ai_control_lock"
 _UNSET = object()
 logger = logging.getLogger("qingshi.queue")
+
+
+def request_fingerprint(kind, version, payload):
+    return hashlib.sha256(
+        (kind + version + json.dumps(payload, sort_keys=True)).encode()
+    ).hexdigest()
 
 
 class PreparedPayload(NamedTuple):
@@ -193,7 +205,13 @@ class Queue:
         try:
             # Same schema the API entry applied: description type and length,
             # MIME, digest format, every other recognition field.
-            Recognition.model_validate(clear)
+            Recognition.model_validate(
+                {
+                    key: value
+                    for key, value in clear.items()
+                    if key != FROZEN_RECOGNITION_PROMPT
+                }
+            )
         except ValidationError:
             raise Fault(503, "content_unavailable") from None
         if hashlib.sha256(data).hexdigest() != photo["sha256"]:
@@ -294,7 +312,7 @@ class Queue:
             "error_code": row.error_code,
         }
 
-    def enqueue(self, body, kind, user_id, key, image=None):
+    def enqueue(self, body, kind, user_id, key, image=None, *, response_format=None):
         # ``image``: the recognition JPEG the API decoded and checked against
         # ``body.image.sha256``. The digest below still covers the JSON body.
         payload = body.model_dump(mode="json")
@@ -302,12 +320,8 @@ class Queue:
             raise Fault(409, "idempotency_conflict")
         if kind == "recipe" and body.catalog_version != BUNDLE["catalog_version"]:
             raise Fault(422, "invalid_params")
-        version = BUNDLE[
-            "food_prompt_version" if kind == "recognition" else "recipe_prompt_version"
-        ]
-        digest = hashlib.sha256(
-            (kind + version + json.dumps(payload, sort_keys=True)).encode()
-        ).hexdigest()
+        version = prompt_version(kind, response_format)
+        digest = request_fingerprint(kind, version, payload)
         with Session(self.engine) as db, db.begin():
             # FOR NO KEY UPDATE: still serializes this user's creations and still
             # conflicts with account deletion (also NO KEY UPDATE), but not with
@@ -325,6 +339,13 @@ class Queue:
                 )
             )
             if row:
+                if (
+                    kind == row.kind == "recognition"
+                    and row.prompt_version != version
+                    and CENTRAL_MEAL_V2 not in (row.prompt_version, version)
+                ):
+                    # A legacy prompt revision can change while the format stays the same.
+                    digest = request_fingerprint(kind, row.prompt_version, payload)
                 if row.payload_hash != digest:
                     raise Fault(409, "idempotency_conflict")
                 return self.view(db, row)
@@ -380,6 +401,8 @@ class Queue:
             )
             db.add(row)
             db.flush()
+            if kind == "recognition":
+                payload[FROZEN_RECOGNITION_PROMPT] = freeze_recognition_prompt(version)
             db.add(
                 AIPayload(
                     request_id=row.id,
@@ -939,6 +962,17 @@ class Queue:
             payload = db.get(AIPayload, row.id)
             clear_payload = self._open_payload(row.id, payload.body, payload.image)
             request_bytes = None
+        if row.kind == "recognition":
+            frozen = clear_payload.get(FROZEN_RECOGNITION_PROMPT)
+            if frozen is None:
+                # Queued requests from before negotiation used the legacy bundle.
+                if row.prompt_version == CENTRAL_MEAL_V2:
+                    raise Fault(503, "content_unavailable")
+            elif (
+                not isinstance(frozen, dict)
+                or frozen.get("version") != row.prompt_version
+            ):
+                raise Fault(503, "content_unavailable")
         if (
             active >= self.cfg.global_concurrency
             or own_active >= self.cfg.user_concurrency
@@ -1123,7 +1157,16 @@ class Queue:
                         )
                     )
             else:
-                result, validation = response_result(raw)
+                recognition_format = None
+                if row.kind == "recognition":
+                    recognition_format = (
+                        CENTRAL_MEAL_V2
+                        if row.prompt_version == CENTRAL_MEAL_V2
+                        else "food_items"
+                    )
+                result, validation = response_result(
+                    raw, recognition_format=recognition_format
+                )
                 if (
                     row.kind == "recognition"
                     and result is not None

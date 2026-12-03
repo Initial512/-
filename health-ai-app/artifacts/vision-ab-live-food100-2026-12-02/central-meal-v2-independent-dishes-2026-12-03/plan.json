@@ -1,0 +1,66 @@
+{
+  "endpoint": "https://api.deepseek.com/chat/completions",
+  "model": "deepseek-flash",
+  "maxTokens": 2048,
+  "thinking": "disabled",
+  "stream": false,
+  "responseFormat": "json_object",
+  "deadlineSeconds": 60,
+  "currency": "CNY",
+  "priceVersion": "dsflash-doc-20261118-cny-nano-peak-v1",
+  "peakRates": {
+    "input_hit": 40,
+    "input_miss": 2000,
+    "output": 8000
+  },
+  "reservePerCallNanoCny": 2200000000,
+  "runnerSha256": "77fd334d2c0bc69b9ab9e87792cd7f3e42d838c5da8e294df7cad310fdffa4b9",
+  "referenceRunnerSha256": "0eed5d610bb5a7ef2489cadfdb4bd667b5eeca5c17468199607570c355bfb5e6",
+  "referencePlanSha256": "3e075668b37aaf652e443283a486e7e93ea0c394771f6038e73da6c4a2969ea5",
+  "frozenManifestSha256": "ffd6fb7f27c31573b6a70e487276d9f98126180aeb0e3dfd9cf7232f0d62be33",
+  "maxCalls": 3,
+  "totalReserveNanoCny": 6600000000,
+  "planningInputTokensPerCall": 8192,
+  "planningCostNanoCny": 98304000,
+  "requests": [
+    {
+      "caseId": "CN-015",
+      "arm": "v2-revised",
+      "jpegSha256": "a87f854a15bd8976c0f6ffb4a3b033d913d5b10957ab6ae4e57456ececa14a82",
+      "width": 1280,
+      "height": 853,
+      "priorOperation": "dc7d8b98-7854-4b72-8b60-46f2114b8ad7",
+      "priorPromptSha256": "0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862",
+      "promptSha256": "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4",
+      "wireWithoutSystemSha256": "ea3c6093c3799bf1cd247720a0779d81d2dbc5ae8b451e42c2484662cc338277",
+      "wireSha256": "4065bad9951942befa1a62a66ddd62272aa239546fb706e1a6751c7b7dcab691"
+    },
+    {
+      "caseId": "CN-027",
+      "arm": "v2-revised",
+      "jpegSha256": "72d3b4f45959b860386fa30ecb48b883b8facf70487dc10b86ebcb7bf952038e",
+      "width": 1280,
+      "height": 960,
+      "priorOperation": "8c842cde-ab29-4adc-ad25-eb59438a1949",
+      "priorPromptSha256": "0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862",
+      "promptSha256": "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4",
+      "wireWithoutSystemSha256": "2b085ca613d531c69f3c0c0dfdfbe4e78e27d1fd65453ddac213a23d10e625a8",
+      "wireSha256": "8e51bd0b19ae044699552594172e6e0037e063e6cb554d95e3c2d904aaa393cc"
+    },
+    {
+      "caseId": "HD-009",
+      "arm": "v2-revised",
+      "jpegSha256": "43478f8f4c5f2747f5ac05934f70922f6533642483c88916083e4c604810072b",
+      "width": 1280,
+      "height": 853,
+      "priorOperation": "4fd7172e-4cbd-42f4-a007-6335c0fac974",
+      "priorPromptSha256": "0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862",
+      "promptSha256": "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4",
+      "wireWithoutSystemSha256": "9269c6b07774eb4545a4cee5aaa793ee769799a5ec10f2c06de55ba73dce3c20",
+      "wireSha256": "dc418ee3d579d7c3186783a21fd2706fb023cd57d56ed4537e6777b7c71b876c"
+    }
+  ],
+  "priorFocusedRunnerSha256": "c51e30b4b17a45cc202f8ead02942862c3c8a3cd954c9a7f1d49f8dbfdee69d3",
+  "priorFocusedPlanSha256": "6843fa2184cdbaef0d7d94ce343301ea8457b5cb40fc82e837d9cc7938fc398a",
+  "priorFocusedJournalSha256": "6206cbf8b8fa69828c27e9fc0a371ca7c782a78ff44dc4ccbb0df9957626c886"
+}

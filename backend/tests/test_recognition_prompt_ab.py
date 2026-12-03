@@ -114,7 +114,12 @@ def test_recognition_prompt_ab_replay(
     monkeypatch,
     routing,
 ):
-    prompts = {"A": baseline_food_system, "B": BUNDLE["food_system"]}
+    frozen_b = (
+        (ROOT / "tests/fixtures/recognition-prompt-ab-b-food-system.txt")
+        .read_text(encoding="utf-8")
+        .removesuffix("\n")
+    )
+    prompts = {"A": baseline_food_system, "B": frozen_b}
     expected_hashes = json.loads(
         (ROOT / "tests/fixtures/recognition-prompt-ab-sha256.json").read_bytes()
     )
@@ -179,9 +184,11 @@ def test_recognition_prompt_ab_replay(
             operation = body["operation_id"]
             request_headers = headers(env.tokens) | {"Idempotency-Key": operation}
             post_start = monotonic_ns()
-            submitted = env.client.post(
-                "/v1/ai/recognitions", json=body, headers=request_headers
-            )
+            with monkeypatch.context() as scoped:
+                scoped.setitem(BUNDLE, "food_system", prompts[actual_arm])
+                submitted = env.client.post(
+                    "/v1/ai/recognitions", json=body, headers=request_headers
+                )
             post_ack = monotonic_ns()
             assert submitted.status_code == 202
             request_id = submitted.json()["request_id"]
@@ -203,9 +210,7 @@ def test_recognition_prompt_ab_replay(
                 )
             assert enqueued["request_id"] == request_id
             report["enqueued"].append(dict(enqueued))
-            with monkeypatch.context() as scoped:
-                scoped.setitem(BUNDLE, "food_system", prompts[actual_arm])
-                assert Worker(env.queue, provider).run_one()
+            assert Worker(env.queue, provider).run_one()
             terminal = env.client.get(
                 "/v1/ai/operations/" + operation, headers=headers(env.tokens)
             )
@@ -287,3 +292,75 @@ def test_runtime_prompt_change_keeps_frozen_probe_closed(tmp_path):
     with pytest.raises(ProbeStopped, match="manifest_mismatch"):
         run_once(state, **options)
     assert calls(options) == [0, 0]
+
+
+def test_candidate_worker_sends_v2_prompt_once(
+    env,  # noqa: F811
+    tmp_path,
+    caplog,
+):
+    caplog.set_level(logging.INFO, logger="qingshi.worker")
+    content = json_text(
+        {
+            "format": "central-meal-v2",
+            "meal_name": "鸡肉便当",
+            "dishes": ["米饭", "鸡肉", "西兰花"],
+            "analysis": "米饭、主菜和蔬菜分区摆放在同一个餐盒里。",
+            "grams": 440,
+            "kcal": 560,
+            "carbs_g": 72,
+            "fat_g": 16,
+            "protein_g": 32,
+        }
+    )
+    raw = completion("recognition")
+    raw["choices"] = [{"finish_reason": "stop", "message": {"content": content}}]
+    conn = FakeConnection(FakeResponse(200, [json_text(raw).encode("utf-8")]))
+    provider = RealVisionProvider(
+        env.queue.cfg.model_copy(update={"deepseek_key_file": str(key_file(tmp_path))}),
+        connection_factory=conn,
+    )
+    body = payload()
+    operation = body["operation_id"]
+    ack = env.client.post(
+        "/v1/ai/recognitions",
+        json=body,
+        headers=headers(env.tokens)
+        | {
+            "Idempotency-Key": operation,
+            "X-Qingshi-Recognition-Format": "central-meal-v2",
+        },
+    )
+    assert ack.status_code == 202
+    worker = Worker(env.queue, provider)
+    assert worker.run_one()
+    assert not worker.run_one()
+    [(method, path, sent, _)] = conn.sent
+    assert (method, path) == ("POST", "/chat/completions")
+    request = json.loads(sent)
+    expected = "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4"
+    assert digest(request["messages"][0]["content"].encode("utf-8")) == expected
+    assert request["messages"][1]["content"][1]["image_url"]["url"] == (
+        "data:image/jpeg;base64," + body["image"]["base64"]
+    )
+    assert (request["model"], request["max_tokens"], request["stream"]) == (
+        "deepseek-flash",
+        2048,
+        False,
+    )
+    assert request["thinking"] == {"type": "disabled"}
+    assert request["response_format"] == {"type": "json_object"}
+    terminal = env.client.get(
+        "/v1/ai/operations/" + operation, headers=headers(env.tokens)
+    )
+    assert terminal.status_code == 200
+    result = terminal.json()
+    assert result["request_id"] == ack.json()["request_id"]
+    assert result["state"] == "succeeded" and result["result"]["content"] == content
+    [event] = [
+        json.loads(row.getMessage())
+        for row in caplog.records
+        if row.name == "qingshi.worker"
+    ]
+    assert event["request_id"] == result["request_id"]
+    assert event["food_system_sha256"] == expected

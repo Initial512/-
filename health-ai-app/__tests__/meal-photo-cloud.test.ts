@@ -35,6 +35,34 @@ async function setup() {
   return { env, deps, save, receipt, confirmAccountPhotoConsent };
 }
 
+test('retained JPEG is neither uploaded nor evicted when its photo ID has a new remote SHA', async () => {
+  const { env, deps, save, confirmAccountPhotoConsent } = await setup();
+  const requests: string[] = [];
+  const cloud = new MealPhotoCloud({ ...deps, ownerCurrent: () => true, authorized: async path => {
+    requests.push(path);
+    throw new Error('the old local JPEG is no longer the cloud copy');
+  } });
+  try {
+    await confirmAccountPhotoConsent();
+    const saved = await save(100);
+    const remote = await serializeEntity(deps.db, 'meal', saved.mealId);
+    const [photo] = remote.payload.photos as { sha256: string }[];
+    photo!.sha256 = 'b'.repeat(64);
+    assert.notEqual(photo!.sha256, saved.photo.sha256);
+    await deps.db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+      assert.equal(await applyRemoteRecord(tx, { entity_type: 'meal', entity_id: saved.mealId,
+        revision: 1, deleted: false, payload: remote.payload }, deps.now()), true);
+    }));
+    await cloud.run();
+    assert.deepEqual(requests, []);
+    // A prior receipt for A cannot make these bytes evictable once the cloud references B.
+    await deps.db.runAsync('UPDATE meal_photo_backup SET generation=1,confirmed_sha256=? WHERE photo_id=?',
+      [saved.photo.sha256, saved.photo.id]);
+    assert.equal((await cloud.confirmedCache(false))?.digests.size, 0);
+    assert.equal(await deps.files.sha256(saved.photo.relative_path), saved.photo.sha256);
+  } finally { await cloud.close(); env.cleanup(); }
+});
+
 test('仅授权后新照片入队，离线保存和断点重试后可清理，回看时校验下载且保留业务状态', async () => {
   const { env, deps, save, receipt, confirmAccountPhotoConsent } = await setup();
   let online = true;

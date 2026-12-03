@@ -124,6 +124,179 @@ def merge_value(base, current, incoming):
     return CONFLICT
 
 
+def meal_details_edit(base, incoming):
+    """Recognize edits to the meal type, record date, or intake ratio."""
+    previous_meal, proposed_meal = base.get("meal"), incoming.get("meal")
+    if not isinstance(previous_meal, dict) or not isinstance(proposed_meal, dict):
+        return False
+
+    def without(row, fields):
+        return {key: value for key, value in row.items() if key not in fields}
+
+    meal_fields = {"meal_type", "statistics_date", "captured_at_utc"}
+    ignored_fields = meal_fields | {"updated_at"}
+    if without(previous_meal, ignored_fields) != without(proposed_meal, ignored_fields):
+        return False
+
+    changed = any(
+        previous_meal.get(field) != proposed_meal.get(field) for field in meal_fields
+    )
+    for field in ("foods", "corrections"):
+        previous, proposed = base.get(field, []), incoming.get(field, [])
+        if not all(
+            isinstance(items, list)
+            and all(
+                isinstance(row, dict) and isinstance(row.get("id"), str)
+                for row in items
+            )
+            for items in (previous, proposed)
+        ):
+            return False
+        old_rows = {row["id"]: row for row in previous}
+        new_rows = {row["id"]: row for row in proposed}
+        if (
+            len(old_rows) != len(previous)
+            or len(new_rows) != len(proposed)
+            or old_rows.keys() != new_rows.keys()
+        ):
+            return False
+        for row_id, old in old_rows.items():
+            new = new_rows[row_id]
+            if without(old, {"intake_ratio", "updated_at"}) != without(
+                new, {"intake_ratio", "updated_at"}
+            ):
+                return False
+            changed |= old.get("intake_ratio", 1) != new.get("intake_ratio", 1)
+    return changed
+
+
+def central_meal_food_links(payload, meal_id):
+    meal = payload.get("meal")
+    foods = payload.get("foods")
+    if (
+        not isinstance(meal, dict)
+        or meal.get("id") != meal_id
+        or meal.get("deleted_at") is not None
+        or meal.get("status") == "cancelled"
+        or type(meal.get("revision")) is not int
+        or not isinstance(foods, list)
+    ):
+        return {}
+    photos = photo_manifest(payload)
+    linked = {}
+    for food in foods:
+        if (
+            not isinstance(food, dict)
+            or food.get("meal_id") != meal_id
+            or food.get("meal_revision") != meal["revision"]
+            or food.get("status") != "active"
+        ):
+            continue
+        job_id, photo_id = food.get("source_job_id"), food.get("source_photo_id")
+        if not isinstance(job_id, str) or not job_id or not isinstance(photo_id, str):
+            continue
+        photo = photos.get(photo_id)
+        if (
+            not photo
+            or photo.get("meal_id") != meal_id
+            or photo.get("status") not in ("local_saved", "missing")
+        ):
+            continue
+        link = job_id, photo_id
+        # A central meal has exactly one current food row, at candidate index zero.
+        index = food.get("candidate_index")
+        linked[link] = link not in linked and type(index) is int and index == 0
+    return {
+        link: photos[link[1]].get("sha256") for link, single in linked.items() if single
+    }
+
+
+def meal_source_link(row, meal_id):
+    if not isinstance(row, dict) or row.get("meal_id") != meal_id:
+        return None
+    job_id, photo_id = row.get("id"), row.get("photo_id")
+    if isinstance(job_id, str) and isinstance(photo_id, str):
+        return job_id, photo_id
+    return None
+
+
+def preserve_central_meal_sources(meal_id, before, after):
+    previous = before.get("sources")
+    incoming = after.get("sources")
+    previous = previous if isinstance(previous, list) else []
+    incoming = incoming if isinstance(incoming, list) else []
+    if not any(
+        isinstance(row, dict) and "central_meal" in row for row in previous + incoming
+    ):
+        return after
+
+    current_links = central_meal_food_links(after, meal_id)
+    previous_links = central_meal_food_links(before, meal_id)
+    saved = {}
+    for row in previous:
+        link = meal_source_link(row, meal_id)
+        if (
+            link not in current_links
+            or link not in previous_links
+            or current_links[link] != previous_links[link]
+        ):
+            continue
+        data = row.get("central_meal")
+        if not isinstance(data, dict) or type(data.get("grams")) not in (int, float):
+            continue
+        if "analysis" in data:
+            if (
+                "ingredients" in data
+                or not isinstance(data["analysis"], str)
+                or not data["analysis"].strip()
+            ):
+                continue
+            detail_fields = ("dishes", "analysis", "grams")
+            names = (data.get("dishes"),)
+        else:
+            detail_fields = ("dishes", "ingredients", "grams")
+            names = (data.get("dishes"), data.get("ingredients"))
+        if not all(
+            isinstance(items, list) and all(isinstance(name, str) for name in items)
+            for items in names
+        ):
+            continue
+        if not all(
+            type(row.get(key)) in (int, float) for key in ("created_at", "updated_at")
+        ):
+            continue
+        saved[link] = {
+            "id": row["id"],
+            "meal_id": meal_id,
+            "photo_id": row["photo_id"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "central_meal": {key: data[key] for key in detail_fields},
+        }
+
+    merged = []
+    present_jobs = set()
+    for row in incoming:
+        if not isinstance(row, dict):
+            merged.append(row)
+            continue
+        if isinstance(row.get("id"), str):
+            present_jobs.add(row["id"])
+        link = meal_source_link(row, meal_id)
+        if "central_meal" in row and (
+            link not in current_links
+            or (link in previous_links and previous_links[link] != current_links[link])
+        ):
+            row = {key: value for key, value in row.items() if key != "central_meal"}
+        elif "central_meal" not in row and link in saved:
+            row = {**row, "central_meal": saved[link]["central_meal"]}
+        merged.append(row)
+
+    # Devices that restored without recognition JSON can omit the whole source row.
+    merged.extend(row for link, row in saved.items() if link[0] not in present_jobs)
+    return {**after, "sources": merged} if merged != incoming else after
+
+
 class HealthSync:
     def __init__(self, engine, cfg, clock=None, *, locked_active_user):
         self.engine, self.cfg, self.clock = engine, cfg, clock or time.time
@@ -513,6 +686,8 @@ class HealthSync:
         payload,
         schema_version,
         operation_id,
+        *,
+        reconcile_photo_cache=False,
     ):
         revision = (record.revision if record else 0) + 1
         head.cursor += 1
@@ -529,7 +704,22 @@ class HealthSync:
                     if record
                     else {}
                 )
+                if reconcile_photo_cache:
+                    normalized = self.reconcile_photo_cache(db, record, before, clear)
+                    if (
+                        normalized is not clear
+                        and len(canonical(normalized).encode()) > MAX_PAYLOAD_BYTES
+                    ):
+                        raise Fault(422, "invalid_params")
+                    clear = normalized
                 clear = apply_photo_deletions(db, user_id, entity_id, before, clear)
+                enriched = preserve_central_meal_sources(entity_id, before, clear)
+                if (
+                    enriched is not clear
+                    and len(canonical(enriched).encode()) > MAX_PAYLOAD_BYTES
+                ):
+                    raise Fault(422, "invalid_params")
+                clear = enriched
         version = HealthRecordVersion(
             user_id=user_id,
             entity_type=entity_type,
@@ -577,6 +767,89 @@ class HealthSync:
             )
         )
         return version
+
+    def reconcile_photo_cache(self, db, version, before, incoming):
+        """A legacy client can re-export an older local JPEG in a details-only edit."""
+        incoming_photos = photo_manifest(incoming)
+        if (
+            version.revision <= 1
+            or not incoming_photos
+            or len(incoming_photos) != len(incoming["photos"])
+        ):
+            return incoming
+        base_photos = photo_manifest(before)
+        echoed = {}
+        for photo_id, photo in incoming_photos.items():
+            base = base_photos.get(photo_id)
+            if (
+                base
+                and base.get("status") in ("local_saved", "missing")
+                and photo.get("status") == "local_saved"
+                and photo.get("meal_id") == base.get("meal_id") == version.entity_id
+                and isinstance(photo.get("sha256"), str)
+                and photo["sha256"] != base.get("sha256")
+            ):
+                echoed[photo_id] = {
+                    key: value for key, value in photo.items() if key != "status"
+                }
+        if not echoed or not meal_details_edit(before, incoming):
+            return incoming
+
+        # The earlier descriptor must be in this user's history of the same
+        # meal and generation. A new JPEG must still take the normal write path.
+        older = db.scalars(
+            select(HealthRecordVersion)
+            .where(
+                HealthRecordVersion.user_id == version.user_id,
+                HealthRecordVersion.entity_type == "meal",
+                HealthRecordVersion.entity_id == version.entity_id,
+                HealthRecordVersion.generation == version.generation,
+                HealthRecordVersion.revision < version.revision,
+                HealthRecordVersion.deleted.is_(False),
+            )
+            .order_by(HealthRecordVersion.revision.desc())
+        ).yield_per(16)
+        stale = set()
+        try:
+            for earlier in older:
+                past = photo_manifest(self.record_view(earlier)["payload"])
+                for photo_id in echoed.keys() & past.keys():
+                    photo = past[photo_id]
+                    if photo.get("status") in ("local_saved", "missing") and echoed[
+                        photo_id
+                    ] == {
+                        key: value for key, value in photo.items() if key != "status"
+                    }:
+                        stale.add(photo_id)
+                if stale == echoed.keys():
+                    break
+        finally:
+            older.close()
+        if not stale:
+            return incoming
+
+        result = {
+            **incoming,
+            "photos": [
+                base_photos[item["id"]]
+                if isinstance(item, dict)
+                and isinstance(item.get("id"), str)
+                and item["id"] in stale
+                else item
+                for item in incoming["photos"]
+            ],
+        }
+        if isinstance(sources := incoming.get("sources"), list):
+            # Those incoming labels describe the older cached JPEG. The usual
+            # source preservation step can still carry forward verified labels for the current JPEG.
+            result["sources"] = [
+                {key: value for key, value in row.items() if key != "central_meal"}
+                if (link := meal_source_link(row, version.entity_id)) is not None
+                and link[1] in stale
+                else row
+                for row in sources
+            ]
+        return result
 
     def merge_items(self, base, current, incoming, photos=False):
         if not all(isinstance(value, list) for value in (base, current, incoming)):
@@ -778,11 +1051,15 @@ class HealthSync:
                 current_payload = self.record_view(versions[current_key], records)[
                     "payload"
                 ]
+                if operation.entity_type == "meal":
+                    payload = self.reconcile_photo_cache(
+                        db, base, base_payload, payload
+                    )
                 ok, payload = self.merge(
                     operation.entity_type,
                     base_payload,
                     current_payload,
-                    operation.payload,
+                    payload,
                 )
                 if not ok or len(canonical(payload).encode()) > MAX_PAYLOAD_BYTES:
                     return conflict("incompatible_changes", base_payload)
@@ -797,6 +1074,7 @@ class HealthSync:
             payload,
             operation.schema_version,
             str(operation.operation_id),
+            reconcile_photo_cache=operation.base_revision == current_revision,
         )
         return "accepted", version.revision, version
 

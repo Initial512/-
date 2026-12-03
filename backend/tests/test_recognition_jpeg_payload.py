@@ -208,8 +208,13 @@ def test_new_task_stores_sealed_verified_jpeg_bytes(env, tmp_path):  # noqa: F81
     )
     vault = env.queue.vault
     fields = clear(body)
+    prompt = {
+        "version": BUNDLE["food_prompt_version"],
+        "system": BUNDLE["food_system"],
+        "user": BUNDLE["food_user"],
+    }
     del fields["image"]["base64"]
-    assert vault.open(outer["fields"], context) == fields
+    assert vault.open(outer["fields"], context) == fields | {"_recognition_prompt": prompt}
     # Both parts stay bound to this request and to this format.
     for bad in (
         lambda: vault.open_bytes(image, other + ":payload:" + JPEG_PAYLOAD + ":image"),
@@ -234,13 +239,20 @@ def test_new_task_stores_sealed_verified_jpeg_bytes(env, tmp_path):  # noqa: F81
         ).hexdigest()
     )
     prepared = env.queue.prepare_dispatch(rid)
-    assert prepared.kind == "recognition" and prepared.clear == clear(body)
+    assert prepared.kind == "recognition"
+    assert prepared.clear == clear(body) | {"_recognition_prompt": prompt}
     assert prepared.request_bytes == env.queue._bound_bytes("recognition", clear(body))
 
 
 def test_without_content_key_payload_stays_json(env):  # noqa: F811
     rid, body = submit(env)
-    assert stored(env, rid) == (clear(body), None)
+    fields = clear(body)
+    fields["_recognition_prompt"] = {
+        "version": BUNDLE["food_prompt_version"],
+        "system": BUNDLE["food_system"],
+        "user": BUNDLE["food_user"],
+    }
+    assert stored(env, rid) == (fields, None)
     provider = Recorder()
     assert Worker(env.queue, provider).run_one()
     assert provider.requests == [build_request("recognition", clear(body))]

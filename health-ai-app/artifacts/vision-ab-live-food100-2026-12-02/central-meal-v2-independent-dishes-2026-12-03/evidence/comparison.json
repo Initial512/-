@@ -1,0 +1,319 @@
+{
+  "planned": 3,
+  "submitted": 3,
+  "clientComplete": {
+    "previous": 3,
+    "revised": 3
+  },
+  "contentPassed": {
+    "previous": 1,
+    "revised": 3
+  },
+  "journalSha256": "93cf551a6c2069daf58d1c208f155380db75f5782088269870a02961beb71235",
+  "budget": {
+    "authorizedNanoCny": 6600000000,
+    "preflight": {
+      "event": "preflight",
+      "unixMs": 1796289384755,
+      "providerAvailable": true,
+      "sufficient": true,
+      "openingBalanceNanoCny": 3790000000,
+      "coversThreeFullReserves": false,
+      "planningCostNanoCny": 98304000
+    },
+    "closed": {
+      "event": "closed",
+      "unixMs": 1796289390286,
+      "attempts": 3,
+      "estimatedPeakNanoCny": 7710960,
+      "unresolvedReserveNanoCny": 0,
+      "closingBalanceNanoCny": 3790000000,
+      "balanceDeltaNanoCny": 0
+    },
+    "estimatedPeakNanoCny": 7710960,
+    "unresolvedReserveNanoCny": 0
+  },
+  "rows": [
+    {
+      "caseId": "CN-015",
+      "jpegSha256": "a87f854a15bd8976c0f6ffb4a3b033d913d5b10957ab6ae4e57456ececa14a82",
+      "width": 1280,
+      "height": 853,
+      "wireWithoutSystemSha256": "ea3c6093c3799bf1cd247720a0779d81d2dbc5ae8b451e42c2484662cc338277",
+      "before": {
+        "operation": "dc7d8b98-7854-4b72-8b60-46f2114b8ad7",
+        "submittedAtUnixMs": 1796288594912,
+        "promptSha256": "0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862",
+        "providerMs": 1440.408509,
+        "attemptElapsedMs": 1440.408509,
+        "finishReason": "stop",
+        "httpStatus": 200,
+        "transportFailure": null,
+        "rawResponseSha256": "9cf1362b048a529ed886acdf76e2a564fbace747790df535565cb1cba715e3db",
+        "contentSha256": "4b5190afd0b1ab43ebfbb78fa33cc82e472ad8a60d1c475a8996abd9d9e0d839",
+        "client": {
+          "ok": true,
+          "format": "central-meal-v2",
+          "unreliableImage": false
+        },
+        "complete": true,
+        "mealName": "牛肉面",
+        "centralMeal": {
+          "dishes": [
+            "面条",
+            "牛肉片",
+            "葱花"
+          ],
+          "analysis": "碗中面条浸在汤里，上面铺着牛肉片和大量葱花。"
+        },
+        "checks": {
+          "beefNoodlesNamed": true,
+          "singleDishNotSplit": false,
+          "omitsUtensils": true
+        },
+        "contentPassed": false,
+        "usage": {
+          "prompt_tokens": 1192,
+          "completion_tokens": 71,
+          "total_tokens": 1263,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "prompt_cache_hit_tokens": 0,
+          "prompt_cache_miss_tokens": 1192
+        },
+        "estimatedPeakNanoCny": 2952000,
+        "unresolvedReserveNanoCny": 0
+      },
+      "after": {
+        "operation": "bd0d7403-de06-4064-a60a-712020e03292",
+        "submittedAtUnixMs": 1796289385166,
+        "promptSha256": "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4",
+        "providerMs": 1256.26482,
+        "attemptElapsedMs": 1256.26482,
+        "finishReason": "stop",
+        "httpStatus": 200,
+        "transportFailure": null,
+        "rawResponseSha256": "f98edd50138a5b8eac0c14cf3535a129e25273f1d97cebcdb02a9b346054f02e",
+        "contentSha256": "f851fe4df38274e072f6135c374edacb50013d6ab9774c39b274cdab3cb36e06",
+        "client": {
+          "ok": true,
+          "format": "central-meal-v2",
+          "unreliableImage": false
+        },
+        "complete": true,
+        "mealName": "牛肉面",
+        "centralMeal": {
+          "dishes": [],
+          "analysis": "碗中盛有面条、牛肉片和葱花，汤面清亮。"
+        },
+        "checks": {
+          "beefNoodlesNamed": true,
+          "singleDishNotSplit": true,
+          "omitsUtensils": true
+        },
+        "contentPassed": true,
+        "usage": {
+          "prompt_tokens": 1321,
+          "completion_tokens": 63,
+          "total_tokens": 1384,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "prompt_cache_hit_tokens": 0,
+          "prompt_cache_miss_tokens": 1321
+        },
+        "estimatedPeakNanoCny": 3146000,
+        "unresolvedReserveNanoCny": 0
+      },
+      "changeMs": -184.143689
+    },
+    {
+      "caseId": "CN-027",
+      "jpegSha256": "72d3b4f45959b860386fa30ecb48b883b8facf70487dc10b86ebcb7bf952038e",
+      "width": 1280,
+      "height": 960,
+      "wireWithoutSystemSha256": "2b085ca613d531c69f3c0c0dfdfbe4e78e27d1fd65453ddac213a23d10e625a8",
+      "before": {
+        "operation": "8c842cde-ab29-4adc-ad25-eb59438a1949",
+        "submittedAtUnixMs": 1796288596792,
+        "promptSha256": "0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862",
+        "providerMs": 1510.289275,
+        "attemptElapsedMs": 1510.289275,
+        "finishReason": "stop",
+        "httpStatus": 200,
+        "transportFailure": null,
+        "rawResponseSha256": "13314bec83c4dba4c27eda884540ddd229af041e19d683a617eae8e8ccbddb69",
+        "contentSha256": "8671f7bf933a00b4dcb8c86582fae350e3765d3186f896cd4e6eb01b82849bb3",
+        "client": {
+          "ok": true,
+          "format": "central-meal-v2",
+          "unreliableImage": false
+        },
+        "complete": true,
+        "mealName": "红油牛肉",
+        "centralMeal": {
+          "dishes": [
+            "牛肉",
+            "花生米"
+          ],
+          "analysis": "大片牛肉浸在红油中，表面撒花生米和白芝麻。"
+        },
+        "checks": {
+          "garnishesNotListed": false,
+          "omitsUtensils": true
+        },
+        "contentPassed": false,
+        "usage": {
+          "prompt_tokens": 1256,
+          "completion_tokens": 68,
+          "total_tokens": 1324,
+          "prompt_tokens_details": {
+            "cached_tokens": 384
+          },
+          "prompt_cache_hit_tokens": 384,
+          "prompt_cache_miss_tokens": 872
+        },
+        "estimatedPeakNanoCny": 2303360,
+        "unresolvedReserveNanoCny": 0
+      },
+      "after": {
+        "operation": "f0bcae1a-771f-471b-82b3-d1a01b15e191",
+        "submittedAtUnixMs": 1796289386878,
+        "promptSha256": "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4",
+        "providerMs": 1364.176504,
+        "attemptElapsedMs": 1364.176504,
+        "finishReason": "stop",
+        "httpStatus": 200,
+        "transportFailure": null,
+        "rawResponseSha256": "f3a80f90dde55276b4f9264ee753d7af1e95636af953175847c2173a4ba6367d",
+        "contentSha256": "79329783622890b40fd5ba5a1a3422c104abb7b4967480f84d68d49c3f28f057",
+        "client": {
+          "ok": true,
+          "format": "central-meal-v2",
+          "unreliableImage": false
+        },
+        "complete": true,
+        "mealName": "红油牛肉片",
+        "centralMeal": {
+          "dishes": [],
+          "analysis": "红油汤中铺着大块牛肉片，撒有花生米和白芝麻。"
+        },
+        "checks": {
+          "garnishesNotListed": true,
+          "omitsUtensils": true
+        },
+        "contentPassed": true,
+        "usage": {
+          "prompt_tokens": 1385,
+          "completion_tokens": 67,
+          "total_tokens": 1452,
+          "prompt_tokens_details": {
+            "cached_tokens": 512
+          },
+          "prompt_cache_hit_tokens": 512,
+          "prompt_cache_miss_tokens": 873
+        },
+        "estimatedPeakNanoCny": 2302480,
+        "unresolvedReserveNanoCny": 0
+      },
+      "changeMs": -146.11277100000007
+    },
+    {
+      "caseId": "HD-009",
+      "jpegSha256": "43478f8f4c5f2747f5ac05934f70922f6533642483c88916083e4c604810072b",
+      "width": 1280,
+      "height": 853,
+      "wireWithoutSystemSha256": "9269c6b07774eb4545a4cee5aaa793ee769799a5ec10f2c06de55ba73dce3c20",
+      "before": {
+        "operation": "4fd7172e-4cbd-42f4-a007-6335c0fac974",
+        "submittedAtUnixMs": 1796288598815,
+        "promptSha256": "0ecf6394c725361da3cec5464eae98f868b95617c114dca5cfdb4998a7dec862",
+        "providerMs": 1266.25123,
+        "attemptElapsedMs": 1266.25123,
+        "finishReason": "stop",
+        "httpStatus": 200,
+        "transportFailure": null,
+        "rawResponseSha256": "c68be69105608e1442741cac2cee58769fb1a94f0e33a258c94a7ae4b3992847",
+        "contentSha256": "c0b65e22688b26bcb3868ad073d03a3c35b76e99b6173a09760f0803be2186a5",
+        "client": {
+          "ok": true,
+          "format": "central-meal-v2",
+          "unreliableImage": false
+        },
+        "complete": true,
+        "mealName": "香肠茄汁豆薯条餐",
+        "centralMeal": {
+          "dishes": [
+            "香肠",
+            "茄汁焗豆",
+            "炸薯条"
+          ],
+          "analysis": "盘中一侧为茄汁焗豆，一侧为炸薯条，上方有香肠。"
+        },
+        "checks": {
+          "separatelyListed": true,
+          "omitsUtensils": true
+        },
+        "contentPassed": true,
+        "usage": {
+          "prompt_tokens": 1192,
+          "completion_tokens": 86,
+          "total_tokens": 1278,
+          "prompt_tokens_details": {
+            "cached_tokens": 384
+          },
+          "prompt_cache_hit_tokens": 384,
+          "prompt_cache_miss_tokens": 808
+        },
+        "estimatedPeakNanoCny": 2319360,
+        "unresolvedReserveNanoCny": 0
+      },
+      "after": {
+        "operation": "d0c6a77a-766d-4fad-9b9b-0b380931d2c3",
+        "submittedAtUnixMs": 1796289388758,
+        "promptSha256": "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4",
+        "providerMs": 1150.844366,
+        "attemptElapsedMs": 1150.844366,
+        "finishReason": "stop",
+        "httpStatus": 200,
+        "transportFailure": null,
+        "rawResponseSha256": "78368a1b7d2c05e842dcb04266494fa39a2f39f6d7fd4d42bfb85e4e584e2cb6",
+        "contentSha256": "f4122acae51da2fbe27bceb8a36f935e17a063d94be937e1638f2d5e7d639f1a",
+        "client": {
+          "ok": true,
+          "format": "central-meal-v2",
+          "unreliableImage": false
+        },
+        "complete": true,
+        "mealName": "英式早餐拼盘",
+        "centralMeal": {
+          "dishes": [
+            "茄汁豆",
+            "薯条",
+            "香肠"
+          ],
+          "analysis": "茄汁豆、薯条和一根香肠分区摆放在白色餐盘上。"
+        },
+        "checks": {
+          "separatelyListed": true,
+          "omitsUtensils": true
+        },
+        "contentPassed": true,
+        "usage": {
+          "prompt_tokens": 1321,
+          "completion_tokens": 78,
+          "total_tokens": 1399,
+          "prompt_tokens_details": {
+            "cached_tokens": 512
+          },
+          "prompt_cache_hit_tokens": 512,
+          "prompt_cache_miss_tokens": 809
+        },
+        "estimatedPeakNanoCny": 2262480,
+        "unresolvedReserveNanoCny": 0
+      },
+      "changeMs": -115.40686400000004
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-import { unestimatedFoods, validateFoodRecognition, type ParseResult } from '../../domain/recognition/foodRecognition.ts';
+import { isCentralMealFormat, unestimatedFoods, validateCentralMealRecognition, validateFoodRecognition, type ParseResult } from '../../domain/recognition/foodRecognition.ts';
+import { estimateRecognizedMeal } from '../../domain/recognition/portionValidation.ts';
 export type { FoodItemCandidate, FoodRecognition, ParseResult } from '../../domain/recognition/foodRecognition.ts';
 
 /** 去掉模型可能包裹的 ```json 代码块围栏 */
@@ -8,14 +9,33 @@ export function stripCodeFence(content: string): string {
   return m?.[1] ?? t;
 }
 
-export function parseFoodRecognition(content: string, options: { requirePortion?: boolean } = {}): ParseResult {
+function parse(content: string, validate: (raw: unknown) => ParseResult): ParseResult {
   let raw: unknown;
   try {
     raw = JSON.parse(stripCodeFence(content));
   } catch {
     return { ok: false, reason: '不是合法 JSON' };
   }
-  return validateFoodRecognition(raw, options);
+  return validate(raw);
+}
+
+export function parseFoodRecognition(content: string, options: { requirePortion?: boolean } = {}): ParseResult {
+  return parse(content, raw => validateFoodRecognition(raw, options));
+}
+
+export function parseCentralMealRecognition(content: string): ParseResult {
+  return parse(content, validateCentralMealRecognition);
+}
+
+/** Decode a fresh response into the snapshot consumed by the existing recognition flows. */
+export function parseProviderFoodRecognition(content: string): ParseResult {
+  return parse(content, raw => {
+    if (raw && typeof raw === 'object' && 'format' in raw && isCentralMealFormat(raw.format)) {
+      return validateCentralMealRecognition(raw);
+    }
+    const legacy = validateFoodRecognition(raw, { requirePortion: true });
+    return legacy.ok ? { ok: true, value: estimateRecognizedMeal(legacy.value) } : legacy;
+  });
 }
 
 

@@ -1,4 +1,3 @@
-import { estimateRecognizedMeal } from '../domain/recognition/portionValidation.ts';
 import { isMaintenanceActive, withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 /**
  * 识别任务调度器：在 App 启动 / 回到前台 / 网络恢复 / 手动触发时运行。
@@ -6,7 +5,7 @@ import { isMaintenanceActive, withLocalActivity } from '../infrastructure/mainte
  */
 import { decideAfterFailure, MAX_ATTEMPTS, PROCESSING_LEASE_MS, type ErrorClass } from '../domain/jobs/jobPolicy.ts';
 import { PROMPT_VERSION, UPLOAD_MAX_BASE64_CHARS } from '../infrastructure/deepseek/config.ts';
-import { parseFoodRecognition } from '../infrastructure/deepseek/foodRecognition.ts';
+import { parseProviderFoodRecognition } from '../infrastructure/deepseek/foodRecognition.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { redactSecrets, truncate } from '../infrastructure/logging/redact.ts';
 import {
@@ -242,7 +241,7 @@ async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions
     });
   }
 
-  const parsed = parseFoodRecognition(res.content, { requirePortion: true });
+  const parsed = parseProviderFoodRecognition(res.content);
   if (!parsed.ok) {
     return fail(deps, job, 'response_parse', parsed.reason, {
       httpStatus: res.httpStatus,
@@ -254,7 +253,7 @@ async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions
     });
   }
 
-  const recognition = estimateRecognizedMeal(parsed.value);
+  const recognition = parsed.value;
   if (recognition.food_items.some((food) => food.kcal === null || food.protein_g === null || food.fat_g === null || food.carbs_g === null)) {
     return fail(deps, job, 'response_parse', '识别结果缺少每项食物的营养估算', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
@@ -286,7 +285,8 @@ async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
       latencyMs: res.latencyMs,
-      resultJson: JSON.stringify(recognition),
+      resultJson: JSON.stringify(recognition.central_meal?.analysis === undefined
+        ? recognition : { ...recognition, raw_response: res.content }),
       autoApply: !!opts.targetJobId || !!deps.visionGateway,
     });
   } catch {

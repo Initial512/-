@@ -1,0 +1,10 @@
+{
+  "runId": "direct-central-meal-20261203-v2-independent-dishes",
+  "reviewRef": "current-user-request:independently-served-dishes:three-photos",
+  "planSha256": "60aba17078071b4963d46a8806341ae969936d834b7a71e543a8f77aef5873f0",
+  "currency": "CNY",
+  "maxCalls": 3,
+  "maxNanoCny": 6600000000,
+  "startsUnix": 1796289334,
+  "expiresUnix": 1796292949
+}
