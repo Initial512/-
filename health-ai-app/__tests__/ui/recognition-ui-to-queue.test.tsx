@@ -373,7 +373,7 @@ test('vc66 首识别固定原 jobId：占位任务插入和删除后仍显示原
   expect(screen.getByLabelText('本机餐食照片').props.source.uri).toContain(original!.photo_id);
   expect(screen.getByText('查看大图')).toBeTruthy();
   expect(screen.getByText('估算热量')).toBeTruthy();
-  expect(screen.getByRole('header', { name: '食物列表' })).toBeTruthy();
+  expect(screen.queryByRole('header', { name: '食物列表' })).toBeNull();
   expect(screen.getAllByText(/AI 估算，实际摄入/)).toHaveLength(1);
   expect(screen.getByLabelText('约 195')).toBeTruthy();
   expect(screen.getByText('蛋白质')).toBeTruthy();

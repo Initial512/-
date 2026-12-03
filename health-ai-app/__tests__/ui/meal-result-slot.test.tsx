@@ -59,15 +59,14 @@ test.each(['result', 'detail'] as const)('%s lays out the large calorie value se
   expect(within(readout).getByText('360').parent).toBe(readout);
   expect(within(readout).getByText(/^约\s*$/).parent).toBe(readout);
 });
-test.each(['result', 'detail'] as const)('%s shows clean food names and only the recognition result shows the meal title', async presentation => {
+test.each(['result', 'detail'] as const)('%s shows clean meal title below calories without legacy food list', async presentation => {
   const names = ['麦当劳薯条（大份）', '可乐(小杯)', '麦当劳薯条', '麦当劳薯条(小份)', '麦当劳薯条（中份）'];
   const snapshot = JSON.stringify(names.map(display_name => ({ display_name, kcal: 100 })));
   const p = props({ presentation, meal: { ...meal, names }, record: { ...record, snapshot_foods_json: snapshot } });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
-  if (presentation === 'result') expect(screen.getByText('麦当劳薯条 ×4、可乐')).toBeTruthy();
-  else expect(screen.queryByText('麦当劳薯条 ×4、可乐')).toBeNull();
-  expect(screen.getAllByText('麦当劳薯条')).toHaveLength(4);
-  expect(screen.getByText('可乐')).toBeTruthy();
+  expect(screen.getByTestId('meal-main-title')).toHaveTextContent('麦当劳薯条 ×4、可乐');
+  expect(screen.queryByRole('header', { name: '食物列表' })).toBeNull();
+  expect(screen.queryByTestId('meal-dishes-card')).toBeNull();
   expect(screen.queryByText('麦当劳薯条（大份）')).toBeNull();
   expect(p.meal?.names).toEqual(names);
   expect(p.record?.snapshot_foods_json).toBe(snapshot);
@@ -535,7 +534,9 @@ test('unreliable result offers only 重新拍摄: no 换这张, no 添加照片,
   const p = props({ meal: null, record: unreliableRecord, onAppend: jest.fn() });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   expect(screen.getByText('无法可靠识别')).toBeTruthy();
-  expect(screen.getByText('暂无食物明细')).toBeTruthy();
+  expect(screen.getByText('这张照片不足以估算 · 不计入今日估算')).toBeTruthy();
+  expect(screen.queryByRole('header', { name: '食物列表' })).toBeNull();
+  expect(screen.queryByTestId('meal-dishes-card')).toBeNull();
   expect(screen.queryByText(/换这张/)).toBeNull();
   expect(screen.queryByRole('button', { name: /换这张/ })).toBeNull();
   const primary = screen.getByTestId('result-action');

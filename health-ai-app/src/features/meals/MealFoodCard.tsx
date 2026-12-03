@@ -61,18 +61,18 @@ export function MealFoodCard({ label, photo, photoMissing, photoOnly = false, fo
   </Card>;
 }
 
-/** Portion control used by the historical cards and the recognition food list. */
-export function MealPhotoIntake({ label, foods, onIntake, locked }: {
-  label: string; foods: readonly MealFood[]; onIntake?: (ratio: IntakePortion) => void; locked: boolean;
+/** Portion control used by historical cards and the standalone portion card. */
+export function MealPhotoIntake({ label, foods, onIntake, locked, embedded = true }: {
+  label: string; foods: readonly MealFood[]; onIntake?: (ratio: IntakePortion) => void; locked: boolean; embedded?: boolean;
 }) {
   const counted = foods.filter(food => food.kcal !== null);
   if (!counted.some(food => !!food.id)) return null;
   const firstRatio = counted[0]?.intake_ratio ?? 1;
   const ratio = counted.every(food => (food.intake_ratio ?? 1) === firstRatio)
     && INTAKE_PORTIONS.some(option => option.value === firstRatio) ? firstRatio : null;
-  return <View style={s.portion}>
+  return <View style={[s.portion, !embedded && s.portionStandalone]}>
     <View style={s.portionHeading}>
-      <Text style={s.portionLabel}>摄入比例</Text>
+      <Text style={embedded ? s.portionLabel : s.portionTitle}>摄入比例</Text>
       {ratio === null ? <View style={s.customBadge}><Text style={s.custom}>自定义</Text></View> : null}
     </View>
     <View accessibilityRole="radiogroup" accessibilityLabel={`${label}摄入比例`} style={s.options}>
@@ -126,8 +126,10 @@ const s = StyleSheet.create({
   foodUnestimated: { color: colors.muted, fontSize: 13, lineHeight: 19 },
 
   portion: { marginTop: 8, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#EDF2F7', gap: 8 },
+  portionStandalone: { marginTop: 0, paddingTop: 0, borderTopWidth: 0, gap: 11 },
   portionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   portionLabel: { color: colors.muted, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  portionTitle: { color: colors.text, fontSize: 15.5, lineHeight: 22, fontWeight: '700', letterSpacing: -0.2 },
   customBadge: { backgroundColor: '#EBF3FD', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   custom: { color: colors.action, fontSize: 11.5, lineHeight: 16, fontWeight: '600' },
   options: { flexDirection: 'row', gap: 4, padding: 3, borderRadius: 14, backgroundColor: '#EEF3F9' },

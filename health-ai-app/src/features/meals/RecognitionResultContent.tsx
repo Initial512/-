@@ -5,13 +5,13 @@ import type { Nutrients } from '../../domain/dashboard/dashboard.ts';
 import type { IntakePortion } from '../../domain/meals/intakePortion.ts';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { Card, colors as qingshi } from '../../ui/qingshi/index.tsx';
+import { Card, colors as qingshi, quietCardShadow } from '../../ui/qingshi/index.tsx';
 import { MealThumbnail } from '../../ui/qingshi/MealThumbnail.tsx';
 import { NumberText } from '../../ui/qingshi/Texture.tsx';
-import { displayFoodName } from '../../utils/foodDisplay.ts';
 import { MealPhotoIntake, type MealFood } from './MealFoodCard.tsx';
 
 type Photo = { id: string; uri: string; thumbnailUri?: string; available: boolean };
+export type PortionGroup = { key: string; label: string; showLabel: boolean; foods: readonly MealFood[]; onIntake?: (ratio: IntakePortion) => void };
 
 const MACROS = [
   { key: 'protein', label: '蛋白质', color: qingshi.protein, factor: 4 },
@@ -111,10 +111,10 @@ export function RecognitionResultPhotos({ photos, index, broken, onBroken, onSel
   </>;
 }
 
-export function RecognitionResultSummary({ nutrition, headline, value, unit, eyebrow, dateText, status, title, children }: {
+export function RecognitionResultSummary({ nutrition, headline, value, unit, eyebrow, dateText, status, title }: {
   nutrition?: Nutrients | null; headline: string | null; value: string; unit: string;
   eyebrow?: string; dateText?: string;
-  status?: { ai: string; photo: string; counted: boolean }; title?: string; children: ReactNode;
+  status?: { ai: string; photo: string; counted: boolean }; title?: string;
 }) {
   const { colors } = useMoonlight();
   const label = eyebrow ?? (nutrition ? '估算热量' : '识别状态');
@@ -148,55 +148,56 @@ export function RecognitionResultSummary({ nutrition, headline, value, unit, eye
         </Text>}
       </View>
 
-      {title ? <Text numberOfLines={1} ellipsizeMode="tail" style={s.mealCaption}>{title}</Text> : null}
+      {title ? <Text testID="meal-main-title" accessibilityRole="header" style={[s.mealTitle, { color: colors.ink }]}>{title}</Text> : null}
     </View>
 
     {nutrition ? <View style={s.nutritionBlock}>
       <MacroEnergyStrip nutrition={nutrition} />
       <Text style={s.disclaimer}>AI 估算，实际摄入可能随份量和做法变化。</Text>
     </View> : null}
+  </Card>;
+}
 
-    <View style={s.sectionDivider} />
-
-    <View style={s.details}>
-      <View style={s.listHeaderRow}>
-        <Text accessibilityRole="header" style={[s.listTitle, { color: colors.ink }]}>食物列表</Text>
+/** Standalone Dishes card for central-meal records: shows dish/staple tags only, hidden when dishes is empty. */
+export function MealDishesCard({ dishes }: { dishes?: readonly string[] }) {
+  const { colors } = useMoonlight();
+  const items = dishes ?? [];
+  if (!items.length) return null;
+  return <Card style={s.moduleCard}>
+    <View testID="meal-dishes-card" style={s.dishesBody}>
+      <View style={s.moduleHeader}>
+        <View style={s.moduleTitleGroup}>
+          <View style={s.moduleIconBadge}>
+            <Icon name="meal" color={qingshi.action} size={14} />
+          </View>
+          <Text accessibilityRole="header" style={[s.moduleTitle, { color: colors.ink }]}>菜品</Text>
+        </View>
+        <Text style={s.moduleCount}>{items.length} 项</Text>
       </View>
-      {children}
+      <View testID="meal-dishes-list" style={s.dishCloud}>
+        {items.map((dish, index) => <View key={`${dish}-${index}`} style={s.dishChip}>
+          <View style={s.dishDot} />
+          <Text style={s.dishName}>{dish}</Text>
+        </View>)}
+      </View>
     </View>
   </Card>;
 }
 
-export function RecognitionResultFoods({ label, showLabel, foods, locked, onIntake }: {
-  label: string; showLabel: boolean; foods: readonly MealFood[]; locked: boolean;
-  onIntake?: (ratio: IntakePortion) => void;
-}) {
-  const { colors } = useMoonlight();
-  return <View style={s.foodList}>
-    {showLabel ? <View style={s.foodHeading}>
-      <View style={s.photoTag}><Text style={s.photoTagText}>{label}</Text></View>
-    </View> : null}
-    {foods.map((food, index) => <View key={food.id ?? index}
-      style={[s.portionRow, index < foods.length - 1 && s.portionRowBorder]}>
-      <View style={s.food}>
-        <View style={s.foodMain}>
-          <Text style={[s.foodName, { color: colors.ink }]}>{displayFoodName(food.display_name)}</Text>
-          {typeof food.estimated_portion_g === 'number' || food.visible_count?.length === 2 || (food.existingId && food.kcal === null) ? (
-            <View style={s.foodMetaRow}>
-              {typeof food.estimated_portion_g === 'number' ? <Text style={s.foodMeta}>约 {Math.round(food.estimated_portion_g)} g</Text> : null}
-              {food.visible_count?.length === 2 ? <Text style={s.foodMeta}>照片中约 {food.visible_count[0] === food.visible_count[1] ? food.visible_count[0] : food.visible_count.join('–')} 件</Text> : null}
-              {food.existingId && food.kcal === null ? <Text style={s.foodMeta}>
-                {food.portion_note ? `${food.portion_note} · ` : ''}手动记录，营养未估算</Text> : null}
-            </View>
-          ) : null}
-        </View>
-        {food.kcal === null ? null : <Text style={[s.foodKcal, { color: colors.ink }]}>
-          {Math.round(food.kcal)}<Text style={s.foodUnit}> kcal</Text>
-        </Text>}
-      </View>
-    </View>)}
-    <MealPhotoIntake label={label} foods={foods} locked={locked} onIntake={onIntake} />
-  </View>;
+/** Standalone intake-portion card placed below the AI Analysis card. */
+export function MealPortionCard({ groups, locked }: { groups: readonly PortionGroup[]; locked: boolean }) {
+  const activeGroups = groups.filter(group => group.foods.some(food => food.kcal !== null && !!food.id));
+  if (!activeGroups.length) return null;
+  return <Card style={s.moduleCard}>
+    <View testID="meal-portion-card" style={s.portionCardBody}>
+      {activeGroups.map((group, index) => <View key={group.key} style={index > 0 ? s.portionGroupSplit : undefined}>
+        {group.showLabel ? <View style={s.portionGroupTagRow}>
+          <View style={s.photoTag}><Text style={s.photoTagText}>{group.label}</Text></View>
+        </View> : null}
+        <MealPhotoIntake label={group.label} foods={group.foods} locked={locked} onIntake={group.onIntake} embedded={false} />
+      </View>)}
+    </View>
+  </Card>;
 }
 
 export function usePhotoPagerSelection(index: number, count: number, width: number, onSelect: (index: number) => void) {
@@ -304,7 +305,7 @@ const s = StyleSheet.create({
   value: { fontSize: 46, lineHeight: 52, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -1.4 },
   unit: { color: '#5F6B7E', fontSize: 16, lineHeight: 22, fontWeight: '600', marginLeft: 2 },
   unknown: { fontSize: 26, lineHeight: 34, fontWeight: '700', letterSpacing: -0.3 },
-  mealCaption: { color: '#5F6B7E', fontSize: 13, lineHeight: 19, fontWeight: '500' },
+  mealTitle: { fontSize: 22, lineHeight: 30, fontWeight: '700', letterSpacing: -0.35, marginTop: 6 },
 
   nutritionBlock: { gap: 10 },
   macroSection: { gap: 12 },
@@ -333,21 +334,31 @@ const s = StyleSheet.create({
   nutrientUnit: { fontSize: 12, fontWeight: '600', fontFamily: 'System', color: '#637085', letterSpacing: 0 },
   disclaimer: { color: '#637085', fontSize: 12, lineHeight: 18 },
 
-  sectionDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#EAF0F6' },
-  details: { gap: 8 },
-  listHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 26 },
-  listTitle: { fontSize: 16, lineHeight: 22, fontWeight: '700', letterSpacing: -0.2 },
-  foodList: { gap: 0 },
-  foodHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 2 },
+  moduleCard: { padding: 18, marginHorizontal: 20, marginTop: 12, borderRadius: 22, boxShadow: quietCardShadow },
+  dishesBody: { gap: 12 },
+  moduleHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  moduleTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  moduleIconBadge: { width: 26, height: 26, borderRadius: 9, backgroundColor: '#EDF4FD', alignItems: 'center', justifyContent: 'center' },
+  moduleTitle: { fontSize: 15.5, lineHeight: 22, fontWeight: '700', letterSpacing: -0.2 },
+  moduleCount: { color: '#647287', fontSize: 12, lineHeight: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  dishCloud: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  dishChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6.5,
+    backgroundColor: '#F3F7FC',
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: 'rgba(36,95,175,0.11)',
+  },
+  dishDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: qingshi.blue, opacity: 0.72 },
+  dishName: { color: '#1D2E47', fontSize: 14, lineHeight: 20, fontWeight: '600' },
+
+  portionCardBody: { gap: 12 },
+  portionGroupSplit: { paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#EDF2F7' },
+  portionGroupTagRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   photoTag: { backgroundColor: '#EFF5FB', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
   photoTagText: { color: qingshi.muted, fontSize: 12, lineHeight: 16, fontWeight: '600' },
-  portionRow: { paddingVertical: 11 },
-  portionRowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EFF4F9' },
-  food: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  foodMain: { flex: 1, gap: 3 },
-  foodName: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
-  foodMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  foodMeta: { color: '#637085', fontSize: 12.5, lineHeight: 17, fontVariant: ['tabular-nums'] },
-  foodKcal: { fontSize: 16, lineHeight: 22, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'right' },
-  foodUnit: { color: '#637085', fontSize: 12, fontWeight: '500' },
 });
