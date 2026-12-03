@@ -37,7 +37,7 @@ from app.db import (
 )
 from app.deepseek_provider import prepare_body
 from app.gateway_provider import FakeProvider, build_request
-from app.provider import BUNDLE
+from app.provider import BUNDLE, CENTRAL_MEAL_V2, CENTRAL_MEAL_V2_SYSTEM
 from app.queue import JPEG_PAYLOAD, PreparedPayload
 from app.schemas import Recognition
 from app.worker import Worker
@@ -157,11 +157,7 @@ def test_idempotency_digest_formula_and_replay_unchanged(env):  # noqa: F811
     rid = r.json()["request_id"]
     dumped = Recognition.model_validate(body).model_dump(mode="json")
     expected = hashlib.sha256(
-        (
-            "recognition"
-            + BUNDLE["food_prompt_version"]
-            + json.dumps(dumped, sort_keys=True)
-        ).encode()
+        ("recognition" + CENTRAL_MEAL_V2 + json.dumps(dumped, sort_keys=True)).encode()
     ).hexdigest()
     with Session(env.engine) as db:
         assert db.get(AIRequest, rid).payload_hash == expected
@@ -472,7 +468,7 @@ def test_expired_lease_after_dispatch_is_never_resent(env):  # noqa: F811
     )
     assert reservation(env, rid)[0] == "unknown"
     assert not env.queue.finish(
-        *claim, "dead", raw=FakeProvider().execute("recognition", {})
+        *claim, "dead", raw=completion("recognition")
     )
 
 
@@ -556,8 +552,8 @@ def test_envelope_format_aad_and_historical_rows(env, tmp_path):  # noqa: F811
     jpeg_bytes = base64.b64decode(expected["image"].pop("base64"))
     assert json.loads(clear) == expected | {
         "_recognition_prompt": {
-            "version": BUNDLE["food_prompt_version"],
-            "system": BUNDLE["food_system"],
+            "version": CENTRAL_MEAL_V2,
+            "system": CENTRAL_MEAL_V2_SYSTEM,
             "user": BUNDLE["food_user"],
         }
     }
@@ -585,6 +581,7 @@ def test_envelope_format_aad_and_historical_rows(env, tmp_path):  # noqa: F811
             ).decode(),
         }
         historical.image = None
+        db.get(AIRequest, rid2).prompt_version = BUNDLE["food_prompt_version"]
     provider = Recorder()
     worker = Worker(env.queue, provider)
     assert worker.run_one() and worker.run_one()
@@ -740,7 +737,7 @@ def test_pg_lock_modes_and_large_io_happen_outside_control_lock(env):  # noqa: F
         assert control_mode() == {"SHARE"}
         seen.clear()
         assert env.queue.finish(
-            *claim, "w", raw=FakeProvider().execute("recognition", {})
+            *claim, "w", raw=completion("recognition")
         )
         assert control_mode() == {"UPDATE"}
         assert status(env, rid).json()["state"] == "succeeded"
@@ -975,7 +972,7 @@ def test_pg_fk_keyshare_recheck_does_not_deadlock_with_enqueue(env, path):  # no
                     ).status_code
             else:
                 out["a"] = q.finish(
-                    *claim, "w", raw=FakeProvider().execute("recognition", {})
+                    *claim, "w", raw=completion("recognition")
                 )
         except Exception as exc:  # pragma: no cover - failure detail
             out["a"] = type(exc).__name__ + ":" + str(exc)[:120]
@@ -1034,7 +1031,7 @@ def test_pg_finish_is_not_deadlock_victim_of_sealing_enqueue(env):  # noqa: F811
         assert sealing.wait(5)
         time.sleep(0.1)
         out["finish"] = q.finish(
-            *claim, "w", raw=FakeProvider().execute("recognition", {})
+            *claim, "w", raw=completion("recognition")
         )
         tb.join(20)
     finally:
@@ -1174,7 +1171,7 @@ def test_pg_finish_vs_account_deletion_no_deadlock(env):  # noqa: F811
     def finish():
         try:
             out["finish"] = q.finish(
-                *claim, "w", raw=FakeProvider().execute("recognition", {})
+                *claim, "w", raw=completion("recognition")
             )
         except Exception as exc:  # pragma: no cover - failure detail
             out["finish"] = type(exc).__name__ + ":" + str(exc)[:120]

@@ -1,4 +1,5 @@
 import socket
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import pytest
@@ -29,6 +30,31 @@ def baseline_food_system():
         .read_text(encoding="utf-8")
         .removesuffix("\n")
     )
+
+
+@pytest.fixture
+def historical_recognition_admission(monkeypatch):
+    """Replay tasks created before v2-only admission without a live fallback."""
+    from app import queue
+    from app.provider import BUNDLE
+
+    @contextmanager
+    def admit(system=None):
+        version = BUNDLE["food_prompt_version"]
+        with monkeypatch.context() as scoped:
+            scoped.setattr(queue, "prompt_version", lambda _kind: version)
+            scoped.setattr(
+                queue,
+                "freeze_recognition_prompt",
+                lambda: {
+                    "version": version,
+                    "system": BUNDLE["food_system"] if system is None else system,
+                    "user": BUNDLE["food_user"],
+                },
+            )
+            yield
+
+    return admit
 
 
 @pytest.fixture

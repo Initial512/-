@@ -772,7 +772,7 @@ def _jpeg_payload_switch_and_rollback(url, tmp_path):
     from app.queue import JPEG_PAYLOAD, Queue
     from app.schemas import Recognition
     from app.worker import Worker
-    from test_recognition_jpeg_payload import photo
+    from test_recognition_jpeg_payload import make_legacy, photo, v2_fields
 
     files = {}
     for name in ("content.key", "health.key"):
@@ -852,19 +852,15 @@ def _jpeg_payload_switch_and_rollback(url, tmp_path):
     queue.authorize_empty()
 
     def enqueue(document, legacy=False):
-        if legacy:  # The payload write of 39eff7d: one JSON envelope, no image.
-            queue._seal_payload = lambda rid, kind, payload, image: {
-                "body": queue.vault.seal(payload, rid + ":payload")
-            }
-        try:
-            raw = base64.b64decode(document["image"]["base64"])
-            body = Recognition.model_validate(document)
-            now[0] += 1
-            return queue.enqueue(body, "recognition", "u1", document["operation_id"], raw)[
-                "request_id"
-            ]
-        finally:
-            queue.__dict__.pop("_seal_payload", None)
+        raw = base64.b64decode(document["image"]["base64"])
+        body = Recognition.model_validate(document)
+        now[0] += 1
+        rid = queue.enqueue(body, "recognition", "u1", document["operation_id"], raw)[
+            "request_id"
+        ]
+        if legacy:
+            make_legacy(queue, rid, document)
+        return rid
 
     # A JSON ciphertext task, queued by the old API, survives 0021 -> 0020 -> 0021.
     old_doc = photo()
@@ -905,8 +901,10 @@ def _jpeg_payload_switch_and_rollback(url, tmp_path):
     worker = Worker(queue, Recorder(), "w")
     assert worker.run_one() and worker.run_one() and not worker.run_one()
     assert sent == [
-        build_request("recognition", Recognition.model_validate(d).model_dump(mode="json"))
-        for d in (old_doc, new_doc)
+        build_request(
+            "recognition", Recognition.model_validate(old_doc).model_dump(mode="json")
+        ),
+        build_request("recognition", v2_fields(new_doc)),
     ]
     with engine.connect() as db:
         assert db.execute(text("SELECT id, state FROM ai_requests ORDER BY created_at")).all() == [
@@ -971,7 +969,7 @@ def _downgrade_guard(url, tmp_path):
     from app.queue import JPEG_PAYLOAD, Queue
     from app.schemas import Recognition
     from app.worker import Worker
-    from test_recognition_jpeg_payload import photo
+    from test_recognition_jpeg_payload import make_legacy, photo
 
     backend = Path(__file__).resolve().parents[1]
     spec = importlib.util.spec_from_file_location(
@@ -1075,19 +1073,15 @@ def _downgrade_guard(url, tmp_path):
 
     def enqueue(document, legacy=False, target=None):
         target = target or queue
-        if legacy:  # The payload write of 39eff7d: one JSON envelope, no image.
-            target._seal_payload = lambda rid, kind, payload, image: {
-                "body": target.vault.seal(payload, rid + ":payload")
-            }
-        try:
-            raw = base64.b64decode(document["image"]["base64"])
-            body = Recognition.model_validate(document)
-            now[0] += 1
-            return target.enqueue(body, "recognition", "u1", document["operation_id"], raw)[
-                "request_id"
-            ]
-        finally:
-            target.__dict__.pop("_seal_payload", None)
+        raw = base64.b64decode(document["image"]["base64"])
+        body = Recognition.model_validate(document)
+        now[0] += 1
+        rid = target.enqueue(body, "recognition", "u1", document["operation_id"], raw)[
+            "request_id"
+        ]
+        if legacy:
+            make_legacy(target, rid, document)
+        return rid
 
     legacy_doc = photo()
     legacy = enqueue(legacy_doc, legacy=True)

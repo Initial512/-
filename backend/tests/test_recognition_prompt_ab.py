@@ -14,7 +14,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import AIRequest
-from app.provider import BUNDLE
 from app.real_vision_provider import RealVisionProvider
 from app.worker import Worker
 from test_api import payload
@@ -111,7 +110,7 @@ def test_recognition_prompt_ab_replay(
     tmp_path,
     caplog,
     baseline_food_system,
-    monkeypatch,
+    historical_recognition_admission,
     routing,
 ):
     frozen_b = (
@@ -184,8 +183,7 @@ def test_recognition_prompt_ab_replay(
             operation = body["operation_id"]
             request_headers = headers(env.tokens) | {"Idempotency-Key": operation}
             post_start = monotonic_ns()
-            with monkeypatch.context() as scoped:
-                scoped.setitem(BUNDLE, "food_system", prompts[actual_arm])
+            with historical_recognition_admission(prompts[actual_arm]):
                 submitted = env.client.post(
                     "/v1/ai/recognitions", json=body, headers=request_headers
                 )

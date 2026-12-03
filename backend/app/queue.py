@@ -314,7 +314,7 @@ class Queue:
             "error_code": row.error_code,
         }
 
-    def enqueue(self, body, kind, user_id, key, image=None, *, response_format=None):
+    def enqueue(self, body, kind, user_id, key, image=None):
         # ``image``: the recognition JPEG the API decoded and checked against
         # ``body.image.sha256``. The digest below still covers the JSON body.
         payload = body.model_dump(mode="json")
@@ -322,7 +322,7 @@ class Queue:
             raise Fault(409, "idempotency_conflict")
         if kind == "recipe" and body.catalog_version != BUNDLE["catalog_version"]:
             raise Fault(422, "invalid_params")
-        version = prompt_version(kind, response_format)
+        version = prompt_version(kind)
         digest = request_fingerprint(kind, version, payload)
         with Session(self.engine) as db, db.begin():
             # FOR NO KEY UPDATE: still serializes this user's creations and still
@@ -341,12 +341,8 @@ class Queue:
                 )
             )
             if row:
-                if (
-                    kind == row.kind == "recognition"
-                    and row.prompt_version != version
-                    and CENTRAL_MEAL_V2 not in (row.prompt_version, version)
-                ):
-                    # A legacy prompt revision can change while the format stays the same.
+                if kind == row.kind == "recognition" and row.prompt_version != version:
+                    # An admitted operation keeps its original contract and fingerprint.
                     digest = request_fingerprint(kind, row.prompt_version, payload)
                 if row.payload_hash != digest:
                     raise Fault(409, "idempotency_conflict")
@@ -404,7 +400,7 @@ class Queue:
             db.add(row)
             db.flush()
             if kind == "recognition":
-                payload[FROZEN_RECOGNITION_PROMPT] = freeze_recognition_prompt(version)
+                payload[FROZEN_RECOGNITION_PROMPT] = freeze_recognition_prompt()
             db.add(
                 AIPayload(
                     request_id=row.id,

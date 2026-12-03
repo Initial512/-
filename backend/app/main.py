@@ -24,9 +24,9 @@ from app.config import Settings
 from app.db import AIRequest
 from app.auth import Auth, Fault
 from app.mail import MockMailer, FileTestMailbox
-from app.provider import BUNDLE, CENTRAL_MEAL_V2, MockProvider, prompt_version
+from app.provider import BUNDLE, MockProvider, prompt_version
 from app.schemas import Recognition, Recipe, Status, Error, decode_jpeg
-from app.queue import Queue
+from app.queue import Queue, request_fingerprint
 from app.pg_notifications import RECOGNITION_DONE, listen
 from app.recognition_read import RecognitionQueuePool, install_dialect_initialization
 from app.recognition_wait import MAX_WAIT_MS, RecognitionWait
@@ -448,7 +448,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
             "acked": row.acked,
         }
 
-    def create(body, kind, request, owner, image=None, *, response_format=None):
+    def create(body, kind, request, owner, image=None):
         if cfg.auth_mode == "account":
             return gateway.enqueue(
                 body,
@@ -456,20 +456,14 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                 owner[5:],
                 request.headers.get("Idempotency-Key"),
                 image,
-                response_format=response_format,
             )
         if request.headers.get("Idempotency-Key") != str(body.operation_id):
             raise Fault(409, "idempotency_conflict")
         if kind == "recipe" and body.catalog_version != BUNDLE["catalog_version"]:
             raise Fault(422, "invalid_params")
-        version = prompt_version(kind, response_format)
-        digest = hashlib.sha256(
-            (
-                kind
-                + version
-                + json.dumps(body.model_dump(mode="json"), sort_keys=True)
-            ).encode()
-        ).hexdigest()
+        version = prompt_version(kind)
+        payload = body.model_dump(mode="json")
+        digest = request_fingerprint(kind, version, payload)
         with Session(engine) as db:
             row = db.scalar(
                 select(AIRequest).where(
@@ -493,11 +487,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                 try:
                     # Claim the unique operation before executing even the mock provider.
                     db.flush()
-                    row.result = (
-                        provider.complete(kind, central_meal_v2=True)
-                        if version == CENTRAL_MEAL_V2
-                        else provider.complete(kind)
-                    )
+                    row.result = provider.complete(kind)
                     db.commit()
                 except IntegrityError:
                     db.rollback()
@@ -509,6 +499,8 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                     )
                     if row is None:
                         raise Fault(503, "server") from None
+            if kind == row.kind == "recognition" and row.prompt_version != version:
+                digest = request_fingerprint(kind, row.prompt_version, payload)
             if row.payload_hash != digest:
                 raise Fault(409, "idempotency_conflict")
             return view(row)
@@ -528,9 +520,6 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         request: Request,
         owner=Depends(auth),
         idempotency_key: str = Header(alias="Idempotency-Key"),
-        response_format: str | None = Header(
-            default=None, alias="X-Qingshi-Recognition-Format"
-        ),
     ):
         try:
             raw = decode_jpeg(body.image.base64)
@@ -539,9 +528,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                 raise ValueError("invalid JPEG or hash")
         except ValueError:
             raise Fault(422, "invalid_params") from None
-        return create(
-            body, "recognition", request, owner, raw, response_format=response_format
-        )
+        return create(body, "recognition", request, owner, raw)
 
     @app.post(
         "/v1/ai/recipe-recommendations",

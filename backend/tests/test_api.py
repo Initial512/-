@@ -13,7 +13,7 @@ from sqlalchemy.pool import QueuePool, SingletonThreadPool
 from app.config import Settings
 from app.db import Base
 from app.main import RequestLimits, create_app
-from app.provider import BUNDLE
+from app.provider import BUNDLE, CENTRAL_MEAL_V2
 
 TOKEN = "synthetic-local-test-token-only"
 
@@ -68,6 +68,12 @@ def test_flow(client):
     response = send(client, body)
     assert response.status_code == 202
     result = response.json()
+    assert result["prompt_version"] == CENTRAL_MEAL_V2
+    assert json.loads(result["result"]["content"]) == {
+        "format": CENTRAL_MEAL_V2,
+        "meal_name": None,
+        "unreliable_image": False,
+    }
     assert send(client, body).json() == result
     path = "/v1/ai/requests/" + result["request_id"]
     assert client.get(path).json() == result

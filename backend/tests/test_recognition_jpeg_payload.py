@@ -28,8 +28,8 @@ from app.db import (
     CostLedger,
 )
 from app.gateway_provider import FakeProvider, build_request
-from app.provider import BUNDLE
-from app.queue import JPEG_PAYLOAD, Queue
+from app.provider import BUNDLE, CENTRAL_MEAL_V2, CENTRAL_MEAL_V2_SYSTEM
+from app.queue import JPEG_PAYLOAD, Queue, request_fingerprint
 from app.real_vision_provider import RealVisionProvider
 from app.schemas import Recognition
 from app.worker import Worker
@@ -88,6 +88,16 @@ def clear(body):
     return Recognition.model_validate(body).model_dump(mode="json")
 
 
+def v2_fields(body):
+    return clear(body) | {
+        "_recognition_prompt": {
+            "version": CENTRAL_MEAL_V2,
+            "system": CENTRAL_MEAL_V2_SYSTEM,
+            "user": BUNDLE["food_user"],
+        }
+    }
+
+
 def jpeg_bytes(body):
     return base64.b64decode(body["image"]["base64"])
 
@@ -108,10 +118,15 @@ def legacy_envelope(key, rid, body):
     }
 
 
-def make_legacy(env, rid, body):  # noqa: F811
-    with Session(env.engine) as db, db.begin():
+def make_legacy(queue, rid, body):
+    with Session(queue.engine) as db, db.begin():
         row = db.get(AIPayload, rid)
-        row.body, row.image = legacy_envelope(env.queue.vault.key, rid, body), None
+        row.body, row.image = legacy_envelope(queue.vault.key, rid, body), None
+        request = db.get(AIRequest, rid)
+        request.prompt_version = BUNDLE["food_prompt_version"]
+        request.payload_hash = request_fingerprint(
+            "recognition", request.prompt_version, clear(body)
+        )
 
 
 def stored(env, rid):  # noqa: F811
@@ -207,14 +222,9 @@ def test_new_task_stores_sealed_verified_jpeg_bytes(env, tmp_path):  # noqa: F81
         == raw
     )
     vault = env.queue.vault
-    fields = clear(body)
-    prompt = {
-        "version": BUNDLE["food_prompt_version"],
-        "system": BUNDLE["food_system"],
-        "user": BUNDLE["food_user"],
-    }
+    fields = v2_fields(body)
     del fields["image"]["base64"]
-    assert vault.open(outer["fields"], context) == fields | {"_recognition_prompt": prompt}
+    assert vault.open(outer["fields"], context) == fields
     # Both parts stay bound to this request and to this format.
     for bad in (
         lambda: vault.open_bytes(image, other + ":payload:" + JPEG_PAYLOAD + ":image"),
@@ -233,38 +243,35 @@ def test_new_task_stores_sealed_verified_jpeg_bytes(env, tmp_path):  # noqa: F81
         == hashlib.sha256(
             (
                 "recognition"
-                + BUNDLE["food_prompt_version"]
+                + CENTRAL_MEAL_V2
                 + json.dumps(clear(body), sort_keys=True)
             ).encode()
         ).hexdigest()
     )
     prepared = env.queue.prepare_dispatch(rid)
     assert prepared.kind == "recognition"
-    assert prepared.clear == clear(body) | {"_recognition_prompt": prompt}
-    assert prepared.request_bytes == env.queue._bound_bytes("recognition", clear(body))
+    assert prepared.clear == v2_fields(body)
+    assert prepared.request_bytes == env.queue._bound_bytes(
+        "recognition", v2_fields(body)
+    )
 
 
 def test_without_content_key_payload_stays_json(env):  # noqa: F811
     rid, body = submit(env)
-    fields = clear(body)
-    fields["_recognition_prompt"] = {
-        "version": BUNDLE["food_prompt_version"],
-        "system": BUNDLE["food_system"],
-        "user": BUNDLE["food_user"],
-    }
+    fields = v2_fields(body)
     assert stored(env, rid) == (fields, None)
     provider = Recorder()
     assert Worker(env.queue, provider).run_one()
-    assert provider.requests == [build_request("recognition", clear(body))]
+    assert provider.requests == [build_request("recognition", fields)]
 
 
 # ---- old JSON tasks and new tasks, on both dispatch paths -------------------
 
 
-def test_json_and_jpeg_tasks_send_identical_upstream_requests(env, tmp_path, path):  # noqa: F811
+def test_json_and_jpeg_tasks_keep_their_upstream_prompt_and_image(env, tmp_path, path):  # noqa: F811
     enable_vault(env, tmp_path)
     old_rid, old_body = submit(env)
-    make_legacy(env, old_rid, old_body)
+    make_legacy(env.queue, old_rid, old_body)
     env.now[0] += 1  # claim order: created_at, then a random id
     new_rid, new_body = submit(env, photo() | {"user_description": "  米饭  "})
     assert stored(env, new_rid)[0]["_sealed"] == JPEG_PAYLOAD
@@ -277,7 +284,8 @@ def test_json_and_jpeg_tasks_send_identical_upstream_requests(env, tmp_path, pat
         assert reservation(env, rid)[0] == "settled"
         assert stored(env, rid) is None
     assert provider.requests == [
-        build_request("recognition", clear(body)) for body in (old_body, new_body)
+        build_request("recognition", clear(old_body)),
+        build_request("recognition", v2_fields(new_body)),
     ]
     assert [
         r["messages"][1]["content"][1]["image_url"]["url"] for r in provider.requests
@@ -292,7 +300,7 @@ def test_idempotent_replay_keeps_one_sealed_payload(env, tmp_path, monkeypatch):
     body = photo((200, 30, 30))
     rid, _ = submit(env, body)
     legacy_rid, legacy_body = submit(env)
-    make_legacy(env, legacy_rid, legacy_body)
+    make_legacy(env.queue, legacy_rid, legacy_body)
     before = stored(env, rid), stored(env, legacy_rid)
     seals = []
     seal_bytes = env.queue.vault.seal_bytes
@@ -413,7 +421,7 @@ def test_corrupt_payload_fails_closed_until_expiry(env, tmp_path, path, case):  
 def test_expired_payloads_are_released_and_deleted(env, tmp_path):  # noqa: F811
     enable_vault(env, tmp_path)
     old_rid, old_body = submit(env)
-    make_legacy(env, old_rid, old_body)
+    make_legacy(env.queue, old_rid, old_body)
     new_rid, _ = submit(env)
     env.now[0] += env.queue.cfg.payload_ttl_seconds
     assert env.queue.work_flags() == (False, False)
@@ -478,7 +486,7 @@ def test_cancel_finish_and_account_deletion_remove_jpeg_payloads(env, tmp_path):
 def test_pre_jpeg_worker_fails_closed_and_new_worker_dispatches(env, tmp_path):  # noqa: F811
     enable_vault(env, tmp_path)
     old_rid, old_body = submit(env)
-    make_legacy(env, old_rid, old_body)
+    make_legacy(env.queue, old_rid, old_body)
     env.now[0] += 1  # claim order: created_at, then a random id
     new_rid, new_body = submit(env)
     old = Queue(env.engine, env.queue.cfg, lambda: env.now[0])
@@ -502,7 +510,8 @@ def test_pre_jpeg_worker_fails_closed_and_new_worker_dispatches(env, tmp_path): 
     assert status(env, new_rid).json()["state"] == "succeeded"
     assert reservation(env, new_rid)[0] == "settled"
     assert provider.requests == [
-        build_request("recognition", clear(body)) for body in (old_body, new_body)
+        build_request("recognition", clear(old_body)),
+        build_request("recognition", v2_fields(new_body)),
     ]
 
 

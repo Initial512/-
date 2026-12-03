@@ -1,5 +1,6 @@
 """Public recognition API, persistent queue and DeepSeek adapter with offline HTTPS."""
 
+from contextlib import nullcontext
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -57,12 +58,11 @@ def poll(server, body):
 def fake_upstream(server, tmp_path, content, *, finish_reason="stop"):
     raw = completion("recognition")
     raw["choices"][0]["finish_reason"] = finish_reason
-    if content is not None:
-        raw["choices"][0]["message"]["content"] = (
-            content
-            if isinstance(content, str)
-            else json.dumps(content, ensure_ascii=False, separators=(",", ":"))
-        )
+    raw["choices"][0]["message"]["content"] = (
+        content
+        if isinstance(content, str)
+        else json.dumps(content, ensure_ascii=False, separators=(",", ":"))
+    )
     connection = FakeConnection(FakeResponse(200, [json.dumps(raw).encode()]))
     adapter = RealVisionProvider(
         server.queue.cfg.model_copy(
@@ -73,39 +73,37 @@ def fake_upstream(server, tmp_path, content, *, finish_reason="stop"):
     return adapter, connection
 
 
-@pytest.mark.parametrize("capability", [None, "unknown-format", V2])
-def test_recognition_keeps_enqueue_choice_through_lease_recovery(
+@pytest.mark.parametrize("capability", [None, "food_items", V2])
+def test_new_recognition_always_uses_v2_through_lease_recovery(
     env,  # noqa: F811
     tmp_path,
     monkeypatch,
     capability,
 ):
     enable_vault(env, tmp_path)
-    uses_v2 = capability == V2
     body = payload() | {"user_description": "  同一份便当  "}
     ack = post(env, body, capability)
     assert ack.status_code == 202
-    expected_version = V2 if uses_v2 else "food-portion-v8"
-    assert ack.json()["prompt_version"] == expected_version
+    assert ack.json()["prompt_version"] == V2
     assert ack.json()["state"] == "queued"
     rid = ack.json()["request_id"]
-    expected_system = (
-        provider.CENTRAL_MEAL_V2_SYSTEM if uses_v2 else provider.BUNDLE["food_system"]
-    )
+    expected_system = provider.CENTRAL_MEAL_V2_SYSTEM
     expected_user = provider.BUNDLE["food_user"] + "\n用户补充线索：同一份便当"
-    if not uses_v2:
-        assert '"food_items"' in expected_system
     assert env.queue.claim("worker-that-exited")[0] == rid
     env.now[0] += env.queue.cfg.lease_seconds + 1
     assert env.queue.recover_leases(limit=10)[0]
-    monkeypatch.setitem(provider.BUNDLE, "food_system", "later legacy system")
     monkeypatch.setitem(provider.BUNDLE, "food_user", "later shared user prompt")
-    monkeypatch.setitem(provider.BUNDLE, "food_prompt_version", "later-legacy-version")
     monkeypatch.setattr(provider, "CENTRAL_MEAL_V2_SYSTEM", "later v2 system")
     assert post(env, body, capability).json()["request_id"] == rid
-    assert post(env, body, None if uses_v2 else V2).status_code == 409
+    replay = post(env, body, None if capability == V2 else V2)
+    assert replay.status_code == 202
+    assert replay.json()["request_id"] == rid
+    assert (
+        post(env, body | {"user_description": "different"}, capability).status_code
+        == 409
+    )
 
-    adapter, connection = fake_upstream(env, tmp_path, V2_MEAL if uses_v2 else None)
+    adapter, connection = fake_upstream(env, tmp_path, V2_MEAL)
     worker = Worker(env.queue, adapter)
     assert worker.run_one()
     assert not worker.run_one()
@@ -116,9 +114,8 @@ def test_recognition_keeps_enqueue_choice_through_lease_recovery(
     assert photo["content"][0]["text"] == expected_user
     terminal = poll(env, body)
     assert terminal["request_id"] == rid and terminal["state"] == "succeeded"
-    assert terminal["prompt_version"] == expected_version
-    content = json.loads(terminal["result"]["content"])
-    assert content == V2_MEAL if uses_v2 else content["food_items"] == []
+    assert terminal["prompt_version"] == V2
+    assert json.loads(terminal["result"]["content"]) == V2_MEAL
     assert post(env, body, capability).json() == terminal
 
 
@@ -159,7 +156,9 @@ def test_v2_recovers_format_on_the_valid_no_meal_response(env, tmp_path):  # noq
     assert len(connection.sent) == 1
 
 
-@pytest.mark.parametrize("capability, provider_content", [(None, V2_MEAL), (V2, None)])
+@pytest.mark.parametrize(
+    "capability, provider_content", [(None, V2_MEAL), (V2, {"food_items": []})]
+)
 @pytest.mark.parametrize("finish_reason", ["stop", "length"])
 def test_recognition_does_not_deliver_a_different_response_contract(
     env,  # noqa: F811
@@ -167,9 +166,11 @@ def test_recognition_does_not_deliver_a_different_response_contract(
     capability,
     provider_content,
     finish_reason,
+    historical_recognition_admission,
 ):
     body = payload()
-    assert post(env, body, capability).status_code == 202
+    with historical_recognition_admission() if capability is None else nullcontext():
+        assert post(env, body, capability).status_code == 202
     adapter, connection = fake_upstream(
         env, tmp_path, provider_content, finish_reason=finish_reason
     )
@@ -188,7 +189,12 @@ def test_recognition_does_not_deliver_a_different_response_contract(
 @pytest.mark.parametrize(
     "capability", [None, V2], ids=["legacy-receives-v2", "v2-receives-food-items"]
 )
-def test_truncated_cross_contract_has_no_public_result(env, tmp_path, capability):  # noqa: F811
+def test_truncated_cross_contract_has_no_public_result(
+    env,  # noqa: F811
+    tmp_path,
+    capability,
+    historical_recognition_admission,
+):
     enable_vault(env, tmp_path)
     wrong_shape = (
         V2_MEAL if capability is None else {"food_items": [{"display_name": "米饭"}]}
@@ -198,7 +204,8 @@ def test_truncated_cross_contract_has_no_public_result(env, tmp_path, capability
     with pytest.raises(json.JSONDecodeError):
         json.loads(fragment)
     body = payload()
-    ack = post(env, body, capability)
+    with historical_recognition_admission() if capability is None else nullcontext():
+        ack = post(env, body, capability)
     assert ack.status_code == 202
     rid = ack.json()["request_id"]
     adapter, connection = fake_upstream(env, tmp_path, fragment, finish_reason="length")
@@ -292,6 +299,7 @@ def test_managed_recognition_clients_submit_poll_and_write_nutrition(
     upstream,
     finish_reason,
     expected_kcal,
+    historical_recognition_admission,
 ):
     scenario = APP / "__tests__/helpers/managedRecognitionScenario.mjs"
     if not scenario.is_file() or not shutil.which("node"):
@@ -344,7 +352,12 @@ def test_managed_recognition_clients_submit_poll_and_write_nutrition(
                     assert (
                         body["image"]["sha256"] == sha256(jpeg.read_bytes()).hexdigest()
                     )
-                    response = post(env, body, message["capability"])
+                    with (
+                        historical_recognition_admission()
+                        if not uses_v2
+                        else nullcontext()
+                    ):
+                        response = post(env, body, message["capability"])
                     assert response.status_code == 202
                     queued = response.json()
                     adapter, conn = fake_upstream(

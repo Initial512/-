@@ -1,5 +1,6 @@
 """Same SQLite 0021 queue across the candidate API and archived Worker."""
 
+from contextlib import nullcontext
 import io
 import json
 import os
@@ -102,17 +103,25 @@ def inventory(server):
 
 
 def test_0021_worker_can_take_over_only_after_candidate_queue_is_drained(
-    rollback_env, tmp_path
+    rollback_env, tmp_path, historical_recognition_admission
 ):
     server, old_backend, old_env, fixture_key = rollback_env
     content_key = enable_vault(server, tmp_path)
     legacy, modern = payload(), payload()
     records = []
     for body, capability in ((legacy, None), (modern, V2)):
-        response = post(server, body, capability)
+        with (
+            historical_recognition_admission() if capability is None else nullcontext()
+        ):
+            response = post(server, body, capability)
         assert response.status_code == 202
         records.append(response.json())
         server.now[0] += 1
+    replay = post(server, legacy, V2)
+    assert replay.status_code == 202 and replay.json() == records[0]
+    assert (
+        post(server, legacy | {"user_description": "different"}, V2).status_code == 409
+    )
     initial = inventory(server)
     assert initial["revision"] == "0021"
     assert [row["operation_id"] for row in initial["requests"]] == [
@@ -205,7 +214,7 @@ def test_0021_worker_can_take_over_only_after_candidate_queue_is_drained(
     assert server.queue.recover_leases(limit=10) == (True, False)
     candidate_posts = 0
     after_each = []
-    for body, response in ((legacy, None), (modern, V2_MEAL)):
+    for body, response in ((legacy, {"food_items": []}), (modern, V2_MEAL)):
         adapter, connection = fake_upstream(server, tmp_path, response)
         assert Worker(server.queue, adapter).run_one()
         assert len(connection.sent) == 1
@@ -213,11 +222,9 @@ def test_0021_worker_can_take_over_only_after_candidate_queue_is_drained(
         result = server.queue.access_operation(body["operation_id"], server.user)
         assert result["state"] == "succeeded"
         content = json.loads(result["result"]["content"])
-        assert (
-            content == V2_MEAL if response is not None else content["food_items"] == []
-        )
+        assert content == response
         after_each.append(inventory(server))
-        if response is None:
+        if body is legacy:
             blocked_half = cutover()
             assert blocked_half == {
                 "pending": [records[1]["request_id"]],

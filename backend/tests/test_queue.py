@@ -25,7 +25,7 @@ from app.db import (
 from app.auth import Fault
 from app.ai_admin import stop_dispatch
 from app.gateway_provider import FakeProvider, build_request
-from app.provider import BUNDLE
+from app.provider import BUNDLE, CENTRAL_MEAL_V2
 from app.schemas import Recipe
 from app.worker import Worker
 
@@ -522,9 +522,13 @@ def test_recognition_queue_preserves_intent_and_raw_content(env, intent):
     assert Worker(env.queue, Captured()).run_one()
     result = status(env, rid).json()
     assert (
-        result["prompt_version"] == "food-portion-v8" and result["state"] == "succeeded"
+        result["prompt_version"] == CENTRAL_MEAL_V2 and result["state"] == "succeeded"
     )
-    assert json.loads(result["result"]["content"])["food_items"] == []
+    assert json.loads(result["result"]["content"]) == {
+        "format": CENTRAL_MEAL_V2,
+        "meal_name": None,
+        "unreliable_image": False,
+    }
     with Session(env.engine) as db:
         raw = db.get(AIResult, rid).raw_response
         assert result["result"]["content"] == raw["choices"][0]["message"]["content"]

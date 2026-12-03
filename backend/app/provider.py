@@ -8,41 +8,35 @@ CENTRAL_MEAL_V2_SYSTEM = (PROMPTS / "central-meal-v2.txt").read_text(encoding="u
 FROZEN_RECOGNITION_PROMPT = "_recognition_prompt"
 
 
-def prompt_version(kind, response_format=None):
-    if kind == "recognition" and response_format == CENTRAL_MEAL_V2:
-        return CENTRAL_MEAL_V2
-    key = "food_prompt_version" if kind == "recognition" else "recipe_prompt_version"
-    return BUNDLE[key]
+def prompt_version(kind):
+    return CENTRAL_MEAL_V2 if kind == "recognition" else BUNDLE["recipe_prompt_version"]
 
 
-def freeze_recognition_prompt(version):
+def freeze_recognition_prompt():
     return {
-        "version": version,
-        "system": CENTRAL_MEAL_V2_SYSTEM
-        if version == CENTRAL_MEAL_V2
-        else BUNDLE["food_system"],
+        "version": CENTRAL_MEAL_V2,
+        "system": CENTRAL_MEAL_V2_SYSTEM,
         "user": BUNDLE["food_user"],
     }
 
 
 class MockProvider:
-    def complete(self, kind: str, *, central_meal_v2=False) -> dict:
-        content = (
-            {
-                "food_items": [],
-                "shared_plate_or_portion_ambiguous": False,
-                "unreliable_image": False,
-                "uncertainty_notes": [],
-            }
-            if kind == "recognition"
-            else {"reply": "可以试试搜索家常菜。", "recommendations": []}
-        )
+    def complete(self, kind: str, *, central_meal_v2=True) -> dict:
         if kind == "recognition" and central_meal_v2:
             content = {
                 "format": CENTRAL_MEAL_V2,
                 "meal_name": None,
                 "unreliable_image": False,
             }
+        elif kind == "recognition":
+            content = {
+                "food_items": [],
+                "shared_plate_or_portion_ambiguous": False,
+                "unreliable_image": False,
+                "uncertainty_notes": [],
+            }
+        else:
+            content = {"reply": "可以试试搜索家常菜。", "recommendations": []}
         return {
             "content": json.dumps(content, ensure_ascii=False),
             "model": "mock-offline-v1",

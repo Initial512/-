@@ -26,7 +26,8 @@ from app.deepseek_provider import (
     ENDPOINT,
     MODEL,
 )
-from app.gateway_provider import FakeProvider, build_request
+from app.gateway_provider import FakeProvider, PinnedRecognitionBody, build_request
+from app.provider import CENTRAL_MEAL_V2
 from app.worker import Worker
 from app.reconciliation import reconcile
 from app.price_policy import add_candidate, reserve_candidate, POLICY
@@ -45,7 +46,12 @@ from app.db import (
 
 
 def completion(kind="recipe"):
-    raw = FakeProvider().execute(kind, {})
+    request = (
+        PinnedRecognitionBody({}, {"version": CENTRAL_MEAL_V2})
+        if kind == "recognition"
+        else {}
+    )
+    raw = FakeProvider().execute(kind, request)
     raw["id"] = "synthetic-completion-id"
     raw["model"] = MODEL
     raw["usage"].update(
@@ -443,7 +449,7 @@ def test_encrypted_payload_result_restart_and_wrong_key(env, tmp_path, caplog):
     with Session(env.engine) as db:
         raw = db.get(AIResult, rid)
         assert (
-            "food_items" not in json.dumps(raw.raw_response) and "_sealed" in raw.result
+            "meal_name" not in json.dumps(raw.raw_response) and "_sealed" in raw.result
         )
         ciphertext = copy.deepcopy(raw.result)
     from app.queue import Queue
@@ -512,13 +518,16 @@ RECIPE_CASES = json.loads((Path(__file__).parent / "recipe-fixtures.json").read_
 
 
 @pytest.mark.parametrize("case", FOOD_CASES, ids=lambda c: c["name"])
-def test_fixed_food_responses_through_http_adapter(env, case):
+def test_fixed_food_responses_through_http_adapter(
+    env, case, historical_recognition_admission
+):
     body = payload()
-    r = env.client.post(
-        "/v1/ai/recognitions",
-        json=body,
-        headers=headers(env.tokens) | {"Idempotency-Key": body["operation_id"]},
-    )
+    with historical_recognition_admission():
+        r = env.client.post(
+            "/v1/ai/recognitions",
+            json=body,
+            headers=headers(env.tokens) | {"Idempotency-Key": body["operation_id"]},
+        )
     assert r.status_code == 202
     raw = completion("recognition")
     raw["choices"][0]["message"]["content"] = case["content"]

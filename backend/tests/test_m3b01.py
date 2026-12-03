@@ -36,7 +36,7 @@ from app.deepseek_provider import (
 from app import deepseek_transport
 from app.deepseek_transport import LiveHTTPSTransport, load_api_key, tls_context
 from app.gateway_provider import FakeProvider, build_request
-from app.provider import BUNDLE
+from app.provider import BUNDLE, CENTRAL_MEAL_V2
 from app.queue import Queue
 from app.worker import Worker
 
@@ -99,10 +99,9 @@ def test_recognition_request_sent_without_response_format(env):
 
 VISION_CONTENT = json.dumps(
     {
-        "food_items": [],
-        "shared_plate_or_portion_ambiguous": False,
+        "format": CENTRAL_MEAL_V2,
+        "meal_name": None,
         "unreliable_image": False,
-        "uncertainty_notes": [],
     },
     ensure_ascii=False,
 )
