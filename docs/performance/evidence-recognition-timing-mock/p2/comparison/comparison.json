@@ -1,0 +1,158 @@
+{
+  "injected_client_count_ms": 25,
+  "before": {
+    "attempts": 13,
+    "unique_server_requests": 11,
+    "submissions_without_enqueue": 1,
+    "outcomes": {
+      "succeeded": 5,
+      "failed": 3,
+      "timeout": 1,
+      "cancelled": 1,
+      "missing": 1,
+      "left_page": 2
+    },
+    "within_3000_ms": {
+      "numerator": 3,
+      "denominator": 9,
+      "rate": 0.3333333333333333,
+      "included_outcomes": {
+        "succeeded": 5,
+        "failed": 3,
+        "timeout": 1
+      },
+      "excluded_outcomes": {
+        "cancelled": 1,
+        "left_page": 2,
+        "missing": 1
+      }
+    },
+    "successful_paired_frames": {
+      "n": 5,
+      "sample_ms": [
+        2700.0,
+        2800.0,
+        3000.0,
+        3001.0,
+        3200.0
+      ],
+      "method": "nearest_rank",
+      "p50_ms": 3000.0,
+      "p95_ms": 3200.0
+    },
+    "segments": {
+      "queue": {
+        "n": 11,
+        "denominator": 11
+      },
+      "provider": {
+        "n": 10,
+        "denominator": 11
+      },
+      "poll": {
+        "n": 11,
+        "denominator": 11
+      }
+    },
+    "terminal_query_rtt": {
+      "n": 12,
+      "denominator": 13
+    }
+  },
+  "after": {
+    "attempts": 13,
+    "unique_server_requests": 11,
+    "submissions_without_enqueue": 1,
+    "outcomes": {
+      "succeeded": 5,
+      "failed": 3,
+      "timeout": 1,
+      "cancelled": 1,
+      "missing": 1,
+      "left_page": 2
+    },
+    "within_3000_ms": {
+      "numerator": 4,
+      "denominator": 9,
+      "rate": 0.4444444444444444,
+      "included_outcomes": {
+        "succeeded": 5,
+        "failed": 3,
+        "timeout": 1
+      },
+      "excluded_outcomes": {
+        "cancelled": 1,
+        "left_page": 2,
+        "missing": 1
+      }
+    },
+    "successful_paired_frames": {
+      "n": 5,
+      "sample_ms": [
+        2675.0,
+        2775.0,
+        2975.0,
+        2976.0,
+        3175.0
+      ],
+      "method": "nearest_rank",
+      "p50_ms": 2975.0,
+      "p95_ms": 3175.0
+    },
+    "segments": {
+      "queue": {
+        "n": 11,
+        "denominator": 11
+      },
+      "provider": {
+        "n": 10,
+        "denominator": 11
+      },
+      "poll": {
+        "n": 11,
+        "denominator": 11
+      }
+    },
+    "terminal_query_rtt": {
+      "n": 12,
+      "denominator": 13
+    }
+  },
+  "paired_successes": [
+    {
+      "scenario": "control",
+      "request_id": "d5fc5584-770c-40a3-80df-f858bd82af62",
+      "before_ms": 2800.0,
+      "after_ms": 2775.0,
+      "saved_ms": 25.0
+    },
+    {
+      "scenario": "queue",
+      "request_id": "ae855067-4da3-4b7b-8f17-c94a779fca89",
+      "before_ms": 3000.0,
+      "after_ms": 2975.0,
+      "saved_ms": 25.0
+    },
+    {
+      "scenario": "provider",
+      "request_id": "1fbdd4c0-e6f1-4e7b-9db5-bbc55bac262a",
+      "before_ms": 3001.0,
+      "after_ms": 2976.0,
+      "saved_ms": 25.0
+    },
+    {
+      "scenario": "poll",
+      "request_id": "c729971a-604d-4d42-b2ea-bfb100fec54a",
+      "before_ms": 3200.0,
+      "after_ms": 3175.0,
+      "saved_ms": 25.0
+    },
+    {
+      "scenario": "retry",
+      "request_id": "10f67a70-8f84-4dc1-86b6-be9adbdf0533",
+      "before_ms": 2700.0,
+      "after_ms": 2675.0,
+      "saved_ms": 25.0
+    }
+  ]
+}

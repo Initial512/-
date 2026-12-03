@@ -1,0 +1,27 @@
+{
+  "official_package": "com.aihealth.mvp",
+  "official_version_fields": [
+    "versionCode=71 minSdk=24 targetSdk=36",
+    "versionName=0.4.9",
+    "lastUpdateTime=2026-12-02 20:03:52"
+  ],
+  "official_apk_sha256_by_user": {
+    "0": "269749f9c8820c7974ec58d9019c144fa796c07037c2a2c7e07148a8e9d3b7e1",
+    "11": "269749f9c8820c7974ec58d9019c144fa796c07037c2a2c7e07148a8e9d3b7e1"
+  },
+  "official_paths_versions_hashes_equal_before_after": true,
+  "diagnostic_package": "com.aihealth.mvp.framediag",
+  "diagnostic_installed_users": [
+    "11"
+  ],
+  "diagnostic_version_fields": [
+    "versionCode=71 minSdk=24 targetSdk=36",
+    "versionName=0.4.9",
+    "lastUpdateTime=2026-12-03 13:31:20"
+  ],
+  "diagnostic_installed_apk_sha256": "57d1bdbacd2de0c197cb5758a22b87cae60981cf191ad731802d51445c31a3aa",
+  "diagnostic_apk_matches_build_artifact": true,
+  "usb_reverse_restored": true,
+  "restored_blind_review_component": "com.aihealth.mvp.visionab88635bc/.MainActivity",
+  "restored_blind_review_task": "t1100119"
+}

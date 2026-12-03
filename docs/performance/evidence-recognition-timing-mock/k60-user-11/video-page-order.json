@@ -1,0 +1,143 @@
+[
+  {
+    "duration_s" : 9.3765000000000001,
+    "label" : "album-fast",
+    "observed_pages" : [
+      {
+        "frame" : "verified-frames\/album-fast-progress-398.jpg",
+        "state" : "progress",
+        "video_ms" : 398.45555555555558
+      },
+      {
+        "frame" : "verified-frames\/album-fast-result-1399.jpg",
+        "state" : "result",
+        "video_ms" : 1399.8222222222223
+      }
+    ],
+    "recording" : "album-fast.mp4"
+  },
+  {
+    "duration_s" : 14.340577777777778,
+    "label" : "album-slow",
+    "observed_pages" : [
+      {
+        "frame" : "verified-frames\/album-slow-progress-196.jpg",
+        "state" : "progress",
+        "video_ms" : 196.05555555555557
+      },
+      {
+        "frame" : "verified-frames\/album-slow-result-4395.jpg",
+        "state" : "result",
+        "video_ms" : 4395.5555555555557
+      }
+    ],
+    "recording" : "album-slow.mp4"
+  },
+  {
+    "duration_s" : 16.567299999999999,
+    "label" : "camera-fast",
+    "observed_pages" : [
+      {
+        "frame" : "verified-frames\/camera-fast-progress-796.jpg",
+        "state" : "progress",
+        "video_ms" : 796.10000000000002
+      },
+      {
+        "frame" : "verified-frames\/camera-fast-result-1997.jpg",
+        "state" : "result",
+        "video_ms" : 1997.1888888888889
+      }
+    ],
+    "recording" : "camera-fast.mp4"
+  },
+  {
+    "duration_s" : 13.267099999999999,
+    "label" : "camera-slow",
+    "observed_pages" : [
+      {
+        "frame" : "verified-frames\/camera-slow-progress-798.jpg",
+        "state" : "progress",
+        "video_ms" : 798.67777777777781
+      },
+      {
+        "frame" : "verified-frames\/camera-slow-result-4799.jpg",
+        "state" : "result",
+        "video_ms" : 4799.7888888888892
+      }
+    ],
+    "recording" : "camera-slow.mp4"
+  },
+  {
+    "duration_s" : 14.041700000000001,
+    "label" : "hardware-back-verified",
+    "observed_pages" : [
+      {
+        "frame" : "verified-frames\/hardware-back-verified-progress-793.jpg",
+        "state" : "progress",
+        "video_ms" : 793.95555555555552
+      },
+      {
+        "frame" : "verified-frames\/hardware-back-verified-records-1796.jpg",
+        "state" : "records",
+        "video_ms" : 1796.0333333333333
+      },
+      {
+        "frame" : "verified-frames\/hardware-back-verified-reopened-13595.jpg",
+        "state" : "reopened",
+        "video_ms" : 13595.466666666667
+      }
+    ],
+    "recording" : "hardware-back-verified.mp4"
+  },
+  {
+    "duration_s" : 13.130100000000001,
+    "label" : "hardware-back",
+    "observed_pages" : [
+      {
+        "frame" : "verified-frames\/hardware-back-progress-793.jpg",
+        "state" : "progress",
+        "video_ms" : 793.21111111111111
+      },
+      {
+        "frame" : "verified-frames\/hardware-back-records-1794.jpg",
+        "state" : "records",
+        "video_ms" : 1794.8111111111111
+      }
+    ],
+    "recording" : "hardware-back.mp4"
+  },
+  {
+    "duration_s" : 3.5101,
+    "label" : "provider-timeout",
+    "observed_pages" : [
+      {
+        "frame" : "verified-frames\/provider-timeout-progress-199.jpg",
+        "state" : "progress",
+        "video_ms" : 199.91111111111113
+      },
+      {
+        "frame" : "verified-frames\/provider-timeout-failure-1994.jpg",
+        "state" : "failure",
+        "video_ms" : 1994.3777777777777
+      }
+    ],
+    "recording" : "provider-timeout.mp4"
+  },
+  {
+    "duration_s" : 6.0363777777777781,
+    "label" : "rate-limited",
+    "observed_pages" : [
+      {
+        "frame" : "verified-frames\/rate-limited-progress-792.jpg",
+        "state" : "progress",
+        "video_ms" : 792.8555555555555
+      },
+      {
+        "frame" : "verified-frames\/rate-limited-failure-1720.jpg",
+        "state" : "failure",
+        "video_ms" : 1720.1777777777779
+      }
+    ],
+    "recording" : "rate-limited.mp4"
+  }
+]

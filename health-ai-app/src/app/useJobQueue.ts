@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { AppState } from 'react-native';
 import type { AppDeps } from '../application/deps.ts';
-import { runPendingJobs, type RunSummary } from '../application/jobRunner.ts';
+import { runPendingJobs, type RunOptions, type RunSummary } from '../application/jobRunner.ts';
+import { endRecognitionTiming } from '../application/recognitionTiming.ts';
 import { registerQueuedUpload, type QueuedUploadPhoto } from '../application/queuedUpload.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { currentRoute, type NavState } from './navigation/stack.ts';
@@ -21,6 +22,7 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
   const [lastRun, setLastRun] = useState<RunSummary | null>(null);
   const [timeoutSec, setTimeoutSec] = useState<number>(60);
   const abortRef = useRef<AbortController | null>(null);
+  const activeTiming = useRef<{ db: AppDeps['db']; jobId: string } | null>(null);
   const notifications = useRef<{
     active: boolean;
     meals: Set<string | undefined>;
@@ -66,18 +68,20 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
   const [operations, setOperations] = useState<Record<string, string>>({});
   // 每次只排一个后台恢复，明确启动的任务按顺序执行。
   const queuedBackground = useRef<{ deps: AppDeps; trigger: string } | null>(null);
-  const runQueue = useCallback(async (d: AppDeps, trigger: string, jobId?: string, photo?: QueuedUploadPhoto) => {
+  const runQueue = useCallback(async (d: AppDeps, trigger: string, jobId?: string, photo?: QueuedUploadPhoto,
+    options?: Pick<RunOptions, 'lookupOnly'>) => {
     if ((jobId && active.current.has(jobId)) || !lifetime.current.alive) return;
     const lifecycle = lifetime.current.lifecycle;
-    const execute = async (d: AppDeps, trigger: string) => {
+    const execute = async (d: AppDeps, trigger: string, jobId?: string) => {
       if (!lifetime.current.alive || lifetime.current.lifecycle !== lifecycle) return;
       const startedIn = lifecycle;
       const controller = new AbortController();
       abortRef.current = controller;
+      activeTiming.current = jobId && d.visionGateway ? { db: d.db, jobId } : null;
       setRunning(true);
       logger.info('queue.run', { trigger });
       try {
-        const result = await runPendingJobs(d, { trigger, targetJobId: jobId, localOnly: !jobId, signal: controller.signal, timeoutMs: optsRef.current.timeoutSec * 1000, acceptAppendFoods: true,
+        const result = await runPendingJobs(d, { ...options, trigger, targetJobId: jobId, localOnly: !jobId, signal: controller.signal, timeoutMs: optsRef.current.timeoutSec * 1000, acceptAppendFoods: true,
           onRecordsChanged: (changedMealId, stage) => {
             if (!lifetime.current.alive || lifetime.current.lifecycle !== startedIn || abortRef.current !== controller) return;
             const batch = notifications.current;
@@ -99,6 +103,7 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
         if (abortRef.current === controller) {
           flushRecordNotifications();
           abortRef.current = null;
+          activeTiming.current = null;
           if (lifetime.current.alive && lifetime.current.lifecycle === startedIn) {
             setRunning(false);
             const routeName = currentRoute(navRef.current).name;
@@ -128,7 +133,7 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
     active.current.add(jobId);
     const releaseUpload = registerQueuedUpload(d, jobId, photo);
     setOperations(previous => ({ ...previous, [jobId]: 'running' }));
-    const task = chain.current.then(() => execute(d, trigger));
+    const task = chain.current.then(() => execute(d, trigger, jobId));
     chain.current = task.catch(() => undefined);
     try { await task; }
     finally {
@@ -141,6 +146,8 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
   }, [refresh, navRef, lifetime, flushRecordNotifications, stopRecordNotificationTimer]);
 
   const cancelRun = useCallback(() => {
+    const timing = activeTiming.current;
+    if (timing) endRecognitionTiming(timing.db, timing.jobId, 'cancelled', 'user_cancelled_run');
     abortRef.current?.abort();
     // Keep the meal IDs for the settlement callback, which publishes the persisted state.
     stopRecordNotificationTimer();

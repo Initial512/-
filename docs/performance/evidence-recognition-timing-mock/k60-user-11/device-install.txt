@@ -1,0 +1,3 @@
+Performing Streamed Install
+adb: failed to install /Users/initial512/.codex/worktrees/recognition-timing/AI健康APP/health-ai-app/artifacts/recognition-timing-k60-user11/qingshiji-k60-frame-acceptance.apk: Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]
+

@@ -1,0 +1,47 @@
+{
+  "attempts": 10,
+  "unique_server_requests": 9,
+  "outcomes": {
+    "succeeded": 5,
+    "failed": 2,
+    "timeout": 1,
+    "cancelled": 1,
+    "missing": 1
+  },
+  "within_3000_ms": {
+    "numerator": 3,
+    "denominator": 8,
+    "rate": 0.375
+  },
+  "successful_paired_frames": {
+    "n": 5,
+    "sample_ms": [
+      2700.0,
+      2800.0,
+      3000.0,
+      3001.0,
+      3200.0
+    ],
+    "method": "nearest_rank",
+    "p50_ms": 3000.0,
+    "p95_ms": 3200.0
+  },
+  "segments": {
+    "queue": {
+      "n": 9,
+      "denominator": 9
+    },
+    "provider": {
+      "n": 8,
+      "denominator": 9
+    },
+    "poll": {
+      "n": 9,
+      "denominator": 9
+    }
+  },
+  "terminal_query_rtt": {
+    "n": 10,
+    "denominator": 10
+  }
+}

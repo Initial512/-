@@ -1,0 +1,4 @@
+
+> health-ai-app@0.4.9 typecheck
+> tsc --noEmit
+

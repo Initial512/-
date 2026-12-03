@@ -1,0 +1,358 @@
+{
+  "control": {
+    "operationId": "0e7e3531-dc29-4d34-84bb-04bfab96d690",
+    "submit": {
+      "request_id": "c3d73c85-3126-4ff6-9314-359d996c3b22",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "c3d73c85-3126-4ff6-9314-359d996c3b22",
+      "state": "succeeded",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"\u6c34\u997a\",\"visual_evidence\":\"\u4e3b\u76d8\u767d\u7eff\u4e24\u8272\u6c34\u997a\u6df7\u88c5\uff0c\u5927\u5c0f\u76f8\u8fd1\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"\u4e3b\u76d8\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"\u4e24\u8272\u540c\u76d8\u540c\u505a\u6cd5\uff0c\u6309\u53ef\u89c1\u8f6e\u5ed3\u548c\u7b77\u5b50\u6bd4\u8f83\"},\"preparation\":\"\u6c34\u716e\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"\u8638\u6599\",\"visual_evidence\":\"\u65c1\u789f\u6d45\u5c42\u9171\u6c41\uff0c\u65e0\u98df\u7528\u75d5\u8ff9\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"\u65c1\u789f\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"\u53ea\u770b\u89c1\u4f9b\u5e94\u91cf\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"\u8638\u6599\u7528\u91cf\u65e0\u4f9d\u636e\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"\u8638\u6599\u7528\u91cf\u4e0d\u660e\"]}",
+        "model": "mock-offline-v1",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "provider_latency_ms": 200
+        }
+      },
+      "acked": false,
+      "error_code": null
+    }
+  },
+  "queue": {
+    "operationId": "24b49825-ef32-46a0-b458-3c45bd1d3803",
+    "submit": {
+      "request_id": "f6ee3ee7-6580-4580-b524-014f3532bb0a",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "f6ee3ee7-6580-4580-b524-014f3532bb0a",
+      "state": "succeeded",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"\u6c34\u997a\",\"visual_evidence\":\"\u4e3b\u76d8\u767d\u7eff\u4e24\u8272\u6c34\u997a\u6df7\u88c5\uff0c\u5927\u5c0f\u76f8\u8fd1\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"\u4e3b\u76d8\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"\u4e24\u8272\u540c\u76d8\u540c\u505a\u6cd5\uff0c\u6309\u53ef\u89c1\u8f6e\u5ed3\u548c\u7b77\u5b50\u6bd4\u8f83\"},\"preparation\":\"\u6c34\u716e\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"\u8638\u6599\",\"visual_evidence\":\"\u65c1\u789f\u6d45\u5c42\u9171\u6c41\uff0c\u65e0\u98df\u7528\u75d5\u8ff9\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"\u65c1\u789f\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"\u53ea\u770b\u89c1\u4f9b\u5e94\u91cf\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"\u8638\u6599\u7528\u91cf\u65e0\u4f9d\u636e\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"\u8638\u6599\u7528\u91cf\u4e0d\u660e\"]}",
+        "model": "mock-offline-v1",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "provider_latency_ms": 200
+        }
+      },
+      "acked": false,
+      "error_code": null
+    }
+  },
+  "provider": {
+    "operationId": "9a4f2d56-70fc-4f5e-97cf-9093f5a4907d",
+    "submit": {
+      "request_id": "da248df8-a890-4dbc-ae0f-2261803b9d14",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "da248df8-a890-4dbc-ae0f-2261803b9d14",
+      "state": "succeeded",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"\u6c34\u997a\",\"visual_evidence\":\"\u4e3b\u76d8\u767d\u7eff\u4e24\u8272\u6c34\u997a\u6df7\u88c5\uff0c\u5927\u5c0f\u76f8\u8fd1\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"\u4e3b\u76d8\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"\u4e24\u8272\u540c\u76d8\u540c\u505a\u6cd5\uff0c\u6309\u53ef\u89c1\u8f6e\u5ed3\u548c\u7b77\u5b50\u6bd4\u8f83\"},\"preparation\":\"\u6c34\u716e\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"\u8638\u6599\",\"visual_evidence\":\"\u65c1\u789f\u6d45\u5c42\u9171\u6c41\uff0c\u65e0\u98df\u7528\u75d5\u8ff9\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"\u65c1\u789f\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"\u53ea\u770b\u89c1\u4f9b\u5e94\u91cf\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"\u8638\u6599\u7528\u91cf\u65e0\u4f9d\u636e\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"\u8638\u6599\u7528\u91cf\u4e0d\u660e\"]}",
+        "model": "mock-offline-v1",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "provider_latency_ms": 700
+        }
+      },
+      "acked": false,
+      "error_code": null
+    }
+  },
+  "poll": {
+    "operationId": "7faeab46-3da7-43d1-9e90-7a14968859a1",
+    "submit": {
+      "request_id": "5853ca62-3fa1-4a09-8fab-de43883eed84",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "5853ca62-3fa1-4a09-8fab-de43883eed84",
+      "state": "succeeded",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"\u6c34\u997a\",\"visual_evidence\":\"\u4e3b\u76d8\u767d\u7eff\u4e24\u8272\u6c34\u997a\u6df7\u88c5\uff0c\u5927\u5c0f\u76f8\u8fd1\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"\u4e3b\u76d8\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"\u4e24\u8272\u540c\u76d8\u540c\u505a\u6cd5\uff0c\u6309\u53ef\u89c1\u8f6e\u5ed3\u548c\u7b77\u5b50\u6bd4\u8f83\"},\"preparation\":\"\u6c34\u716e\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"\u8638\u6599\",\"visual_evidence\":\"\u65c1\u789f\u6d45\u5c42\u9171\u6c41\uff0c\u65e0\u98df\u7528\u75d5\u8ff9\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"\u65c1\u789f\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"\u53ea\u770b\u89c1\u4f9b\u5e94\u91cf\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"\u8638\u6599\u7528\u91cf\u65e0\u4f9d\u636e\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"\u8638\u6599\u7528\u91cf\u4e0d\u660e\"]}",
+        "model": "mock-offline-v1",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "provider_latency_ms": 200
+        }
+      },
+      "acked": false,
+      "error_code": null
+    }
+  },
+  "failed": {
+    "operationId": "5359c39f-9149-499b-a5b5-f393eaa92569",
+    "submit": {
+      "request_id": "062ef840-8e04-443d-bce2-ab4c6281426a",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "062ef840-8e04-443d-bce2-ab4c6281426a",
+      "state": "failed",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": null,
+      "acked": false,
+      "error_code": "provider_5xx"
+    }
+  },
+  "timeout": {
+    "operationId": "f8e00361-98e2-42bb-aaae-9241b174124c",
+    "submit": {
+      "request_id": "c5cdd503-cfd0-428f-b1ae-f2da013fc492",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "c5cdd503-cfd0-428f-b1ae-f2da013fc492",
+      "state": "delivery_uncertain",
+      "prompt_version": "food-portion-v8",
+      "delivery": "uncertain",
+      "result": null,
+      "acked": false,
+      "error_code": "provider_timeout"
+    }
+  },
+  "missing": {
+    "operationId": "502ec444-839f-47d5-b580-48d456a4aab1",
+    "submit": {
+      "request_id": "dbe3b1d9-0511-4182-8c0c-ae41a2cf69d2",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "dbe3b1d9-0511-4182-8c0c-ae41a2cf69d2",
+      "state": "succeeded",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"\u6c34\u997a\",\"visual_evidence\":\"\u4e3b\u76d8\u767d\u7eff\u4e24\u8272\u6c34\u997a\u6df7\u88c5\uff0c\u5927\u5c0f\u76f8\u8fd1\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"\u4e3b\u76d8\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"\u4e24\u8272\u540c\u76d8\u540c\u505a\u6cd5\uff0c\u6309\u53ef\u89c1\u8f6e\u5ed3\u548c\u7b77\u5b50\u6bd4\u8f83\"},\"preparation\":\"\u6c34\u716e\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"\u8638\u6599\",\"visual_evidence\":\"\u65c1\u789f\u6d45\u5c42\u9171\u6c41\uff0c\u65e0\u98df\u7528\u75d5\u8ff9\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"\u65c1\u789f\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"\u53ea\u770b\u89c1\u4f9b\u5e94\u91cf\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"\u8638\u6599\u7528\u91cf\u65e0\u4f9d\u636e\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"\u8638\u6599\u7528\u91cf\u4e0d\u660e\"]}",
+        "model": "mock-offline-v1",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "provider_latency_ms": 200
+        }
+      },
+      "acked": false,
+      "error_code": null
+    }
+  },
+  "retry": {
+    "operationId": "1aa50bba-6c27-46fd-b4f8-dab9b59f19ef",
+    "submit": {
+      "request_id": "67163292-ca10-463e-8d86-655e2c6fe37d",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "67163292-ca10-463e-8d86-655e2c6fe37d",
+      "state": "succeeded",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"\u6c34\u997a\",\"visual_evidence\":\"\u4e3b\u76d8\u767d\u7eff\u4e24\u8272\u6c34\u997a\u6df7\u88c5\uff0c\u5927\u5c0f\u76f8\u8fd1\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"\u4e3b\u76d8\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"\u4e24\u8272\u540c\u76d8\u540c\u505a\u6cd5\uff0c\u6309\u53ef\u89c1\u8f6e\u5ed3\u548c\u7b77\u5b50\u6bd4\u8f83\"},\"preparation\":\"\u6c34\u716e\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"\u8638\u6599\",\"visual_evidence\":\"\u65c1\u789f\u6d45\u5c42\u9171\u6c41\uff0c\u65e0\u98df\u7528\u75d5\u8ff9\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"\u65c1\u789f\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"\u53ea\u770b\u89c1\u4f9b\u5e94\u91cf\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"\u8638\u6599\u7528\u91cf\u65e0\u4f9d\u636e\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"\u8638\u6599\u7528\u91cf\u4e0d\u660e\"]}",
+        "model": "mock-offline-v1",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "provider_latency_ms": 200
+        }
+      },
+      "acked": false,
+      "error_code": null
+    }
+  },
+  "left_back": {
+    "operationId": "890d3657-21f7-4554-804a-3afb80663484",
+    "submit": {
+      "request_id": "82f26c37-972a-4bfd-86f1-4d39d0e41948",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "82f26c37-972a-4bfd-86f1-4d39d0e41948",
+      "state": "succeeded",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"\u6c34\u997a\",\"visual_evidence\":\"\u4e3b\u76d8\u767d\u7eff\u4e24\u8272\u6c34\u997a\u6df7\u88c5\uff0c\u5927\u5c0f\u76f8\u8fd1\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"\u4e3b\u76d8\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"\u4e24\u8272\u540c\u76d8\u540c\u505a\u6cd5\uff0c\u6309\u53ef\u89c1\u8f6e\u5ed3\u548c\u7b77\u5b50\u6bd4\u8f83\"},\"preparation\":\"\u6c34\u716e\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"\u8638\u6599\",\"visual_evidence\":\"\u65c1\u789f\u6d45\u5c42\u9171\u6c41\uff0c\u65e0\u98df\u7528\u75d5\u8ff9\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"\u65c1\u789f\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"\u53ea\u770b\u89c1\u4f9b\u5e94\u91cf\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"\u8638\u6599\u7528\u91cf\u65e0\u4f9d\u636e\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"\u8638\u6599\u7528\u91cf\u4e0d\u660e\"]}",
+        "model": "mock-offline-v1",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "provider_latency_ms": 200
+        }
+      },
+      "acked": false,
+      "error_code": null
+    }
+  },
+  "left_home": {
+    "operationId": "bc85a01b-d14e-4c05-9957-0ea065c393fa",
+    "submit": {
+      "request_id": "0fd8e7bb-500b-47c7-81fb-4340986386e6",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "0fd8e7bb-500b-47c7-81fb-4340986386e6",
+      "state": "succeeded",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"\u6c34\u997a\",\"visual_evidence\":\"\u4e3b\u76d8\u767d\u7eff\u4e24\u8272\u6c34\u997a\u6df7\u88c5\uff0c\u5927\u5c0f\u76f8\u8fd1\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"\u4e3b\u76d8\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"\u4e24\u8272\u540c\u76d8\u540c\u505a\u6cd5\uff0c\u6309\u53ef\u89c1\u8f6e\u5ed3\u548c\u7b77\u5b50\u6bd4\u8f83\"},\"preparation\":\"\u6c34\u716e\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"\u8638\u6599\",\"visual_evidence\":\"\u65c1\u789f\u6d45\u5c42\u9171\u6c41\uff0c\u65e0\u98df\u7528\u75d5\u8ff9\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"\u65c1\u789f\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"\u53ea\u770b\u89c1\u4f9b\u5e94\u91cf\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"\u8638\u6599\u7528\u91cf\u65e0\u4f9d\u636e\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"\u8638\u6599\u7528\u91cf\u4e0d\u660e\"]}",
+        "model": "mock-offline-v1",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "provider_latency_ms": 200
+        }
+      },
+      "acked": false,
+      "error_code": null
+    }
+  },
+  "left_hardware": {
+    "operationId": "150fbea2-a87d-4725-8781-60aec1774611",
+    "submit": {
+      "request_id": "6860e2e7-d55f-472f-aa20-ea3dc32f3500",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "6860e2e7-d55f-472f-aa20-ea3dc32f3500",
+      "state": "succeeded",
+      "prompt_version": "food-portion-v8",
+      "delivery": "sent",
+      "result": {
+        "content": "{\"food_items\":[{\"display_name\":\"\u6c34\u997a\",\"visual_evidence\":\"\u4e3b\u76d8\u767d\u7eff\u4e24\u8272\u6c34\u997a\u6df7\u88c5\uff0c\u5927\u5c0f\u76f8\u8fd1\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"\u4e3b\u76d8\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"\u4e24\u8272\u540c\u76d8\u540c\u505a\u6cd5\uff0c\u6309\u53ef\u89c1\u8f6e\u5ed3\u548c\u7b77\u5b50\u6bd4\u8f83\"},\"preparation\":\"\u6c34\u716e\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"\u8638\u6599\",\"visual_evidence\":\"\u65c1\u789f\u6d45\u5c42\u9171\u6c41\uff0c\u65e0\u98df\u7528\u75d5\u8ff9\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"\u65c1\u789f\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"\u53ea\u770b\u89c1\u4f9b\u5e94\u91cf\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"\u8638\u6599\u7528\u91cf\u65e0\u4f9d\u636e\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"\u8638\u6599\u7528\u91cf\u4e0d\u660e\"]}",
+        "model": "mock-offline-v1",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 20,
+          "total_tokens": 120,
+          "provider_latency_ms": 200
+        }
+      },
+      "acked": false,
+      "error_code": null
+    }
+  },
+  "cancelled": {
+    "operationId": "c11ed8e4-d919-4770-ad0c-1c00953f7d4c",
+    "submit": {
+      "request_id": "ed19e3f1-34c0-4d07-a788-3294161f7e13",
+      "state": "queued",
+      "prompt_version": "food-portion-v8",
+      "delivery": "not_sent",
+      "result": null,
+      "acked": false,
+      "error_code": null
+    },
+    "terminal": {
+      "request_id": "ed19e3f1-34c0-4d07-a788-3294161f7e13",
+      "state": "cancelled",
+      "prompt_version": "food-portion-v8",
+      "delivery": "uncertain",
+      "result": null,
+      "acked": false,
+      "error_code": "user_cancel_pending"
+    }
+  },
+  "rate_limited": {
+    "operationId": "e7dfd0b1-33e9-435f-8ee6-75c77bfe207e",
+    "submit": {
+      "request_id": "ddae3bc2-3a98-4277-92f9-0258a39fccc6",
+      "error": {
+        "code": "rate_limited",
+        "message": "rate_limited",
+        "retryable": false,
+        "delivery": "not_sent"
+      }
+    },
+    "submitStatus": 429,
+    "terminal": null
+  }
+}

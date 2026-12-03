@@ -1,0 +1,134 @@
+{
+  "injected_client_count_ms": 25,
+  "before": {
+    "attempts": 10,
+    "unique_server_requests": 9,
+    "outcomes": {
+      "succeeded": 5,
+      "failed": 2,
+      "timeout": 1,
+      "cancelled": 1,
+      "missing": 1
+    },
+    "within_3000_ms": {
+      "numerator": 3,
+      "denominator": 8,
+      "rate": 0.375
+    },
+    "successful_paired_frames": {
+      "n": 5,
+      "sample_ms": [
+        2700.0,
+        2800.0,
+        3000.0,
+        3001.0,
+        3200.0
+      ],
+      "method": "nearest_rank",
+      "p50_ms": 3000.0,
+      "p95_ms": 3200.0
+    },
+    "segments": {
+      "queue": {
+        "n": 9,
+        "denominator": 9
+      },
+      "provider": {
+        "n": 8,
+        "denominator": 9
+      },
+      "poll": {
+        "n": 9,
+        "denominator": 9
+      }
+    },
+    "terminal_query_rtt": {
+      "n": 10,
+      "denominator": 10
+    }
+  },
+  "after": {
+    "attempts": 10,
+    "unique_server_requests": 9,
+    "outcomes": {
+      "succeeded": 5,
+      "failed": 2,
+      "timeout": 1,
+      "cancelled": 1,
+      "missing": 1
+    },
+    "within_3000_ms": {
+      "numerator": 4,
+      "denominator": 8,
+      "rate": 0.5
+    },
+    "successful_paired_frames": {
+      "n": 5,
+      "sample_ms": [
+        2675.0,
+        2775.0,
+        2975.0,
+        2976.0,
+        3175.0
+      ],
+      "method": "nearest_rank",
+      "p50_ms": 2975.0,
+      "p95_ms": 3175.0
+    },
+    "segments": {
+      "queue": {
+        "n": 9,
+        "denominator": 9
+      },
+      "provider": {
+        "n": 8,
+        "denominator": 9
+      },
+      "poll": {
+        "n": 9,
+        "denominator": 9
+      }
+    },
+    "terminal_query_rtt": {
+      "n": 10,
+      "denominator": 10
+    }
+  },
+  "paired_successes": [
+    {
+      "scenario": "control",
+      "request_id": "2551a0ad-f22a-4671-8468-f8e27934049e",
+      "before_ms": 2800.0,
+      "after_ms": 2775.0,
+      "saved_ms": 25.0
+    },
+    {
+      "scenario": "queue",
+      "request_id": "cb135515-1116-4393-a51f-c56b23cff0fa",
+      "before_ms": 3000.0,
+      "after_ms": 2975.0,
+      "saved_ms": 25.0
+    },
+    {
+      "scenario": "provider",
+      "request_id": "a555f4f7-6f17-4af2-a5d4-bd985527c625",
+      "before_ms": 3001.0,
+      "after_ms": 2976.0,
+      "saved_ms": 25.0
+    },
+    {
+      "scenario": "poll",
+      "request_id": "655edc81-a28d-44d2-94a5-57e86d958b66",
+      "before_ms": 3200.0,
+      "after_ms": 3175.0,
+      "saved_ms": 25.0
+    },
+    {
+      "scenario": "retry",
+      "request_id": "d760c7c9-9a55-40bc-83dd-4ef08fc07ce9",
+      "before_ms": 2700.0,
+      "after_ms": 2675.0,
+      "saved_ms": 25.0
+    }
+  ]
+}

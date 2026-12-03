@@ -34,13 +34,16 @@ import type { AppDeps } from './deps.ts';
 import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
-import { markRecognitionTiming, settleRecognitionTiming } from './recognitionTiming.ts';
+import { readRecognitionQuery, recognitionScreenSignal } from './recognitionPolling.ts';
+import { endRecognitionTiming, markRecognitionTiming, observeRecognitionStatus, settleRecognitionTiming } from './recognitionTiming.ts';
 import { abortQueuedUploads, beginUploadPost, endUploadPost, prepareJobUpload } from './queuedUpload.ts';
 
 export interface RunOptions {
   trigger?: string;
   targetJobId?: string;
   localOnly?: boolean;
+  /** Reopening a meal can read a persisted gateway operation without authorizing a send. */
+  lookupOnly?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
   /** Called only after SQLite job state has actually changed. 带上餐食 id，界面只刷新受影响的那一页。 */
@@ -67,11 +70,15 @@ type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: Err
  * - 非定向运行保持原语义：执行中再次触发只登记一次补跑（rerunRequested），并共享同一个 Promise。
  * 排队只存在于内存；任务本身已在 SQLite 中，进程被杀后仍是 queued，由用户主动重试，不在后台自动补发。
  */
-const jobControllers = new Map<string, { mealId: string; controller: AbortController }>();
+const jobControllers = new Map<string, { mealId: string; controller: AbortController; onCancel: () => void }>();
 
 export function abortMealJobs(mealId: string): void {
   abortQueuedUploads(mealId);
-  for (const entry of jobControllers.values()) if (entry.mealId === mealId) entry.controller.abort();
+  for (const entry of jobControllers.values()) {
+    if (entry.mealId !== mealId) continue;
+    entry.onCancel();
+    entry.controller.abort();
+  }
 }
 
 export function abortAllJobs(): void {
@@ -134,8 +141,8 @@ function executeRun(rawDeps: AppDeps, opts: RunOptions): Promise<RunSummary> {
     // 排队期间已被取消：不授权、不发送。
     if (opts.signal?.aborted) return { ...total, stopReason: 'cancelled' as const };
     const permit = deps.recovery ? await deps.recovery.permit(opts.trigger ?? 'automatic') : { check: async () => true };
-    // 无目标的托管恢复只读取已持久化 operationId；配置未知时，定向提交及其授权/预留仍必须被阻止。
-    const readOnlyGatewayRecovery = !!deps.visionGateway && !opts.targetJobId;
+    // 托管恢复可读取已持久化的 operationId。配置未知时仍阻止新提交及其授权和预留。
+    const readOnlyGatewayRecovery = !!deps.visionGateway && (!opts.targetJobId || opts.lookupOnly);
     if (!permit && !readOnlyGatewayRecovery) return { ...total, stopReason: 'configuration_unknown' as const };
     do {
       if (!opts.targetJobId) rerunRequested = false;
@@ -329,7 +336,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
       for (const existing of pending) {
         if (opts.signal?.aborted || gateway.identity() !== identity) break;
         const job = { ...existing, isAppend: !!existing.isAppend };
-        const outcome = await runControlledGatewayJob(job, opts, scoped =>
+        const outcome = await runControlledGatewayJob(job, timingDb, opts, scoped =>
           pollGateway(deps, job, scoped, identity, existing.startedAt, timingDb, undefined, true));
         summary.processed += outcome.processed;
         summary.completed += outcome.completed;
@@ -345,16 +352,16 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
   const existing = pending[0];
   if (existing) {
     const job = { ...existing, isAppend: !!existing.isAppend };
-    return runControlledGatewayJob(job, opts, scoped => pollGateway(deps, job, scoped, identity, existing.startedAt, timingDb));
+    return runControlledGatewayJob(job, timingDb, opts, scoped => pollGateway(deps, job, scoped, identity, existing.startedAt, timingDb));
   }
-  if (opts.signal?.aborted) return summary;
+  if (opts.lookupOnly || opts.signal?.aborted) return summary;
   const state = await getJobState(deps.db, target);
   if (!state || state === 'completed' || state === 'processing' || await hasGatewayOperation(deps.db, target)) return summary;
   await authorizeJobs(deps.db, [target], identity, deps.now(), 'manual', 1);
   const job = await claimNextJob(deps.db, deps.now(), identity, true,
     async () => gateway.identity() === identity && !opts.signal?.aborted && await checkConfiguration(), PROMPT_VERSION, target);
   if (!job) return summary;
-  return runControlledGatewayJob(job, opts, async scoped => {
+  return runControlledGatewayJob(job, timingDb, opts, async scoped => {
     let current: VisionStatus | undefined;
     let startedAt = deps.now();
     notifyRecordsChanged(scoped, job.mealId, 'started');
@@ -429,6 +436,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         const rejection = classifyGatewayRejection(submitError);
         if (rejection) {
           await failGatewayRejection(deps, job, rejection, submitError.status);
+          endRecognitionTiming(timingDb, job.jobId, 'failed', rejection, submitError.status);
           notifyRecordsChanged(scoped, job.mealId);
           return { ...summary, processed: 1, failed: 1 };
         }
@@ -436,7 +444,10 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
       // After HTTP starts, interruption keeps the reservation and original operation.
     } catch {
       const recorded = (await gatewayPendingJobs(deps.db, job.jobId)).length > 0;
-      if (!recorded) await fail(deps, job, 'photo_unreadable', '无法准备识别照片', {}, true);
+      if (!recorded) {
+        await fail(deps, job, 'photo_unreadable', '无法准备识别照片', {}, true);
+        endRecognitionTiming(timingDb, job.jobId, 'failed', 'photo_unreadable');
+      }
       notifyRecordsChanged(scoped, job.mealId);
       return { ...summary, stopReason: 'local_error' };
     }
@@ -444,14 +455,20 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
   });
 }
 
-async function runControlledGatewayJob(job: ResultJob, opts: RunOptions, work: (scoped: RunOptions) => Promise<RunSummary>) {
+async function runControlledGatewayJob(job: ResultJob, timingDb: SqlDatabaseSource, opts: RunOptions, work: (scoped: RunOptions) => Promise<RunSummary>) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (opts.signal?.aborted) abort();
   else opts.signal?.addEventListener('abort', abort, { once: true });
-  jobControllers.set(job.jobId, { mealId: job.mealId, controller });
-  try { return await work({ ...opts, signal: controller.signal }); }
-  finally {
+  jobControllers.set(job.jobId, {
+    mealId: job.mealId, controller,
+    onCancel: () => endRecognitionTiming(timingDb, job.jobId, 'cancelled', 'user_cancelled_meal'),
+  });
+  try {
+    const summary = await work({ ...opts, signal: controller.signal });
+    if (summary.failed) endRecognitionTiming(timingDb, job.jobId, 'failed', 'job_failed');
+    return summary;
+  } finally {
     opts.signal?.removeEventListener('abort', abort);
     // A credential refresh may still resolve after the round stops waiting.
     abort();
@@ -474,22 +491,49 @@ async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, iden
   // 慢速档：收到上一次状态响应后，间隔 2s 再安排下一次查询；临近超时仍按下方 finalLookup 逻辑收尾。
   const slowDelay = 2_000;
   const lookup = () => gateway.lookup(job.jobId);
+  if (current) observeRecognitionStatus(timingDb, job.jobId, current, 'submit');
   let lookedUp = false;
   let finalLookup = false;
   let lookupSignIn = false;
+  let triedLongLookup = false;
   while (!opts.signal?.aborted && gateway.identity() === identity && Date.now() < deadline) {
+    const lookupLong = gateway.lookupLong;
+    const page = lookupLong && recognitionScreenSignal(timingDb, job.jobId);
+    // Reserve time for a plain GET if the server wait expires or the transport fails.
+    const waitMs = Math.min(4_000, deadline - Date.now() - 1_000);
+    if (!triedLongLookup && lookupLong && page && waitMs > 0
+      && (!current || ['accepted', 'queued', 'dispatching'].includes(current.state))) {
+      triedLongLookup = true;
+      current = await readRecognitionQuery(
+        signal => lookupLong(job.jobId, waitMs, signal), Date.now() + waitMs + 500, opts.signal, page,
+      ).catch(() => undefined);
+      if (current) observeRecognitionStatus(timingDb, job.jobId, current, 'lookup');
+      if (current && ['accepted', 'queued', 'dispatching'].includes(current.state)) current = undefined;
+      lookedUp = true;
+    }
     try {
       if (!current) {
         if (!await waitForPollingForeground(deadline, deps.pollingActivity, opts.signal)
           || opts.signal?.aborted || gateway.identity() !== identity) break;
-        current = await readPollBeforeDeadline<VisionStatus>(lookup, deadline, opts.signal);
+        const visible = lookupLong && recognitionScreenSignal(timingDb, job.jobId);
+        try {
+          current = lookupLong
+            ? await readRecognitionQuery(signal => gateway.lookup(job.jobId, signal), deadline, opts.signal, visible)
+            : await readPollBeforeDeadline<VisionStatus>(lookup, deadline, opts.signal);
+        } catch (error) {
+          if (visible?.aborted) continue;
+          throw error;
+        }
+        if (!current && visible?.aborted) continue;
         lookedUp = true;
+        if (current) observeRecognitionStatus(timingDb, job.jobId, current, 'lookup');
       }
     } catch (error) {
       if (opts.signal?.aborted || gateway.identity() !== identity) break;
       if (error instanceof AccountError && (error.status === 410 ||
         (error.status === 404 && deps.now() - startedAt > 60_000))) {
         await markDeliveryUncertain(deps.db, job.jobId, deps.now(), 'timeout');
+        endRecognitionTiming(timingDb, job.jobId, 'timeout', 'result_unavailable');
         notifyRecordsChanged(opts, job.mealId);
         return { ...summary, processed: 1, failed: 1 };
       }
@@ -501,10 +545,14 @@ async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, iden
       markRecognitionTiming(timingDb, job.jobId, 'successObserved');
       const outcome = await acceptRecognition(deps, job, opts, current.result);
       if (outcome.kind === 'completed') settleRecognitionTiming(timingDb, job.jobId, current.result);
+      else if (outcome.kind === 'failed') endRecognitionTiming(timingDb, job.jobId, 'failed', outcome.errorClass ?? 'result_failed');
+      else endRecognitionTiming(timingDb, job.jobId, 'missing', 'stale_result_discarded');
       notifyRecordsChanged(opts, job.mealId);
       return { ...summary, processed: 1, completed: Number(outcome.kind === 'completed'), failed: Number(outcome.kind === 'failed'), discarded: Number(outcome.kind === 'discarded') };
     }
     if (current?.state === 'failed' || current?.state === 'cancelled' || current?.state === 'delivery_uncertain') {
+      const outcome = current.userCancelled ? 'cancelled' : current.timedOut ? 'timeout' : 'failed';
+      endRecognitionTiming(timingDb, job.jobId, outcome, current.timedOut ? 'provider_timeout' : current.state);
       if (current.state === 'delivery_uncertain') await markDeliveryUncertain(deps.db, job.jobId, deps.now());
       else await fail(deps, job, 'bad_request', current.state === 'cancelled' ? '服务器已取消识别' : '服务器识别失败', {}, true);
       notifyRecordsChanged(opts, job.mealId);
@@ -524,6 +572,9 @@ async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, iden
     const wait = finalLookup && delay >= remaining ? Math.max(0, remaining - initialDelay) : Math.min(delay, remaining);
     await waitForPoll(wait, opts.signal);
     current = undefined;
+  }
+  if (!recovery && !opts.signal?.aborted && Date.now() >= deadline) {
+    endRecognitionTiming(timingDb, job.jobId, 'timeout', 'poll_deadline');
   }
   if (gateway.identity() === identity) {
     await noteGatewayPending(deps.db, job.jobId, lookupSignIn ? '登录已失效，重新登录后继续查询结果，不会重复提交' : '等待服务器结果，恢复联网后继续查询');

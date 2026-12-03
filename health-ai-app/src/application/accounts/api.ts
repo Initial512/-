@@ -35,7 +35,7 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
   async function request(path: string, body?: unknown, access?: string, method = body === undefined ? 'GET' : 'POST',
     observeHttp?: (status: number) => void, signal?: AbortSignal, onHttpStart?: () => void) {
     const aiSubmit = (path === '/v1/ai/recognitions' || path === '/v1/ai/recipe-recommendations') && method === 'POST';
-    const lookup = /^\/v1\/ai\/operations\/[0-9a-f-]{36}$/i.test(path) && method === 'GET';
+    const lookup = /^\/v1\/ai\/operations\/[0-9a-f-]{36}(?:\?wait_ms=[0-9]{1,4})?$/i.test(path) && method === 'GET';
     const sync = (/^\/v1\/sync\/(consent|bootstrap|push|pull|reset|photos\/(consent|upload|download|verify))$/.test(path) && method === 'POST')
       || (path === '/v1/sync/consent' && (method === 'GET' || method === 'DELETE'));
     if (!aiSubmit && !lookup && !sync && !/^\/v1\/(auth\/[a-z/-]+|me(?:\/agreements)?)$/.test(path)) throw new Error('账号接口路径无效');

@@ -58,6 +58,8 @@ from pydantic import ValidationError
 from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 from app.auth import Fault
+from app.observability import log_recognition_timing
+from app.pg_notifications import RECOGNITION_DONE, notify
 from app.auth_schemas import CURRENT_AGREEMENTS
 from app.db import (
     AccountAgreement,
@@ -135,9 +137,10 @@ class _CancelBatch:
 
 
 class Queue:
-    def __init__(self, engine, cfg, clock=None):
+    def __init__(self, engine, cfg, clock=None, *, recognition_committed=None):
         self.engine, self.cfg, self.clock = engine, cfg, clock or time.time
         self.vault = ContentVault(cfg.content_key_file)
+        self.recognition_committed = recognition_committed
 
     def now(self):
         return int(self.clock())
@@ -405,7 +408,20 @@ class Queue:
                 self.event(db, reservation, budget.id, "reserve", amount)
             row.state = "queued"
             db.flush()
-            return self.view(db, row)
+            result = self.view(db, row)
+            if kind == "recognition":
+                enqueue_commit_started_ms = self.now_ms()
+        if kind == "recognition":
+            log_recognition_timing(
+                logger,
+                "enqueued",
+                result["request_id"],
+                operation_id=str(body.operation_id),
+                created_at_ms=enqueued_at_ms,
+                commit_started_ms=enqueue_commit_started_ms,
+                at_ms=self.now_ms(),
+            )
+        return result
 
     def _admit(self, db, kind, user_id, recent, *, locked):
         """Admission checks in the original error order.
@@ -788,7 +804,18 @@ class Queue:
                     worker_id,
                     self.now() + self.cfg.lease_seconds,
                 )
-                return row.id, row.fence
+                claim = (row.id, row.fence)
+                recognition = row.kind == "recognition"
+        if row is not None:
+            if recognition:
+                log_recognition_timing(
+                    logger,
+                    "claimed",
+                    claim[0],
+                    fence=claim[1],
+                    at_ms=self.now_ms(),
+                )
+            return claim
         if missing_reservation:
             self._quarantine_missing_reservations(limit=10)
         return None
@@ -1206,13 +1233,30 @@ class Queue:
                 "error_code": row.error_code,
                 "delivery": row.delivery,
             }
+            recognition = row.kind == "recognition"
+            if recognition:
+                operation_id = row.operation_id
+                notify(db, RECOGNITION_DONE, operation_id)
+                finish_commit_started_ms = self.now_ms()
+        if recognition:
+            log_recognition_timing(
+                logger,
+                "terminal_committed",
+                request_id,
+                fence=fence,
+                state=finish_outcome["state"],
+                commit_started_ms=finish_commit_started_ms,
+                at_ms=self.now_ms(),
+            )
+            if self.recognition_committed is not None:
+                self.recognition_committed(operation_id)
         if anomaly_event is not None:
             logger.error(json.dumps(anomaly_event))
         if outcome is not None and finish_outcome is not None:
             outcome.update(finish_outcome)
         return True
 
-    def access_operation(self, operation_id, user_id):
+    def access_operation(self, operation_id, user_id, *, recognition_only=False):
         with Session(self.engine) as db:
             row = db.scalar(
                 select(AIRequest).where(
@@ -1221,7 +1265,33 @@ class Queue:
             )
             if not row:
                 raise Fault(404, "not_found")
-            return self.view(db, row, cache_result=True)
+            if recognition_only and row.kind != "recognition":
+                raise Fault(422, "invalid_params")
+            read_at_ms = self._recognition_terminal_read_at(row)
+            view = self.view(db, row, cache_result=True)
+            self._log_recognition_terminal_read(row, view, read_at_ms, "operation")
+            return view
+
+    def _recognition_terminal_read_at(self, row):
+        if row.kind == "recognition" and (
+            row.state not in PENDING_STATES or row.error_code == USER_CANCEL_PENDING
+        ):
+            return self.now_ms()
+        return None
+
+    @staticmethod
+    def _log_recognition_terminal_read(row, view, read_at_ms, via):
+        if read_at_ms is not None:
+            log_recognition_timing(
+                logger,
+                "terminal_read",
+                row.id,
+                operation_id=row.operation_id,
+                fence=row.fence,
+                state=view["state"],
+                at_ms=read_at_ms,
+                via=via,
+            )
 
     def _abort_unsent_row(self, db, row, attempt=None):
         row.state, row.delivery, row.error_code = (
@@ -1421,6 +1491,7 @@ class Queue:
         with Session(self.engine) as db:
             # GET joins the optional result; ACK locks only its own request.
             result = _UNSET
+            cancellation = None
             if action is None:
                 found = db.execute(
                     select(AIRequest, AIResult)
@@ -1452,7 +1523,13 @@ class Queue:
                         if row is not None and (
                             not row.expires_at or row.expires_at > self.now()
                         ):
+                            was_pending = (
+                                row.state in PENDING_STATES
+                                and row.error_code != USER_CANCEL_PENDING
+                            )
                             self.cancel_row(db, row)
+                            if was_pending and row.kind == "recognition":
+                                cancellation = (row.id, row.fence)
                 else:
                     row = db.scalar(query)
             if not row:
@@ -1465,9 +1542,25 @@ class Queue:
                 row.acked = True
             if action is not None:
                 db.flush()
+            read_at_ms = (
+                self._recognition_terminal_read_at(row) if action is None else None
+            )
             result = self.view(db, row, result, cache_result=action is None)
+            self._log_recognition_terminal_read(row, result, read_at_ms, "request")
             if action is not None:
+                if cancellation:
+                    cancel_commit_started_ms = self.now_ms()
                 db.commit()
+                if cancellation:
+                    log_recognition_timing(
+                        logger,
+                        "terminal_committed",
+                        cancellation[0],
+                        fence=cancellation[1],
+                        state=result["state"],
+                        commit_started_ms=cancel_commit_started_ms,
+                        at_ms=self.now_ms(),
+                    )
                 self._emit_billing_anomalies(db.info.pop("_billing_anomalies", []))
             return result
 

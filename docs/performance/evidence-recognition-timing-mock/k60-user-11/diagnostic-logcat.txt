@@ -1,0 +1,134 @@
+--------- beginning of main
+         1796276067.083 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276067.108 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276067.185 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276067.841 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276088.355 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276088.389 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276119.072 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276119.108 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276119.148 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276119.352 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276120.941 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276121.181 22154 27963 I ReactNativeJS: FRAME_DIAG_FIXTURE {"operationId":"c7769726-71ae-4465-b18a-e02cbd776575","mealId":"033851d9-8dab-4487-8383-585e2734b7bc","source":"camera","fixtureSha256":"b2bcbf78899cc82031d4d0a7858336cc93949f8dc00e0f0ad50fe4df82a57c26"}
+         1796276121.181 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"attempt","jobId":"c7769726-71ae-4465-b18a-e02cbd776575","attemptId":"mx74f9lp-djj24pa3j9t-1","operationId":"c7769726-71ae-4465-b18a-e02cbd776575","source":"camera","confirmedAt":952203561.406864}
+         1796276121.226 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"progress_frame","jobId":"c7769726-71ae-4465-b18a-e02cbd776575","attemptId":"mx74f9lp-djj24pa3j9t-1","operationId":"c7769726-71ae-4465-b18a-e02cbd776575","at":952203847.455613}
+         1796276121.588 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"request_id","jobId":"c7769726-71ae-4465-b18a-e02cbd776575","attemptId":"mx74f9lp-djj24pa3j9t-1","operationId":"c7769726-71ae-4465-b18a-e02cbd776575","requestId":"0baab29e-d0b8-4d44-98ee-48c612e88e47","via":"submit"}
+         1796276122.199 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"outcome","jobId":"c7769726-71ae-4465-b18a-e02cbd776575","attemptId":"mx74f9lp-djj24pa3j9t-1","operationId":"c7769726-71ae-4465-b18a-e02cbd776575","outcome":"left_page","reason":"back","at":952204820.99103,"missingReason":null}
+         1796276225.735 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276225.792 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276225.854 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276226.004 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276227.543 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276227.716 22154 27963 I ReactNativeJS: FRAME_DIAG_FIXTURE {"operationId":"77228964-11e6-4c42-99c5-798fae587070","mealId":"c6844871-06bb-469a-9d8c-fed4b743773c","source":"camera","fixtureSha256":"b2bcbf78899cc82031d4d0a7858336cc93949f8dc00e0f0ad50fe4df82a57c26"}
+         1796276227.716 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"attempt","jobId":"77228964-11e6-4c42-99c5-798fae587070","attemptId":"mx74f9lp-djj24pa3j9t-2","operationId":"77228964-11e6-4c42-99c5-798fae587070","source":"camera","confirmedAt":952310162.765104}
+         1796276227.819 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"progress_frame","jobId":"77228964-11e6-4c42-99c5-798fae587070","attemptId":"mx74f9lp-djj24pa3j9t-2","operationId":"77228964-11e6-4c42-99c5-798fae587070","at":952310440.381614}
+         1796276227.937 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"request_id","jobId":"77228964-11e6-4c42-99c5-798fae587070","attemptId":"mx74f9lp-djj24pa3j9t-2","operationId":"77228964-11e6-4c42-99c5-798fae587070","requestId":"4e25a7e8-4b5b-45b5-bc5f-b1f49f3e11ea","via":"submit"}
+         1796276228.674 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"outcome","jobId":"77228964-11e6-4c42-99c5-798fae587070","attemptId":"mx74f9lp-djj24pa3j9t-2","operationId":"77228964-11e6-4c42-99c5-798fae587070","outcome":"left_page","reason":"back","at":952311295.594791,"missingReason":null}
+         1796276229.244 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"terminal_query","jobId":"77228964-11e6-4c42-99c5-798fae587070","attemptId":"mx74f9lp-djj24pa3j9t-2","operationId":"77228964-11e6-4c42-99c5-798fae587070","requestId":"4e25a7e8-4b5b-45b5-bc5f-b1f49f3e11ea","state":"succeeded","fetchStartedAt":952311066.217083,"responseAt":952311865.015937,"roundTripMs":798.7988539934158,"missingReason":null}
+         1796276229.254 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"persisted","jobId":"77228964-11e6-4c42-99c5-798fae587070","attemptId":"mx74f9lp-djj24pa3j9t-2","operationId":"77228964-11e6-4c42-99c5-798fae587070","at":952311876.295885}
+         1796276277.513 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276277.557 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276277.613 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276277.814 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276279.303 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276279.477 22154 27963 I ReactNativeJS: FRAME_DIAG_FIXTURE {"operationId":"6802c070-26b5-45e3-8abf-19dfaaa06493","mealId":"59bcd553-1da5-459c-a3f0-9eb9351476b1","source":"camera","fixtureSha256":"b2bcbf78899cc82031d4d0a7858336cc93949f8dc00e0f0ad50fe4df82a57c26"}
+         1796276279.477 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"attempt","jobId":"6802c070-26b5-45e3-8abf-19dfaaa06493","attemptId":"mx74f9lp-djj24pa3j9t-3","operationId":"6802c070-26b5-45e3-8abf-19dfaaa06493","source":"camera","confirmedAt":952361921.336491}
+         1796276279.590 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"progress_frame","jobId":"6802c070-26b5-45e3-8abf-19dfaaa06493","attemptId":"mx74f9lp-djj24pa3j9t-3","operationId":"6802c070-26b5-45e3-8abf-19dfaaa06493","at":952362211.781282}
+         1796276279.673 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"request_id","jobId":"6802c070-26b5-45e3-8abf-19dfaaa06493","attemptId":"mx74f9lp-djj24pa3j9t-3","operationId":"6802c070-26b5-45e3-8abf-19dfaaa06493","requestId":"dc3c1ae1-e621-49d1-9126-387bea08b2f8","via":"submit"}
+         1796276280.728 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"terminal_query","jobId":"6802c070-26b5-45e3-8abf-19dfaaa06493","attemptId":"mx74f9lp-djj24pa3j9t-3","operationId":"6802c070-26b5-45e3-8abf-19dfaaa06493","requestId":"dc3c1ae1-e621-49d1-9126-387bea08b2f8","state":"succeeded","fetchStartedAt":952363329.634355,"responseAt":952363348.772063,"roundTripMs":19.137708067893982,"missingReason":null}
+         1796276280.740 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"persisted","jobId":"6802c070-26b5-45e3-8abf-19dfaaa06493","attemptId":"mx74f9lp-djj24pa3j9t-3","operationId":"6802c070-26b5-45e3-8abf-19dfaaa06493","at":952363361.616959}
+         1796276280.861 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"result_frame","jobId":"6802c070-26b5-45e3-8abf-19dfaaa06493","attemptId":"mx74f9lp-djj24pa3j9t-3","operationId":"6802c070-26b5-45e3-8abf-19dfaaa06493","at":952363482.352375,"elapsedMs":1270.571093082428,"missingReason":null}
+         1796276280.861 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"legacy_summary","jobId":"6802c070-26b5-45e3-8abf-19dfaaa06493","attemptId":"mx74f9lp-djj24pa3j9t-3","operationId":"6802c070-26b5-45e3-8abf-19dfaaa06493","prepareStartedMs":318,"photoPreparedMs":318,"postSentMs":335,"postAcknowledgedMs":371,"successObservedMs":1429,"persistedMs":1440,"resultFrameMs":1561,"providerMs":673,"completionTokens":20,"promptCacheHitTokens":null}
+         1796276372.312 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276372.336 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276372.413 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276372.633 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276373.597 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276437.102 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276437.107 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276437.267 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"terminal_query","jobId":"c7769726-71ae-4465-b18a-e02cbd776575","attemptId":"mx74f9lp-djj24pa3j9t-1","operationId":"c7769726-71ae-4465-b18a-e02cbd776575","requestId":"0baab29e-d0b8-4d44-98ee-48c612e88e47","state":"succeeded","fetchStartedAt":952519851.167264,"responseAt":952519883.570024,"roundTripMs":32.40276002883911,"missingReason":null}
+         1796276437.319 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"persisted","jobId":"c7769726-71ae-4465-b18a-e02cbd776575","attemptId":"mx74f9lp-djj24pa3j9t-1","operationId":"c7769726-71ae-4465-b18a-e02cbd776575","at":952519940.251587}
+         1796276437.328 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276437.407 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276437.416 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276437.433 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276438.369 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276438.401 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276438.436 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276438.647 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276439.641 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276563.832 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276563.860 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276563.864 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276563.935 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276563.980 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276564.009 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276565.070 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276565.103 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276565.136 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276565.338 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276566.351 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276571.250 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276571.252 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276571.551 22154 27963 I ReactNativeJS: FRAME_DIAG_FIXTURE {"operationId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","mealId":"2c1843b0-f5a5-4b02-a431-05f781c4d2be","source":"library","fixtureSha256":"b2bcbf78899cc82031d4d0a7858336cc93949f8dc00e0f0ad50fe4df82a57c26"}
+         1796276571.551 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"attempt","jobId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","attemptId":"mx74f9lp-djj24pa3j9t-4","operationId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","source":"album","confirmedAt":952653973.155546}
+         1796276571.619 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"progress_frame","jobId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","attemptId":"mx74f9lp-djj24pa3j9t-4","operationId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","at":952654240.502889}
+         1796276571.725 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"request_id","jobId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","attemptId":"mx74f9lp-djj24pa3j9t-4","operationId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","requestId":"1799d0ec-9fb4-467c-a489-f96312ed0262","via":"submit"}
+         1796276572.779 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"terminal_query","jobId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","attemptId":"mx74f9lp-djj24pa3j9t-4","operationId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","requestId":"1799d0ec-9fb4-467c-a489-f96312ed0262","state":"succeeded","fetchStartedAt":952655384.619712,"responseAt":952655399.452577,"roundTripMs":14.832864999771118,"missingReason":null}
+         1796276572.791 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"persisted","jobId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","attemptId":"mx74f9lp-djj24pa3j9t-4","operationId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","at":952655412.595858}
+         1796276572.911 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"result_frame","jobId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","attemptId":"mx74f9lp-djj24pa3j9t-4","operationId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","at":952655532.852733,"elapsedMs":1292.3498439788818,"missingReason":null}
+         1796276572.911 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"legacy_summary","jobId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","attemptId":"mx74f9lp-djj24pa3j9t-4","operationId":"af3e2129-92d1-4ff3-9536-95b8b3d4ca69","prepareStartedMs":309,"photoPreparedMs":309,"postSentMs":331,"postAcknowledgedMs":372,"successObservedMs":1428,"persistedMs":1439,"resultFrameMs":1560,"providerMs":673,"completionTokens":20,"promptCacheHitTokens":null}
+         1796276617.654 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276617.700 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276617.746 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276617.963 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276618.925 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276623.897 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276623.920 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276624.210 22154 27963 I ReactNativeJS: FRAME_DIAG_FIXTURE {"operationId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","mealId":"62caa7a8-33e3-42df-ae92-59de9e0b854a","source":"library","fixtureSha256":"b2bcbf78899cc82031d4d0a7858336cc93949f8dc00e0f0ad50fe4df82a57c26"}
+         1796276624.210 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"attempt","jobId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","attemptId":"mx74f9lp-djj24pa3j9t-5","operationId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","source":"album","confirmedAt":952706641.09287}
+         1796276624.314 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"progress_frame","jobId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","attemptId":"mx74f9lp-djj24pa3j9t-5","operationId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","at":952706935.989484}
+         1796276624.417 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"request_id","jobId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","attemptId":"mx74f9lp-djj24pa3j9t-5","operationId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","requestId":"f596d1ea-2979-40ae-a638-dcc85f668975","via":"submit"}
+         1796276628.290 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"terminal_query","jobId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","attemptId":"mx74f9lp-djj24pa3j9t-5","operationId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","requestId":"f596d1ea-2979-40ae-a638-dcc85f668975","state":"succeeded","fetchStartedAt":952710884.541826,"responseAt":952710907.267555,"roundTripMs":22.72572898864746,"missingReason":null}
+         1796276628.304 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"persisted","jobId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","attemptId":"mx74f9lp-djj24pa3j9t-5","operationId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","at":952710925.753753}
+         1796276628.447 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"result_frame","jobId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","attemptId":"mx74f9lp-djj24pa3j9t-5","operationId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","at":952711069.075003,"elapsedMs":4133.085519075394,"missingReason":null}
+         1796276628.447 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"legacy_summary","jobId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","attemptId":"mx74f9lp-djj24pa3j9t-5","operationId":"065bcc2b-f75a-4e04-a7c9-d6094b109b7d","prepareStartedMs":347,"photoPreparedMs":347,"postSentMs":360,"postAcknowledgedMs":396,"successObservedMs":4271,"persistedMs":4285,"resultFrameMs":4428,"providerMs":3724,"completionTokens":20,"promptCacheHitTokens":null}
+         1796276638.817 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276638.848 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276638.902 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276639.090 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276640.091 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276645.084 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276645.088 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276645.229 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276645.403 22154 27963 I ReactNativeJS: FRAME_DIAG_FIXTURE {"operationId":"80736aaa-de6f-4917-92ec-a448f922da16","mealId":"b2d960ba-ff5d-4e67-afe7-d116d2971f0f","source":"library","fixtureSha256":"b2bcbf78899cc82031d4d0a7858336cc93949f8dc00e0f0ad50fe4df82a57c26"}
+         1796276645.403 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"attempt","jobId":"80736aaa-de6f-4917-92ec-a448f922da16","attemptId":"mx74f9lp-djj24pa3j9t-6","operationId":"80736aaa-de6f-4917-92ec-a448f922da16","source":"album","confirmedAt":952727864.425778}
+         1796276645.486 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"progress_frame","jobId":"80736aaa-de6f-4917-92ec-a448f922da16","attemptId":"mx74f9lp-djj24pa3j9t-6","operationId":"80736aaa-de6f-4917-92ec-a448f922da16","at":952728108.291872}
+         1796276645.567 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"request_id","jobId":"80736aaa-de6f-4917-92ec-a448f922da16","attemptId":"mx74f9lp-djj24pa3j9t-6","operationId":"80736aaa-de6f-4917-92ec-a448f922da16","requestId":"d528a197-a5fb-428a-8563-f69d282abe36","via":"submit"}
+         1796276647.393 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"terminal_query","jobId":"80736aaa-de6f-4917-92ec-a448f922da16","attemptId":"mx74f9lp-djj24pa3j9t-6","operationId":"80736aaa-de6f-4917-92ec-a448f922da16","requestId":"d528a197-a5fb-428a-8563-f69d282abe36","state":"delivery_uncertain","fetchStartedAt":952729996.475256,"responseAt":952730013.784527,"roundTripMs":17.309270977973938,"missingReason":null}
+         1796276647.393 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"outcome","jobId":"80736aaa-de6f-4917-92ec-a448f922da16","attemptId":"mx74f9lp-djj24pa3j9t-6","operationId":"80736aaa-de6f-4917-92ec-a448f922da16","outcome":"timeout","reason":"provider_timeout","at":952730015.242236,"missingReason":null}
+         1796276652.502 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276652.527 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276652.585 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276652.765 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276653.927 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276653.999 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276654.309 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276654.426 22154 27963 I ReactNativeJS: FRAME_DIAG_FIXTURE {"operationId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","mealId":"5f5f85cc-ff98-416e-9935-a9812c7760cd","source":"camera","fixtureSha256":"b2bcbf78899cc82031d4d0a7858336cc93949f8dc00e0f0ad50fe4df82a57c26"}
+         1796276654.426 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"attempt","jobId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","attemptId":"mx74f9lp-djj24pa3j9t-7","operationId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","source":"camera","confirmedAt":952736928.303014}
+         1796276654.499 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"progress_frame","jobId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","attemptId":"mx74f9lp-djj24pa3j9t-7","operationId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","at":952737121.071972}
+         1796276654.584 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"request_id","jobId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","attemptId":"mx74f9lp-djj24pa3j9t-7","operationId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","requestId":"3b8e3eb9-a05a-4bbe-9fc0-652ae0af296e","via":"submit"}
+         1796276658.468 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"terminal_query","jobId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","attemptId":"mx74f9lp-djj24pa3j9t-7","operationId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","requestId":"3b8e3eb9-a05a-4bbe-9fc0-652ae0af296e","state":"succeeded","fetchStartedAt":952741062.044992,"responseAt":952741086.83145,"roundTripMs":24.786458015441895,"missingReason":null}
+         1796276658.485 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"persisted","jobId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","attemptId":"mx74f9lp-djj24pa3j9t-7","operationId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","at":952741106.513898}
+         1796276658.624 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"result_frame","jobId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","attemptId":"mx74f9lp-djj24pa3j9t-7","operationId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","at":952741245.347648,"elapsedMs":4124.275676012039,"missingReason":null}
+         1796276658.624 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"legacy_summary","jobId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","attemptId":"mx74f9lp-djj24pa3j9t-7","operationId":"2f27fd3a-f8c7-4fa6-9295-336256d9c21c","prepareStartedMs":224,"photoPreparedMs":224,"postSentMs":237,"postAcknowledgedMs":276,"successObservedMs":4162,"persistedMs":4178,"resultFrameMs":4317,"providerMs":3725,"completionTokens":20,"promptCacheHitTokens":null}
+         1796276669.299 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276669.344 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276669.374 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276669.563 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276671.088 22154 27963 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796276671.206 22154 27963 I ReactNativeJS: FRAME_DIAG_FIXTURE {"operationId":"1afc4ff9-79db-4c4c-9a21-5ee49bd4ddef","mealId":"c9712488-7d0e-4072-87f2-c2866fe1f8db","source":"camera","fixtureSha256":"b2bcbf78899cc82031d4d0a7858336cc93949f8dc00e0f0ad50fe4df82a57c26"}
+         1796276671.207 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"attempt","jobId":"1afc4ff9-79db-4c4c-9a21-5ee49bd4ddef","attemptId":"mx74f9lp-djj24pa3j9t-8","operationId":"1afc4ff9-79db-4c4c-9a21-5ee49bd4ddef","source":"camera","confirmedAt":952753706.369831}
+         1796276671.276 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"progress_frame","jobId":"1afc4ff9-79db-4c4c-9a21-5ee49bd4ddef","attemptId":"mx74f9lp-djj24pa3j9t-8","operationId":"1afc4ff9-79db-4c4c-9a21-5ee49bd4ddef","at":952753898.125768}
+         1796276672.365 22154 27963 I ReactNativeJS: FRAME_DIAG_TIMING {"phase":"outcome","jobId":"1afc4ff9-79db-4c4c-9a21-5ee49bd4ddef","attemptId":"mx74f9lp-djj24pa3j9t-8","operationId":"1afc4ff9-79db-4c4c-9a21-5ee49bd4ddef","outcome":"failed","reason":"rate_limited","httpStatus":429,"at":952754986.438528,"missingReason":null}

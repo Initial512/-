@@ -1,0 +1,1 @@
+{"provider": "mock", "allow_real_ai": false, "database": "sqlite", "outbound_connect": "denied"}

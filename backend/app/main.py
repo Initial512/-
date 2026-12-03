@@ -1,5 +1,6 @@
 import asyncio
 from collections import Counter
+from contextlib import asynccontextmanager
 import hashlib
 import json
 import logging
@@ -7,7 +8,7 @@ import re
 import secrets
 from threading import Lock
 from uuid import UUID, uuid4
-from fastapi import FastAPI, Request, Depends, Header
+from fastapi import FastAPI, Request, Depends, Header, Query, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -26,6 +27,8 @@ from app.mail import MockMailer, FileTestMailbox
 from app.provider import BUNDLE, MockProvider
 from app.schemas import Recognition, Recipe, Status, Error, decode_jpeg
 from app.queue import Queue
+from app.pg_notifications import RECOGNITION_DONE, listen
+from app.recognition_wait import MAX_WAIT_MS, RecognitionWait
 from app.readiness import Readiness
 from app.recipes import recipe_routes
 from app.health_sync import HealthSync
@@ -125,6 +128,9 @@ class RequestLimits:
 
         async def counted_receive():
             nonlocal size, disconnected, rejected_body
+            if state["body_complete"]:
+                # The body deadline does not apply to a later disconnect watch.
+                return await receive()
             try:
                 async with asyncio.timeout_at(deadline):
                     message = await receive()
@@ -311,6 +317,13 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         if cfg.database_url.startswith("postgresql")
         else {},
     )
+    recognition_wait = RecognitionWait()
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        with listen(engine, RECOGNITION_DONE, recognition_wait.wake):
+            yield
+
     app = FastAPI(
         title="轻食记 M1 offline contract",
         version="0.4.2",
@@ -318,6 +331,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         redoc_url=None if cfg.environment == "production" else "/redoc",
         openapi_url=None if cfg.environment == "production" else "/openapi.json",
         dependencies=[Depends(ensure_body_limit)],
+        lifespan=lifespan,
     )
     app.include_router(recipe_routes(cfg.recipe_catalog_dir))
     app.state.engine = engine
@@ -329,7 +343,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         mailer or (FileTestMailbox() if cfg.mock_mail_capture else MockMailer()),
         clock,
     )
-    gateway = Queue(engine, cfg, clock)
+    gateway = Queue(engine, cfg, clock, recognition_committed=recognition_wait.wake)
     accounts.ai_queue = gateway
     app.state.queue = gateway
     app.state.accounts = accounts
@@ -550,10 +564,33 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         return access(id, owner)
 
     @app.get("/v1/ai/operations/{id}", response_model=Status, responses=responses)
-    def get_operation(id: UUID, owner=Depends(auth)):
+    async def get_operation(
+        id: UUID,
+        request: Request,
+        wait_ms: int = Query(0, ge=0, le=MAX_WAIT_MS),
+        owner=Depends(auth),
+        credentials=Depends(bearer),
+    ):
         if cfg.auth_mode != "account":
             raise Fault(404, "not_found")
-        return gateway.access_operation(str(id), owner[5:])
+        operation_id, user_id = str(id), owner[5:]
+        if not wait_ms:
+            return await run_in_threadpool(
+                gateway.access_operation, operation_id, user_id
+            )
+        result = await recognition_wait.read(
+            request,
+            operation_id,
+            wait_ms,
+            lambda: gateway.access_operation(
+                operation_id, user_id, recognition_only=True
+            ),
+        )
+        if result is None:
+            return Response(status_code=499)
+        # A session may have been revoked while the query was waiting.
+        await run_in_threadpool(accounts.current, credentials)
+        return result
 
     @app.post("/v1/ai/requests/{id}/cancel", response_model=Status, responses=responses)
     def cancel(id: UUID, owner=Depends(auth)):

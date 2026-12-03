@@ -1,0 +1,59 @@
+{
+  "attempts": 13,
+  "unique_server_requests": 11,
+  "submissions_without_enqueue": 1,
+  "outcomes": {
+    "succeeded": 5,
+    "failed": 3,
+    "timeout": 1,
+    "cancelled": 1,
+    "missing": 1,
+    "left_page": 2
+  },
+  "within_3000_ms": {
+    "numerator": 4,
+    "denominator": 9,
+    "rate": 0.4444444444444444,
+    "included_outcomes": {
+      "succeeded": 5,
+      "failed": 3,
+      "timeout": 1
+    },
+    "excluded_outcomes": {
+      "cancelled": 1,
+      "left_page": 2,
+      "missing": 1
+    }
+  },
+  "successful_paired_frames": {
+    "n": 5,
+    "sample_ms": [
+      2675.0,
+      2775.0,
+      2975.0,
+      2976.0,
+      3175.0
+    ],
+    "method": "nearest_rank",
+    "p50_ms": 2975.0,
+    "p95_ms": 3175.0
+  },
+  "segments": {
+    "queue": {
+      "n": 11,
+      "denominator": 11
+    },
+    "provider": {
+      "n": 10,
+      "denominator": 11
+    },
+    "poll": {
+      "n": 11,
+      "denominator": 11
+    }
+  },
+  "terminal_query_rtt": {
+    "n": 12,
+    "denominator": 13
+  }
+}

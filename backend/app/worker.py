@@ -13,7 +13,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from app.auth import Fault
 from app.config import Settings
-from app.observability import configure_logging
+from app.observability import configure_logging, log_recognition_timing
 from app.queue import Queue
 from app.deepseek_provider import ProviderDisabled
 from app.gateway_provider import FakeProvider, ProviderFailure, build_request
@@ -81,16 +81,30 @@ class Worker:
             if not dispatched:
                 return self.queue.abort_unsent(request_id, fence, self.id)
             raw, failure = None, None
+            provider_disabled = False
             provider_started = monotonic_ns()
             try:
                 raw = self.provider.execute(kind, body)
             except ProviderDisabled:
-                return self.queue.abort_unsent(request_id, fence, self.id)
+                provider_disabled = True
             except ProviderFailure as error:
                 failure = error
             except Exception:
                 failure = ProviderFailure("unknown")
-            provider_latency_ms = (monotonic_ns() - provider_started) // 1_000_000
+            provider_returned = monotonic_ns()
+            provider_latency_ms = (provider_returned - provider_started) // 1_000_000
+            if kind == "recognition":
+                log_recognition_timing(
+                    logger,
+                    "provider",
+                    request_id,
+                    fence=fence,
+                    started_ns=provider_started,
+                    returned_ns=provider_returned,
+                    missing_reason="provider_disabled" if provider_disabled else None,
+                )
+            if provider_disabled:
+                return self.queue.abort_unsent(request_id, fence, self.id)
             if hook and failure is None:
                 hook("provider_returned")
             for attempt in range(3):

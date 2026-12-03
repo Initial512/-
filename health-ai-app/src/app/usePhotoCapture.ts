@@ -94,11 +94,11 @@ export function usePhotoCapture({
       if (selected.mealId) {
         const result = await appendMealPhoto(deps, { ...selected.input, mealId: selected.mealId });
         if (isLive()) {
+          if (deps.visionGateway) startRecognitionTiming(deps.db, result.jobId, confirmedAt, selected.source === 'camera' ? 'camera' : 'album');
           setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined;
           if (isCurrentRoute()) dispatch({ type: 'push', route: { name: 'meal', mealId: selected.mealId, appendJobId: result.jobId } });
         }
         if (isLive()) {
-          if (deps.visionGateway) startRecognitionTiming(deps.db, result.jobId, confirmedAt);
           void runQueue(deps, 'manual', result.jobId);
         }
         if (isLive()) {
@@ -123,6 +123,9 @@ export function usePhotoCapture({
         if (isLive() && isCurrentRoute()) setSubmitMsg(`提交 ${times} 次 → 新建 ${results.filter((r) => r.created).length} 条，其余判为重复`);
       } else if (first?.mealId) {
         if (selected.retakeOf && isLive()) cameraRetakeOf.current = undefined;
+        if (isLive() && first.created && first.jobId && deps.visionGateway) {
+          startRecognitionTiming(deps.db, first.jobId, confirmedAt, selected.source === 'camera' ? 'camera' : 'album');
+        }
         if (isLive() && isCurrentRoute()) {
           if (selected.retakeOf) dispatch({ type: 'closeMeal', mealId: selected.retakeOf });
 
@@ -145,7 +148,6 @@ export function usePhotoCapture({
       if (selected.from !== 'internal') {
         setCameraSession(null); setCameraPhoto(null);
         if (first?.created && first.jobId) {
-          if (deps.visionGateway) startRecognitionTiming(deps.db, first.jobId, confirmedAt);
           if (selected.source === 'camera' && first.photoId && first.relativePath) {
             void runQueue(deps, 'manual', first.jobId, {
               mealId: first.mealId, photoId: first.photoId, relativePath: first.relativePath,

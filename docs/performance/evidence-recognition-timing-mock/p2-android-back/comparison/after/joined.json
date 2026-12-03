@@ -1,0 +1,689 @@
+{
+  "requests": {
+    "control": {
+      "operation_id": "0e7e3531-dc29-4d34-84bb-04bfab96d690",
+      "request_id": "c3d73c85-3126-4ff6-9314-359d996c3b22",
+      "worker_claim_count": 1,
+      "terminal_state": "succeeded",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "queue": {
+      "operation_id": "24b49825-ef32-46a0-b458-3c45bd1d3803",
+      "request_id": "f6ee3ee7-6580-4580-b524-014f3532bb0a",
+      "worker_claim_count": 1,
+      "terminal_state": "succeeded",
+      "queue": {
+        "ms": 600.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "provider": {
+      "operation_id": "9a4f2d56-70fc-4f5e-97cf-9093f5a4907d",
+      "request_id": "da248df8-a890-4dbc-ae0f-2261803b9d14",
+      "worker_claim_count": 1,
+      "terminal_state": "succeeded",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 700.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "poll": {
+      "operation_id": "7faeab46-3da7-43d1-9e90-7a14968859a1",
+      "request_id": "5853ca62-3fa1-4a09-8fab-de43883eed84",
+      "worker_claim_count": 1,
+      "terminal_state": "succeeded",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 800.0,
+        "missing_reason": null
+      }
+    },
+    "failed": {
+      "operation_id": "5359c39f-9149-499b-a5b5-f393eaa92569",
+      "request_id": "062ef840-8e04-443d-bce2-ab4c6281426a",
+      "worker_claim_count": 1,
+      "terminal_state": "failed",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "timeout": {
+      "operation_id": "f8e00361-98e2-42bb-aaae-9241b174124c",
+      "request_id": "c5cdd503-cfd0-428f-b1ae-f2da013fc492",
+      "worker_claim_count": 1,
+      "terminal_state": "delivery_uncertain",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "missing": {
+      "operation_id": "502ec444-839f-47d5-b580-48d456a4aab1",
+      "request_id": "dbe3b1d9-0511-4182-8c0c-ae41a2cf69d2",
+      "worker_claim_count": 1,
+      "terminal_state": "succeeded",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "retry": {
+      "operation_id": "1aa50bba-6c27-46fd-b4f8-dab9b59f19ef",
+      "request_id": "67163292-ca10-463e-8d86-655e2c6fe37d",
+      "worker_claim_count": 1,
+      "terminal_state": "succeeded",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "left_back": {
+      "operation_id": "890d3657-21f7-4554-804a-3afb80663484",
+      "request_id": "82f26c37-972a-4bfd-86f1-4d39d0e41948",
+      "worker_claim_count": 1,
+      "terminal_state": "succeeded",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "left_home": {
+      "operation_id": "bc85a01b-d14e-4c05-9957-0ea065c393fa",
+      "request_id": "0fd8e7bb-500b-47c7-81fb-4340986386e6",
+      "worker_claim_count": 1,
+      "terminal_state": "succeeded",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "left_hardware": {
+      "operation_id": "150fbea2-a87d-4725-8781-60aec1774611",
+      "request_id": "6860e2e7-d55f-472f-aa20-ea3dc32f3500",
+      "worker_claim_count": 1,
+      "terminal_state": "succeeded",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": 200.0,
+        "missing_reason": null
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "cancelled": {
+      "operation_id": "c11ed8e4-d919-4770-ad0c-1c00953f7d4c",
+      "request_id": "ed19e3f1-34c0-4d07-a788-3294161f7e13",
+      "worker_claim_count": 1,
+      "terminal_state": "cancelled",
+      "queue": {
+        "ms": 100.0,
+        "missing_reason": null
+      },
+      "provider": {
+        "ms": null,
+        "missing_reason": "cancelled_before_provider"
+      },
+      "poll": {
+        "ms": 300.0,
+        "missing_reason": null
+      }
+    },
+    "rate_limited": {
+      "operation_id": "e7dfd0b1-33e9-435f-8ee6-75c77bfe207e",
+      "request_id": null,
+      "request_id_missing_reason": "submit_rejected_before_enqueue",
+      "worker_claim_count": 0,
+      "terminal_state": null,
+      "queue": {
+        "ms": null,
+        "missing_reason": "request_not_enqueued"
+      },
+      "provider": {
+        "ms": null,
+        "missing_reason": "worker_not_claimed"
+      },
+      "poll": {
+        "ms": null,
+        "missing_reason": "terminal_not_created"
+      }
+    }
+  },
+  "attempts": [
+    {
+      "scenario": "control",
+      "job_id": "0e7e3531-dc29-4d34-84bb-04bfab96d690",
+      "attempt_id": "mx73jycl-l7yf1980s3-1",
+      "source": "camera",
+      "operation_id": "0e7e3531-dc29-4d34-84bb-04bfab96d690",
+      "client_request_id": "c3d73c85-3126-4ff6-9314-359d996c3b22",
+      "server_request_id": "c3d73c85-3126-4ff6-9314-359d996c3b22",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": true,
+      "within_3000_ms": true,
+      "outcome": "succeeded",
+      "outcome_at_ms": null,
+      "outcome_reason": null,
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": 12875,
+      "terminal_response_at_ms": 12875,
+      "persisted_at_ms": 12875,
+      "persisted_to_result": {
+        "ms": 0.0,
+        "missing_reason": null
+      },
+      "progress_to_result": {
+        "ms": 2775.0,
+        "missing_reason": null
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "queue",
+      "job_id": "24b49825-ef32-46a0-b458-3c45bd1d3803",
+      "attempt_id": "mx73jycl-l7yf1980s3-2",
+      "source": "album",
+      "operation_id": "24b49825-ef32-46a0-b458-3c45bd1d3803",
+      "client_request_id": "f6ee3ee7-6580-4580-b524-014f3532bb0a",
+      "server_request_id": "f6ee3ee7-6580-4580-b524-014f3532bb0a",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": true,
+      "within_3000_ms": true,
+      "outcome": "succeeded",
+      "outcome_at_ms": null,
+      "outcome_reason": null,
+      "progress_frame_at_ms": 12975,
+      "result_frame_at_ms": 15950,
+      "terminal_response_at_ms": 15950,
+      "persisted_at_ms": 15950,
+      "persisted_to_result": {
+        "ms": 0.0,
+        "missing_reason": null
+      },
+      "progress_to_result": {
+        "ms": 2975.0,
+        "missing_reason": null
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "provider",
+      "job_id": "9a4f2d56-70fc-4f5e-97cf-9093f5a4907d",
+      "attempt_id": "mx73jycl-l7yf1980s3-3",
+      "source": "camera",
+      "operation_id": "9a4f2d56-70fc-4f5e-97cf-9093f5a4907d",
+      "client_request_id": "da248df8-a890-4dbc-ae0f-2261803b9d14",
+      "server_request_id": "da248df8-a890-4dbc-ae0f-2261803b9d14",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": true,
+      "within_3000_ms": true,
+      "outcome": "succeeded",
+      "outcome_at_ms": null,
+      "outcome_reason": null,
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": 13076,
+      "terminal_response_at_ms": 13076,
+      "persisted_at_ms": 13076,
+      "persisted_to_result": {
+        "ms": 0.0,
+        "missing_reason": null
+      },
+      "progress_to_result": {
+        "ms": 2976.0,
+        "missing_reason": null
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "poll",
+      "job_id": "7faeab46-3da7-43d1-9e90-7a14968859a1",
+      "attempt_id": "mx73jycl-l7yf1980s3-4",
+      "source": "album",
+      "operation_id": "7faeab46-3da7-43d1-9e90-7a14968859a1",
+      "client_request_id": "5853ca62-3fa1-4a09-8fab-de43883eed84",
+      "server_request_id": "5853ca62-3fa1-4a09-8fab-de43883eed84",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": true,
+      "within_3000_ms": false,
+      "outcome": "succeeded",
+      "outcome_at_ms": null,
+      "outcome_reason": null,
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": 13275,
+      "terminal_response_at_ms": 13275,
+      "persisted_at_ms": 13275,
+      "persisted_to_result": {
+        "ms": 0.0,
+        "missing_reason": null
+      },
+      "progress_to_result": {
+        "ms": 3175.0,
+        "missing_reason": null
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "failed",
+      "job_id": "5359c39f-9149-499b-a5b5-f393eaa92569",
+      "attempt_id": "mx73jycl-l7yf1980s3-5",
+      "source": "album",
+      "operation_id": "5359c39f-9149-499b-a5b5-f393eaa92569",
+      "client_request_id": "062ef840-8e04-443d-bce2-ab4c6281426a",
+      "server_request_id": "062ef840-8e04-443d-bce2-ab4c6281426a",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": true,
+      "within_3000_ms": false,
+      "outcome": "failed",
+      "outcome_at_ms": 10700,
+      "outcome_reason": "failed",
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": null,
+      "terminal_response_at_ms": 10700,
+      "persisted_at_ms": null,
+      "persisted_to_result": {
+        "ms": null,
+        "missing_reason": "persisted_unobserved"
+      },
+      "progress_to_result": {
+        "ms": null,
+        "missing_reason": "result_frame_unobserved"
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "timeout",
+      "job_id": "f8e00361-98e2-42bb-aaae-9241b174124c",
+      "attempt_id": "mx73jycl-l7yf1980s3-6",
+      "source": "camera",
+      "operation_id": "f8e00361-98e2-42bb-aaae-9241b174124c",
+      "client_request_id": "c5cdd503-cfd0-428f-b1ae-f2da013fc492",
+      "server_request_id": "c5cdd503-cfd0-428f-b1ae-f2da013fc492",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": true,
+      "within_3000_ms": false,
+      "outcome": "timeout",
+      "outcome_at_ms": 10700,
+      "outcome_reason": "provider_timeout",
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": null,
+      "terminal_response_at_ms": 10700,
+      "persisted_at_ms": null,
+      "persisted_to_result": {
+        "ms": null,
+        "missing_reason": "persisted_unobserved"
+      },
+      "progress_to_result": {
+        "ms": null,
+        "missing_reason": "result_frame_unobserved"
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "cancelled",
+      "job_id": "c11ed8e4-d919-4770-ad0c-1c00953f7d4c",
+      "attempt_id": "mx73jycl-l7yf1980s3-7",
+      "source": "album",
+      "operation_id": "c11ed8e4-d919-4770-ad0c-1c00953f7d4c",
+      "client_request_id": "ed19e3f1-34c0-4d07-a788-3294161f7e13",
+      "server_request_id": "ed19e3f1-34c0-4d07-a788-3294161f7e13",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": false,
+      "within_3000_ms": null,
+      "outcome": "cancelled",
+      "outcome_at_ms": 10700,
+      "outcome_reason": "cancelled",
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": null,
+      "terminal_response_at_ms": 10700,
+      "persisted_at_ms": null,
+      "persisted_to_result": {
+        "ms": null,
+        "missing_reason": "persisted_unobserved"
+      },
+      "progress_to_result": {
+        "ms": null,
+        "missing_reason": "result_frame_unobserved"
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "missing",
+      "job_id": "502ec444-839f-47d5-b580-48d456a4aab1",
+      "attempt_id": "mx73jycl-l7yf1980s3-8",
+      "source": "camera",
+      "operation_id": "502ec444-839f-47d5-b580-48d456a4aab1",
+      "client_request_id": "dbe3b1d9-0511-4182-8c0c-ae41a2cf69d2",
+      "server_request_id": "dbe3b1d9-0511-4182-8c0c-ae41a2cf69d2",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": false,
+      "within_3000_ms": null,
+      "outcome": "missing",
+      "outcome_at_ms": null,
+      "outcome_reason": "progress_frame_unobserved",
+      "progress_frame_at_ms": null,
+      "result_frame_at_ms": 10675,
+      "terminal_response_at_ms": 10675,
+      "persisted_at_ms": 10675,
+      "persisted_to_result": {
+        "ms": 0.0,
+        "missing_reason": null
+      },
+      "progress_to_result": {
+        "ms": null,
+        "missing_reason": "progress_frame_unobserved"
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "retry",
+      "job_id": "1aa50bba-6c27-46fd-b4f8-dab9b59f19ef",
+      "attempt_id": "mx73jycl-l7yf1980s3-9",
+      "source": "album",
+      "operation_id": "1aa50bba-6c27-46fd-b4f8-dab9b59f19ef",
+      "client_request_id": "67163292-ca10-463e-8d86-655e2c6fe37d",
+      "server_request_id": "67163292-ca10-463e-8d86-655e2c6fe37d",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": true,
+      "within_3000_ms": false,
+      "outcome": "failed",
+      "outcome_at_ms": 10500,
+      "outcome_reason": "result_save",
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": null,
+      "terminal_response_at_ms": 10500,
+      "persisted_at_ms": null,
+      "persisted_to_result": {
+        "ms": null,
+        "missing_reason": "persisted_unobserved"
+      },
+      "progress_to_result": {
+        "ms": null,
+        "missing_reason": "result_frame_unobserved"
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "retry",
+      "job_id": "1aa50bba-6c27-46fd-b4f8-dab9b59f19ef",
+      "attempt_id": "mx73jycl-l7yf1980s3-10",
+      "source": "retry",
+      "operation_id": "1aa50bba-6c27-46fd-b4f8-dab9b59f19ef",
+      "client_request_id": "67163292-ca10-463e-8d86-655e2c6fe37d",
+      "server_request_id": "67163292-ca10-463e-8d86-655e2c6fe37d",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": true,
+      "within_3000_ms": true,
+      "outcome": "succeeded",
+      "outcome_at_ms": null,
+      "outcome_reason": null,
+      "progress_frame_at_ms": 11517,
+      "result_frame_at_ms": 14192,
+      "terminal_response_at_ms": 14192,
+      "persisted_at_ms": 14192,
+      "persisted_to_result": {
+        "ms": 0.0,
+        "missing_reason": null
+      },
+      "progress_to_result": {
+        "ms": 2675.0,
+        "missing_reason": null
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "left_back",
+      "job_id": "890d3657-21f7-4554-804a-3afb80663484",
+      "attempt_id": "mx73jycl-l7yf1980s3-11",
+      "source": "camera",
+      "operation_id": "890d3657-21f7-4554-804a-3afb80663484",
+      "client_request_id": "82f26c37-972a-4bfd-86f1-4d39d0e41948",
+      "server_request_id": "82f26c37-972a-4bfd-86f1-4d39d0e41948",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": false,
+      "within_3000_ms": null,
+      "outcome": "left_page",
+      "outcome_at_ms": 10250,
+      "outcome_reason": "back",
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": null,
+      "terminal_response_at_ms": 10700,
+      "persisted_at_ms": 10700,
+      "persisted_to_result": {
+        "ms": null,
+        "missing_reason": "left_page_before_result_frame"
+      },
+      "progress_to_result": {
+        "ms": null,
+        "missing_reason": "left_page_before_result_frame"
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "left_home",
+      "job_id": "bc85a01b-d14e-4c05-9957-0ea065c393fa",
+      "attempt_id": "mx73jycl-l7yf1980s3-12",
+      "source": "album",
+      "operation_id": "bc85a01b-d14e-4c05-9957-0ea065c393fa",
+      "client_request_id": "0fd8e7bb-500b-47c7-81fb-4340986386e6",
+      "server_request_id": "0fd8e7bb-500b-47c7-81fb-4340986386e6",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": false,
+      "within_3000_ms": null,
+      "outcome": "left_page",
+      "outcome_at_ms": 10250,
+      "outcome_reason": "return_home",
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": null,
+      "terminal_response_at_ms": 10700,
+      "persisted_at_ms": 10700,
+      "persisted_to_result": {
+        "ms": null,
+        "missing_reason": "left_page_before_result_frame"
+      },
+      "progress_to_result": {
+        "ms": null,
+        "missing_reason": "left_page_before_result_frame"
+      },
+      "terminal_query_rtt": {
+        "ms": 17.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "left_hardware",
+      "job_id": "150fbea2-a87d-4725-8781-60aec1774611",
+      "attempt_id": "mx73jycl-l7yf1980s3-13",
+      "source": "camera",
+      "operation_id": "150fbea2-a87d-4725-8781-60aec1774611",
+      "client_request_id": "6860e2e7-d55f-472f-aa20-ea3dc32f3500",
+      "server_request_id": "6860e2e7-d55f-472f-aa20-ea3dc32f3500",
+      "id_match": true,
+      "request_id_missing_reason": null,
+      "included_in_3s_denominator": false,
+      "within_3000_ms": null,
+      "outcome": "left_page",
+      "outcome_at_ms": 10250,
+      "outcome_reason": "back",
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": null,
+      "terminal_response_at_ms": 10700,
+      "persisted_at_ms": 10700,
+      "persisted_to_result": {
+        "ms": null,
+        "missing_reason": "left_page_before_result_frame"
+      },
+      "progress_to_result": {
+        "ms": null,
+        "missing_reason": "left_page_before_result_frame"
+      },
+      "terminal_query_rtt": {
+        "ms": 450.0,
+        "missing_reason": null
+      }
+    },
+    {
+      "scenario": "rate_limited",
+      "job_id": "e7dfd0b1-33e9-435f-8ee6-75c77bfe207e",
+      "attempt_id": "mx73jycl-l7yf1980s3-14",
+      "source": "album",
+      "operation_id": "e7dfd0b1-33e9-435f-8ee6-75c77bfe207e",
+      "client_request_id": null,
+      "server_request_id": null,
+      "id_match": null,
+      "request_id_missing_reason": "submit_rejected_before_enqueue",
+      "included_in_3s_denominator": true,
+      "within_3000_ms": false,
+      "outcome": "failed",
+      "outcome_at_ms": 10683,
+      "outcome_reason": "rate_limited",
+      "progress_frame_at_ms": 10100,
+      "result_frame_at_ms": null,
+      "terminal_response_at_ms": null,
+      "persisted_at_ms": null,
+      "persisted_to_result": {
+        "ms": null,
+        "missing_reason": "persisted_unobserved"
+      },
+      "progress_to_result": {
+        "ms": null,
+        "missing_reason": "result_frame_unobserved"
+      },
+      "terminal_query_rtt": {
+        "ms": null,
+        "missing_reason": "terminal_get_not_sent"
+      }
+    }
+  ]
+}

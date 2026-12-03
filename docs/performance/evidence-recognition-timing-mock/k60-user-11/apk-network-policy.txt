@@ -1,0 +1,9 @@
+E: network-security-config (line=2)
+    E: base-config (line=3)
+      A: cleartextTrafficPermitted=false
+        E: trust-anchors (line=4)
+    E: domain-config (line=6)
+      A: cleartextTrafficPermitted=true
+        E: domain (line=7)
+          A: includeSubdomains=false
+            T: '127.0.0.1'

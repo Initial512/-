@@ -1,0 +1,2 @@
+/Users/initial512/Desktop/AI健康APP/backend/.venv/bin/python /Users/initial512/.codex/worktrees/recognition-timing/AI健康APP/docs/performance/evidence-recognition-timing-mock/k60-user-11/mock-server.py /private/tmp/qingshi-k60-frames.3nZKrs/accepted-run.9Wju9s/device-mock /private/tmp/qingshi-k60-frames.3nZKrs/backend/tests/fixtures.json
+Diagnostic mock process stopped

@@ -1,0 +1,31 @@
+{
+  "attempts": 8,
+  "rehearsals": 1,
+  "3s": {
+    "passed": 2,
+    "denominator": 6,
+    "fraction": 0.3333333333333333,
+    "included": {
+      "succeeded": 4,
+      "failed": 1,
+      "timeout": 1
+    },
+    "excluded": {
+      "left_page": 2,
+      "cancelled": 0,
+      "missing_frame": 0
+    }
+  },
+  "paired_success": {
+    "n": 4,
+    "samples_ms": [
+      1270.571093082428,
+      1292.3498439788818,
+      4124.275676012039,
+      4133.085519075394
+    ],
+    "p50_ms": 1292.3498439788818,
+    "p95_ms": 4133.085519075394,
+    "method": "nearest_rank"
+  }
+}
