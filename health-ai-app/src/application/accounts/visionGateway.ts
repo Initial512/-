@@ -12,14 +12,7 @@ export interface RecognitionResult {
   usage: { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null;
     promptCacheHitTokens: number | null; promptCacheMissTokens: number | null } | null;
 }
-export type VisionStatus = {
-  state: State;
-  result?: RecognitionResult;
-  requestId?: string;
-  lookupTiming?: { startedAt: number; responseAt: number; waitMs?: number };
-  userCancelled?: boolean;
-  timedOut?: boolean;
-};
+export type VisionStatus = { state: State; result?: RecognitionResult };
 export interface VisionGateway {
   identity(): string | null;
   /** The submit transport reports every HTTP start and honors abort before fetch. */
@@ -32,42 +25,30 @@ export interface VisionGateway {
 }
 
 function status(value: unknown): VisionStatus {
-  const v = value as { state?: State; request_id?: unknown; error_code?: unknown; result?: { content?: unknown; model?: string; finish_reason?: string; usage?: Record<string, number> } } | null;
+  const v = value as { state?: State; result?: { content?: unknown; model?: string; finish_reason?: string; usage?: Record<string, number> } } | null;
   if (!v?.state || !['accepted', 'queued', 'dispatching', 'succeeded', 'failed', 'cancelled', 'delivery_uncertain'].includes(v.state)) {
     throw new AccountError(502, 'invalid_gateway_response');
   }
-  const requestId = typeof v.request_id === 'string' && /^[a-f0-9-]{36}$/i.test(v.request_id) ? v.request_id : undefined;
-  const ids = requestId ? { requestId } : {};
-  if (v.state !== 'succeeded') return {
-    state: v.state, ...ids,
-    ...(v.error_code === 'user_cancel_pending' || v.error_code === 'user_cancelled' ? { userCancelled: true } : {}),
-    ...(v.error_code === 'provider_timeout' ? { timedOut: true } : {}),
-  };
+  if (v.state !== 'succeeded') return { state: v.state };
   const r = v.result;
   if (typeof r?.content !== 'string') throw new AccountError(502, 'invalid_gateway_result');
   const count = (key: string) => {
     const n = r.usage?.[key];
     return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
   };
-  return { state: v.state, ...ids, result: { ok: true, httpStatus: 200, content: r.content, model: r.model ?? null,
+  return { state: v.state, result: { ok: true, httpStatus: 200, content: r.content, model: r.model ?? null,
     finishReason: r.finish_reason ?? null, latencyMs: count('provider_latency_ms'), usage: { promptTokens: count('prompt_tokens'),
       completionTokens: count('completion_tokens'), totalTokens: count('total_tokens'),
       promptCacheHitTokens: count('prompt_cache_hit_tokens'), promptCacheMissTokens: count('prompt_cache_miss_tokens') } } };
 }
 
 export function createVisionGateway(identity: VisionGateway['identity'],
-  request: (path: string, body?: unknown, method?: string, signal?: AbortSignal, onHttpStart?: () => void, onHttpStatus?: (status: number) => void) => Promise<unknown>,
+  request: (path: string, body?: unknown, method?: string, signal?: AbortSignal, onHttpStart?: () => void) => Promise<unknown>,
   tracksSubmitHttp = false, { recognitionWait = false } = {}): VisionGateway {
   const inFlight = new Map<string, Promise<VisionStatus>>();
   async function readStatus(operation: string, signal?: AbortSignal, waitMs?: number) {
-    let startedAt: number | undefined;
-    let responseAt: number | undefined;
     const path = '/v1/ai/operations/' + operation + (waitMs === undefined ? '' : '?wait_ms=' + waitMs);
-    const result = status(await request(path, undefined, 'GET', signal,
-      () => { startedAt = performance.now(); responseAt = undefined; },
-      code => { if (code >= 200 && code < 300) responseAt = performance.now(); }));
-    if (startedAt !== undefined && responseAt !== undefined) result.lookupTiming = { startedAt, responseAt, waitMs };
-    return result;
+    return status(await request(path, undefined, 'GET', signal));
   }
   async function lookup(operation: string, signal?: AbortSignal, waitMs?: number) {
     if (!recognitionWait) return readStatus(operation, signal);

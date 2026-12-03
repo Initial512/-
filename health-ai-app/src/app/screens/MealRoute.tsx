@@ -14,7 +14,7 @@ import { createMealEditing } from '../../application/mealEditing.ts';
 import { finishRetake, keepRetakeRecords } from '../../application/retakeRecovery.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
-import { endRecognitionTiming, markRecognitionProgressFrame, reportRecognitionTiming, startRecognitionTiming } from '../../application/recognitionTiming.ts';
+import { reportRecognitionTiming, startRecognitionTiming } from '../../application/recognitionTiming.ts';
 import { showRecognitionScreen } from '../../application/recognitionPolling.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -113,12 +113,11 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   const leaveProgress = useCallback((reason: 'back' | 'return_home') => {
     const current = navRef.current;
     if (currentRoute(current) !== route || (reason === 'back' && current.stack.length <= 1)) return false;
-    if (jobId) endRecognitionTiming(deps.db, jobId, 'left_page', reason);
     stopRecognitionWait.current?.();
     if (reason === 'back') pop();
     else dispatch({ type: 'reset', stack: [{ name: 'home' }] });
     return true;
-  }, [navRef, route, jobId, deps.db, pop, dispatch]);
+  }, [navRef, route, pop, dispatch]);
   useLayoutEffect(() => {
     if (!showProgress) return;
     const back = () => leaveProgress('back');
@@ -145,26 +144,15 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       stopRecognitionWait.current = null;
     };
   }, [deps.db, deps.visionGateway, progressJobId, route, navRef, account?.appVisible]);
-  useLayoutEffect(() => {
-    if (!progressJobId && !resultJobId) return;
-    let frame: number | undefined;
-    const foreground = () => AppState.currentState === 'active';
-    const schedule = () => {
-      if (frame !== undefined || !foreground()) return;
-      frame = requestAnimationFrame(() => {
-        frame = undefined;
-        if (currentRoute(navRef.current) !== route || !foreground()) return;
-        if (progressJobId) markRecognitionProgressFrame(deps.db, progressJobId);
-        else if (resultJobId) reportRecognitionTiming(deps.db, resultJobId);
-      });
-    };
-    schedule();
-    const subscription = AppState.addEventListener('change', schedule);
-    return () => {
-      subscription.remove();
-      if (frame !== undefined) cancelAnimationFrame(frame);
-    };
-  }, [deps.db, progressJobId, resultJobId, route, navRef]);
+  useEffect(() => {
+    if (!resultJobId) return;
+    const frame = requestAnimationFrame(() => {
+      if (currentRoute(navRef.current) === route && AppState.currentState !== 'background' && AppState.currentState !== 'inactive') {
+        reportRecognitionTiming(deps.db, resultJobId);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [deps.db, resultJobId, route, navRef]);
   useEffect(() => {
     if ((!finished && state !== 'cancelled') || currentRoute(navRef.current) !== route) return;
     if (route.appendJobId) {
@@ -199,11 +187,11 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
           description: description ?? '', targetPhotoId: targetPhotoId ?? record?.photo_id,
           rerecognize: true, promptVersion: PROMPT_VERSION, now: deps.now(), keyInstanceId: '' });
       }
-      if (deps.visionGateway) startRecognitionTiming(deps.db, target, confirmedAt, 'retry');
       if (currentRoute(navRef.current) === route) dispatch({ type: 'replaceTop', route: route.jobId && !route.appendJobId
         ? { ...route, jobId: target, photoId: targetPhotoId ?? route.photoId }
         : { ...route, appendJobId: target, photoId: targetPhotoId ?? record?.job_photo_id } });
       bumpDetailEpoch();
+      if (deps.visionGateway) startRecognitionTiming(deps.db, target, confirmedAt);
       void runQueue(deps, 'manual', target);
     } finally { starting.current = false; }
   };

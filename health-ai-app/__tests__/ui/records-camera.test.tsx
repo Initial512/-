@@ -366,7 +366,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
       expect(prepare).toHaveBeenCalledTimes(1);
       expect(prepare).toHaveBeenCalledWith(env.deps.files.toUri(saved!.relative_path));
       expect(timing).toHaveBeenCalledTimes(1);
-      expect(timing).toHaveBeenCalledWith(env.deps.db, saved!.job_id, confirmedAtB, 'camera');
+      expect(timing).toHaveBeenCalledWith(env.deps.db, saved!.job_id, confirmedAtB);
       expect(runQueue).toHaveBeenCalledTimes(1);
       expect(runQueue).toHaveBeenCalledWith(env.deps, 'manual', saved!.job_id, {
         mealId: saved!.meal_id, photoId: saved!.photo_id, relativePath: saved!.relative_path,
