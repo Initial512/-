@@ -28,7 +28,7 @@ from app.provider import BUNDLE, MockProvider
 from app.schemas import Recognition, Recipe, Status, Error, decode_jpeg
 from app.queue import Queue
 from app.pg_notifications import RECOGNITION_DONE, listen
-from app.recognition_read import RecognitionQueuePool
+from app.recognition_read import RecognitionQueuePool, install_dialect_initialization
 from app.recognition_wait import MAX_WAIT_MS, RecognitionWait
 from app.readiness import Readiness
 from app.recipes import recipe_routes
@@ -304,20 +304,25 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         raise ValueError("API requires the api service role")
     url = make_url(cfg.database_url)
     # In-memory SQLite gets a single-connection pool that takes no size settings.
+    uses_queue_pool = issubclass(url.get_dialect().get_pool_class(url), QueuePool)
+    cancellable_checkout = uses_queue_pool and cfg.auth_mode == "account"
     sizing = {}
-    if issubclass(url.get_dialect().get_pool_class(url), QueuePool):
+    if uses_queue_pool:
         sizing = {"pool_size": cfg.db_pool_size, "max_overflow": cfg.db_max_overflow}
-        if cfg.auth_mode == "account":
-            sizing["poolclass"] = RecognitionQueuePool
+    if cancellable_checkout:
+        sizing["poolclass"] = RecognitionQueuePool
     engine = create_engine(
         cfg.database_url,
         **sizing,
+        _initialize=not cancellable_checkout,
         pool_pre_ping=True,
         hide_parameters=True,
         connect_args={"connect_timeout": 3}
         if cfg.database_url.startswith("postgresql")
         else {},
     )
+    if cancellable_checkout:
+        install_dialect_initialization(engine)
     recognition_wait = RecognitionWait(engine)
 
     @asynccontextmanager

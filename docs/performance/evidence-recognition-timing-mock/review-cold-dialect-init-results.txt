@@ -1,0 +1,64 @@
+修前与候选测试日志摘录
+工作分支 codex/recognition-timing
+开工 HEAD 74afb12f64f1f4ae952c49da1e802721d1334a32
+两种数据库同一组冷启动故障门控，Provider 均为 Mock。
+
+SQLite 基线专项
+sqlite initialize timeout: HTTP 504, pool 1 -> 0 in 0.0 ms, replacement connected, ordinary GETs still waiting after 452.0 ms with old initialization held
+sqlite initialize disconnect: HTTP 499, pool 1 -> 0 in 27.7 ms, replacement connected, ordinary GETs still waiting after 451.4 ms with old initialization held
+E           AssertionError: replacement connected but ordinary GETs are blocked by old initialization
+E           AssertionError: replacement connected but ordinary GETs are blocked by old initialization
+FAILED tests/test_recognition_wait.py::test_cold_wait_releases_dialect_initialization[timeout]
+FAILED tests/test_recognition_wait.py::test_cold_wait_releases_dialect_initialization[disconnect]
+2 failed, 22 deselected, 2 warnings in 2.54s
+
+PostgreSQL 基线专项
+postgres (PostgreSQL) 17.12
+postgresql initialize timeout: HTTP 504, pool 1 -> 0 in 0.0 ms, replacement connected, ordinary GETs still waiting after 452.7 ms with old initialization held
+postgresql initialize disconnect: HTTP 499, pool 1 -> 0 in 28.4 ms, replacement connected, ordinary GETs still waiting after 452.9 ms with old initialization held
+E           AssertionError: replacement connected but ordinary GETs are blocked by old initialization
+E           AssertionError: replacement connected but ordinary GETs are blocked by old initialization
+FAILED tests/test_recognition_wait.py::test_cold_wait_releases_dialect_initialization[timeout]
+FAILED tests/test_recognition_wait.py::test_cold_wait_releases_dialect_initialization[disconnect]
+2 failed, 22 deselected, 2 warnings in 3.77s
+
+SQLite 候选后端回归
+sqlite initialize timeout: HTTP 504, pool 1 -> 0 in 0.0 ms, replacement connected, ordinary GETs completed after 6.0 ms with old initialization held
+sqlite initialize timeout: old handle closed, pool out/in/overflow 0/1/0
+sqlite initialize disconnect: HTTP 499, pool 1 -> 0 in 22.3 ms, replacement connected, ordinary GETs completed after 5.2 ms with old initialization held
+sqlite initialize disconnect: old handle closed, pool out/in/overflow 0/1/0
+sqlite status timeout: driver cancelled 9, pool 1 -> 0 within 0.0 ms of HTTP exit
+sqlite status disconnect: driver cancelled 9, pool 1 -> 0 within 0.0 ms of HTTP exit
+153 passed, 5 skipped, 7 warnings in 29.87s
+
+PostgreSQL 首轮兜底测试观察
+E           assert 0.45 <= 0.02064158300345298
+FAILED tests/test_worker_wake.py::test_pg_worker_polls_in_500ms_when_enqueue_notice_is_lost
+1 failed, 215 passed, 6 warnings in 78.33s (0:01:18)
+
+PostgreSQL 候选全组复跑
+postgres (PostgreSQL) 17.12
+enqueue notification still blocked, HTTP 202 in 24.4 ms
+first settlement notification still blocked, next task settled within 19.6 ms of observing the block
+failed settlement notification: held GET used 509.5 ms polling fallback
+rollback: no queue row or notification
+settlement rollback: dispatch record retained, no result or notification
+two workers observed ready, one dispatch, enqueue to settled 29.6 ms
+no enqueue notice, 500 ms probe settled in 524.8 ms
+postgresql initialize timeout: HTTP 504, pool 1 -> 0 in 0.0 ms, replacement connected, ordinary GETs completed after 22.0 ms with old initialization held
+postgresql initialize timeout: old handle closed, pool out/in/overflow 0/1/0
+postgresql initialize disconnect: HTTP 499, pool 1 -> 0 in 22.8 ms, replacement connected, ordinary GETs completed after 6.4 ms with old initialization held
+postgresql initialize disconnect: old handle closed, pool out/in/overflow 0/1/0
+postgresql status timeout: driver cancelled 57014, pool 1 -> 0 within 5.3 ms of HTTP exit
+postgresql status disconnect: driver cancelled 57014, pool 1 -> 0 within 5.6 ms of HTTP exit
+216 passed, 6 warnings in 75.97s (0:01:15)
+
+隔离 PostgreSQL 驱动适配检查
+PostgreSQL HSTORE: cold budgeted checkout and later physical connection both decoded the mapping
+
+客户端回归
+Test Suites: 3 passed, 3 total
+Tests:       59 passed, 59 total
+
+K60 用户 11 原归档
+SHA-256 自校验通过 91/91

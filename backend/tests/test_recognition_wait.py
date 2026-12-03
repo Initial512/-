@@ -411,6 +411,192 @@ def assert_plain_reads(client, path, auth, rid):
     assert monotonic() - started < 0.35
 
 
+@pytest.fixture
+def cold_operation_env(operation_env):
+    seeded, _, auth, op, rid = operation_env
+    settings = seeded.state.accounts.cfg
+    app = create_app(settings, clock=seeded.state.queue.clock)
+    engine = app.state.engine
+    if engine.dialect.name == "postgresql":
+        with seeded.state.engine.connect() as connection:
+            schema = connection.scalar(text("SELECT current_schema()"))
+
+        @event.listens_for(engine, "connect")
+        def select_test_schema(raw, _record):
+            from psycopg import sql
+
+            raw.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
+            raw.commit()
+
+    try:
+        with TestClient(app) as client:
+            assert engine.dialect.server_version_info is None
+            assert engine.pool.size() == 1 and engine.pool.checkedin() == 0
+            yield app, client, auth, op, rid
+    finally:
+        engine.dispose()
+
+
+def test_cold_wait_initializes_dialect_for_later_connections(
+    cold_operation_env, monkeypatch
+):
+    app, client, auth, op, rid = cold_operation_env
+    engine = app.state.engine
+    dialect_type = type(engine.dialect)
+    initialize = dialect_type.initialize
+    calls = []
+
+    def record_initialization(dialect, connection):
+        calls.append(connection.connection.driver_connection)
+        initialize(dialect, connection)
+
+    monkeypatch.setattr(dialect_type, "initialize", record_initialization)
+    path = "/v1/ai/operations/" + op
+    response = client.get(path + "?wait_ms=350", headers=auth)
+    assert response.status_code == 200
+    assert response.json()["request_id"] == rid and response.json()["state"] == "queued"
+    assert engine.dialect.server_version_info is not None
+    assert engine.dialect.default_schema_name
+
+    engine.dispose()
+    assert_plain_reads(client, path, auth, rid)
+    with engine.connect() as connection:
+        assert connection.connection.driver_connection is not calls[0]
+        if engine.dialect.name == "sqlite":
+            assert (
+                connection.exec_driver_sql("SELECT 'a' REGEXP '^a'").scalar_one() == 1
+            )
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("cause", ["timeout", "disconnect"])
+def test_cold_wait_releases_dialect_initialization(
+    cold_operation_env, monkeypatch, cause
+):
+    app, client, auth, op, rid = cold_operation_env
+    path = "/v1/ai/operations/" + op
+    engine = app.state.engine
+    pool, dialect = engine.pool, engine.dialect
+    first, release, replacement, closed = Event(), Event(), Event(), Event()
+    physical, initializing, checkouts = [], [], []
+    connect, close = dialect.connect, dialect.do_close
+    initialize = type(dialect).initialize
+
+    def observe_connect(*args, **kwargs):
+        raw = connect(*args, **kwargs)
+        physical.append(raw)
+        if len(physical) == 2:
+            replacement.set()
+        return raw
+
+    def gate_initialize(initializing_dialect, connection):
+        raw = connection.connection.driver_connection
+        initializing.append(raw)
+        if raw is physical[0]:
+            first.set()
+            assert release.wait(4)
+            try:
+                initialize(initializing_dialect, connection)
+            finally:
+                initializing_dialect.default_schema_name = "abandoned_initializer"
+        else:
+            initialize(initializing_dialect, connection)
+
+    def observe_close(raw):
+        close(raw)
+        if raw is physical[0]:
+            closed.set()
+
+    def observe_checkout(raw, *_args):
+        checkouts.append(raw)
+
+    monkeypatch.setattr(dialect, "connect", observe_connect)
+    monkeypatch.setattr(type(dialect), "initialize", gate_initialize)
+    monkeypatch.setattr(dialect, "do_close", observe_close)
+    event.listen(pool, "checkout", observe_checkout)
+
+    async def exercise():
+        wait_ms = 350 if cause == "timeout" else 4000
+        request, incoming, sent = start_asgi_get(app, path, auth, wait_ms)
+        ordinary = None
+        try:
+            assert await asyncio.to_thread(first.wait, 1)
+            assert initializing == physical and len(physical) == 1
+            assert pool.checkedout() == 1 and not checkouts
+            if cause == "disconnect":
+                incoming.put_nowait({"type": "http.disconnect"})
+            await asyncio.wait_for(asyncio.shield(request), 0.8)
+            status_code = sent[0]["status"]
+            assert status_code == (504 if cause == "timeout" else 499)
+            if cause == "timeout":
+                assert (
+                    json.loads(sent[1]["body"])["error"]["code"]
+                    == "operation_wait_timeout"
+                )
+            exited = monotonic()
+            while pool.checkedout() and monotonic() - exited < 0.25:
+                await asyncio.sleep(0.005)
+            assert pool.checkedout() == 0 and not closed.is_set()
+            released_ms = (monotonic() - exited) * 1000
+
+            started = monotonic()
+            ordinary = asyncio.create_task(
+                asyncio.to_thread(assert_plain_reads, client, path, auth, rid)
+            )
+            assert await asyncio.to_thread(replacement.wait, 0.45)
+            done, _ = await asyncio.wait({ordinary}, timeout=0.45)
+            print(
+                f"{dialect.name} initialize {cause}: HTTP {status_code}, pool 1 -> 0 in {released_ms:.1f} ms, "
+                f"replacement connected, ordinary GETs {'completed' if done else 'still waiting'} "
+                f"after {(monotonic() - started) * 1000:.1f} ms with old initialization held"
+            )
+            assert done, (
+                "replacement connected but ordinary GETs are blocked by old initialization"
+            )
+            await ordinary
+            assert not release.is_set() and not closed.is_set()
+            assert initializing == physical and len(physical) == 2
+            healthy = physical[1]
+            assert checkouts and all(raw is healthy for raw in checkouts)
+            assert dialect.server_version_info is not None
+            schema = dialect.default_schema_name
+            with engine.connect() as connection:
+                assert connection.connection.driver_connection is healthy
+                release.set()
+                assert await asyncio.to_thread(closed.wait, 1), (
+                    "old connection still open"
+                )
+                assert connection.exec_driver_sql("SELECT 1").scalar_one() == 1
+            assert schema and dialect.default_schema_name == schema
+            assert schema != "abandoned_initializer"
+            await asyncio.to_thread(assert_plain_reads, client, path, auth, rid)
+            assert all(raw is healthy for raw in checkouts)
+            assert (pool.checkedout(), pool.checkedin(), pool.overflow()) == (0, 1, 0)
+            print(
+                f"{dialect.name} initialize {cause}: old handle closed, pool out/in/overflow 0/1/0"
+            )
+        finally:
+            release.set()
+            if ordinary is not None:
+                await asyncio.gather(ordinary, return_exceptions=True)
+            await asyncio.wait_for(request, 3)
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        event.remove(pool, "checkout", observe_checkout)
+
+    fake = FakeProvider()
+    assert Worker(app.state.queue, fake).run_one() and fake.calls == 1
+    result = client.get(path + "?wait_ms=700", headers=auth).json()
+    assert result["state"] == "succeeded" and result["request_id"] == rid
+    with Session(engine) as db:
+        assert db.scalar(select(func.count()).select_from(AIAttempt)) == 1
+        settled = db.get(AIReservation, rid)
+        assert (settled.state, settled.actual) == ("settled", 140)
+        assert db.scalar(select(func.count()).select_from(CostLedger)) == 6
+
+
 @pytest.mark.parametrize("cause", ["timeout", "disconnect"])
 @pytest.mark.parametrize("phase", ["pre_ping", "connect", "reconnect"])
 def test_wait_releases_pool_slot_before_driver_checkout_returns(

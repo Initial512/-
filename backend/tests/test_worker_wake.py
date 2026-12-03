@@ -515,6 +515,23 @@ def test_pg_worker_polls_in_500ms_when_enqueue_notice_is_lost(env, monkeypatch):
     pg_only(env)
     flush_notifications(env)
     assert worker_module.POLL_INTERVAL_SECONDS == 0.5
+    listen = worker_module.listen
+
+    @contextmanager
+    def listen_before_starting_workers(engine, channel, wake):
+        registered = Event()
+
+        def observe_wake(payload):
+            wake(payload)
+            if payload is None:
+                registered.set()
+
+        with listen(engine, channel, observe_wake):
+            # The first Worker probe clears the listener's startup wake.
+            assert registered.wait(2)
+            yield
+
+    monkeypatch.setattr(worker_module, "listen", listen_before_starting_workers)
     send = queue_module.notify
     dropped = Event()
 

@@ -3,17 +3,22 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from contextvars import ContextVar, copy_context
+from copy import copy
 import logging
 from math import ceil
 import sqlite3
-from threading import BoundedSemaphore, Event, Lock
+from threading import BoundedSemaphore, Condition, Event, Lock
 from time import monotonic
 
 import psycopg
+from psycopg.adapt import AdaptersMap
+from psycopg.types.hstore import register_hstore
 from sqlalchemy import event
+from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import QueuePool
-from sqlalchemy.pool.base import _ConnectionRecord
+from sqlalchemy.pool.base import _AdhocProxiedConnection, _ConnectionRecord
+from sqlalchemy.util import EMPTY_DICT
 from sqlalchemy.util.queue import Empty, Queue
 
 from app.auth import Fault
@@ -130,6 +135,110 @@ def _check_checkout_budget(*_args):
     budget = _checkout_budget.get()
     if budget is not None:
         budget.check()
+
+
+def install_dialect_initialization(engine):
+    dialect = engine.dialect
+    # Keep the dialect's physical connection setup on the normal connect event.
+    hooks = (dialect.on_connect_url(engine.url), dialect._builtin_onconnect())
+
+    @event.listens_for(engine, "connect")
+    def configure(raw, _record):
+        for hook in hooks:
+            if hook is not None:
+                hook(raw)
+
+    # SQLAlchemy's stock first initialization runs under the connect event's
+    # shared mutex. Checkout already has a private record and holds no such lock.
+    event.listen(engine, "checkout", _DialectInitialization(engine))
+
+
+class _DialectInitialization:
+    def __init__(self, engine):
+        self.engine = engine
+        self.changed = Condition()
+        self.owner = None
+        self.initialized = False
+
+    def __call__(self, raw, record, _proxy):
+        if self.initialized:
+            return
+        budget = _checkout_budget.get()
+        owner = self.claim(budget)
+        if owner is None:
+            return
+        try:
+            dialect = self.engine.dialect
+            if budget is None:
+                self.probe(dialect, raw, record)
+                with self.changed:
+                    self.initialized = True
+            else:
+                self.probe_with_budget(dialect, raw, record, budget)
+        finally:
+            with self.changed:
+                if self.owner is owner:
+                    self.owner = None
+                    self.changed.notify_all()
+
+    def claim(self, budget):
+        with self.changed:
+            while not self.initialized:
+                if budget is not None:
+                    budget.check()
+                active_budget = self.owner[1] if self.owner is not None else None
+                if self.owner is None or (
+                    active_budget is not None and active_budget.expired()
+                ):
+                    # A cancelled initializer still owns its raw connection. A
+                    # replacement can initialize the dialect on a different one.
+                    self.owner = (object(), budget)
+                    return self.owner
+                self.changed.wait(
+                    0.02 if budget is not None or active_budget is not None else None
+                )
+
+    def probe_with_budget(self, dialect, raw, record, budget):
+        with self.changed:
+            budget.check()
+            candidate = copy(dialect)
+            adapters = getattr(dialect, "_psycopg_adapters_map", None)
+            if adapters is not None:
+                candidate._psycopg_adapters_map = AdaptersMap(adapters)
+            before = vars(candidate).copy()
+
+        self.probe(candidate, raw, record)
+        with self.changed:
+            budget.check()
+            # The creator already holds the original psycopg context. Publish
+            # any discovered HSTORE adapter into that context only on success.
+            if adapters is not None and candidate._has_native_hstore:
+                register_hstore(
+                    candidate._psycopg_adapters_map.types["hstore"], adapters
+                )
+            vars(dialect).update(
+                (key, value)
+                for key, value in vars(candidate).items()
+                if key not in before or before[key] is not value
+            )
+            self.initialized = True
+
+    def probe(self, dialect, raw, record):
+        # Match SQLAlchemy's bootstrap connection and transaction cleanup.
+        connection = Connection(
+            self.engine,
+            connection=_AdhocProxiedConnection(raw, record),
+            _has_events=False,
+            _allow_revalidate=False,
+            _allow_autobegin=False,
+        )
+        connection.dialect = dialect
+        connection._execution_options = EMPTY_DICT
+        try:
+            dialect.initialize(connection)
+        finally:
+            if not connection.invalidated and not connection.closed:
+                dialect.do_rollback(connection.connection)
 
 
 class _DriverCheckout:

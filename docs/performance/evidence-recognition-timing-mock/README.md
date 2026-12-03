@@ -148,3 +148,4 @@ TIMING_PYTHON=python3 bash docs/performance/evidence-recognition-timing-mock/run
 - [通知与长 GET 的复核修复、修前后时序和复跑](review-notify-and-wait.md)
 - [长 GET 数据库取消与后台通知发送复核](review-db-cancel-notifications.md)
 - [长 GET 存活探测、首次建连和重连取消复核](review-checkout-cancel.md)
+- [长 GET 冷启动首次方言初始化取消复核](review-cold-dialect-init.md)
