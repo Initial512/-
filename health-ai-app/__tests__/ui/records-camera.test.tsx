@@ -55,7 +55,7 @@ function Providers({ children }: React.PropsWithChildren) {
 
 function PhotoCaptureHarness({ deps, runQueue }: {
   deps: AppDeps;
-  runQueue: (deps: AppDeps, trigger: string, jobId?: string) => Promise<void>;
+  runQueue: (deps: AppDeps, trigger: string, jobId?: string, photo?: { mealId: string; photoId: string; relativePath: string }) => Promise<void>;
 }) {
   const { nav, navRef, dispatch, push } = useNavigation();
   const lifetime = useRef({ alive: true, lifecycle: 1 });

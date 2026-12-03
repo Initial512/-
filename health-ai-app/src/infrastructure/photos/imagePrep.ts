@@ -55,8 +55,16 @@ export function prepareImageForUpload(fileUri: string): Promise<PreparedImage> {
   return prepareCachedImage(fileUri, () => renderForUpload(fileUri));
 }
 
+/** 从已经渲染的主图位图派生上传图，避免再次读取并解码主图 JPEG。 */
+export async function prepareRenderedImageForUpload(ref: ImageRef): Promise<PreparedImage> {
+  return readUpload(await renderJpeg(ref, UPLOAD_MAX_EDGE_PX, UPLOAD_JPEG_QUALITY, true));
+}
+
 async function renderForUpload(fileUri: string): Promise<PreparedImage> {
-  const saved = await renderJpeg(fileUri, UPLOAD_MAX_EDGE_PX, UPLOAD_JPEG_QUALITY, true);
+  return readUpload(await renderJpeg(fileUri, UPLOAD_MAX_EDGE_PX, UPLOAD_JPEG_QUALITY, true));
+}
+
+async function readUpload(saved: Awaited<ReturnType<typeof renderJpeg>>): Promise<PreparedImage> {
   try {
     if (!saved.base64) throw new Error('图片压缩未返回 base64');
     const sha256 = await new File(saved.uri).digest('SHA-256');
