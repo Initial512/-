@@ -59,7 +59,7 @@ from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 from app.auth import Fault
 from app.observability import log_recognition_timing
-from app.pg_notifications import RECOGNITION_DONE, notify
+from app.pg_notifications import QUEUE_READY, RECOGNITION_DONE, notify
 from app.auth_schemas import CURRENT_AGREEMENTS
 from app.db import (
     AccountAgreement,
@@ -409,6 +409,7 @@ class Queue:
             row.state = "queued"
             db.flush()
             result = self.view(db, row)
+            notify(db, QUEUE_READY)
             if kind == "recognition":
                 enqueue_commit_started_ms = self.now_ms()
         if kind == "recognition":

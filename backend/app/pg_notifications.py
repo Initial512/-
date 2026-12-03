@@ -11,6 +11,7 @@ from sqlalchemy import text
 logger = logging.getLogger("qingshi.notifications")
 
 RECOGNITION_DONE = "qingshi_recognition_done"
+QUEUE_READY = "qingshi_queue_ready"
 
 
 def notify(db, channel, payload=""):

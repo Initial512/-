@@ -140,3 +140,8 @@ TIMING_PYTHON=python3 bash docs/performance/evidence-recognition-timing-mock/run
 ## K60 用户 11 真机验收
 
 独立诊断 APK 完成隔离 Mock 真机验收。3 秒达标率为 2/6（33.3%），4 个双帧成功样本的 P50/P95 为 1,292.35 / 4,133.09 ms。Android 系统返回后原查询落库，同一餐重开可见结果。构建来源、原始事件、逐尝试关联、录屏和复跑命令见 [K60 用户 11 真机归档](k60-user-11/README.md)。
+
+## 本地候选复核
+
+- [识别页前台长轮询的时序、SQLite 和客户端复跑](foreground-long-poll.md)
+- [Worker 入队唤醒的 PostgreSQL 时序、故障验证和复跑](worker-wake.md)

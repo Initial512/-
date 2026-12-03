@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.auth import Fault
 from app.config import Settings
 from app.observability import configure_logging, log_recognition_timing
+from app.pg_notifications import QUEUE_READY, listen
 from app.queue import Queue
 from app.deepseek_provider import ProviderDisabled
 from app.gateway_provider import FakeProvider, ProviderFailure, build_request
@@ -152,9 +153,12 @@ class Worker:
             thread.join(timeout=2)
 
 
-def run_worker(worker, stopped, *, monotonic=time.monotonic):
+def run_worker(worker, stopped, *, monotonic=time.monotonic, wake=None):
     next_cleanup = monotonic()
     while not stopped.is_set():
+        if wake is not None:
+            # Clear before probing so a commit between probe and wait is kept.
+            wake.clear()
         worked = False
         try:
             ready, expired_leases = worker.queue.work_flags()
@@ -183,16 +187,29 @@ def run_worker(worker, stopped, *, monotonic=time.monotonic):
                 logger.warning("worker_cleanup_database_unavailable")
             except Exception:
                 logger.warning("worker_cleanup_failed")
-        if not worked:
-            stopped.wait(POLL_INTERVAL_SECONDS)
+        if not worked and not stopped.is_set():
+            (wake if wake is not None else stopped).wait(POLL_INTERVAL_SECONDS)
 
 
 def run_workers(queue, provider, stopped, *, concurrency, monotonic=time.monotonic):
     workers = [Worker(queue, provider) for _ in range(concurrency)]
-    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+    wakes = (
+        [threading.Event() for _ in workers]
+        if queue.engine.dialect.name == "postgresql"
+        else [None] * concurrency
+    )
+
+    def wake_workers(_payload):
+        for wake in wakes:
+            wake.set()
+
+    with (
+        listen(queue.engine, QUEUE_READY, wake_workers),
+        ThreadPoolExecutor(max_workers=concurrency) as pool,
+    ):
         futures = [
-            pool.submit(run_worker, worker, stopped, monotonic=monotonic)
-            for worker in workers
+            pool.submit(run_worker, worker, stopped, monotonic=monotonic, wake=wake)
+            for worker, wake in zip(workers, wakes)
         ]
         for future in futures:
             future.result()
