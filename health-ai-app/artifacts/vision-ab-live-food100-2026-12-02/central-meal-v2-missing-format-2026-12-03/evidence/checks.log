@@ -1,0 +1,3 @@
+git diff --check passed
+backend/prompts/central-meal-v1.txt: OK
+docs/performance/evidence-vision-prompt-ab/scoring-equivalences.json: OK

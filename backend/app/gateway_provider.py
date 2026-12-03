@@ -140,8 +140,58 @@ def reject_nonfinite(_value):
     raise ValueError("nonfinite JSON number")
 
 
+_JS_WHITESPACE = (
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+_CENTRAL_MEAL_NUMBERS = ("grams", "kcal", "carbs_g", "fat_g", "protein_g")
+
+
+def _valid_central_meal_name(value, *, dish=False):
+    if not isinstance(value, str):
+        return False
+    name = value.strip(_JS_WHITESPACE)
+    # Match String.trim() and the client's 200 UTF-16 code unit limit.
+    return 0 < len(name.encode("utf-16-le", "surrogatepass")) <= 400 and (
+        not dish or ("\0" not in name and not name.startswith("data:image/"))
+    )
+
+
+def _valid_v2_without_format(parsed):
+    """Check the v2 client contract before completing the missing discriminator."""
+    if parsed.get("meal_name") is None:
+        return (
+            parsed.keys() == {"meal_name", "unreliable_image"}
+            and type(parsed["unreliable_image"]) is bool
+        )
+    if parsed.keys() - {"analysis"} != {"meal_name", "dishes", *_CENTRAL_MEAL_NUMBERS}:
+        return False
+    dishes = parsed["dishes"]
+    if not (
+        _valid_central_meal_name(parsed["meal_name"])
+        and isinstance(dishes, list)
+        and len(dishes) <= 10
+        and all(_valid_central_meal_name(dish, dish=True) for dish in dishes)
+    ):
+        return False
+
+    numbers = [parsed[field] for field in _CENTRAL_MEAL_NUMBERS]
+    if not all(type(value) in (int, float) for value in numbers):
+        return False
+    grams, kcal, carbs, fat, protein = numbers
+    if not (1 <= grams <= 5000 and 0 <= kcal <= grams * 12):
+        return False
+    if (
+        not all(0 <= value <= grams for value in (carbs, fat, protein))
+        or carbs + fat + protein > grams
+    ):
+        return False
+    macro_energy = 4 * (protein + carbs) + 9 * fat
+    return abs(kcal - macro_energy) <= max(15, max(kcal, macro_energy) * 0.25)
+
+
 def response_result(raw, *, recognition_format=None):
-    """Transport/JSON check only; client remains authoritative for nutrition/recipes."""
+    """Check the wire contract; the client remains authoritative for nutrition/recipes."""
     result = None
     try:
         choice = raw["choices"][0]
@@ -185,16 +235,26 @@ def response_result(raw, *, recognition_format=None):
         if not isinstance(parsed, dict):
             raise ValueError()
         if recognition_format == CENTRAL_MEAL_V2:
+            missing_format = "format" not in parsed
+            if missing_format:
+                if result["finish_reason"] != "stop" or not _valid_v2_without_format(
+                    parsed
+                ):
+                    return None, "response_parse"
+                parsed = {"format": CENTRAL_MEAL_V2, **parsed}
             if (
                 parsed.get("format") != CENTRAL_MEAL_V2
                 or {"food_items", "ingredients"} & parsed.keys()
             ):
                 return None, "response_parse"
-            if "analysis" in parsed:
-                # Older pinned prompts can still return analysis. The raw result keeps it.
-                del parsed["analysis"]
+            if missing_format or "analysis" in parsed:
+                # Normalize the public content only. Queue.finish keeps the raw response.
+                parsed.pop("analysis", None)
                 result["content"] = json.dumps(
-                    parsed, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+                    parsed,
+                    ensure_ascii=missing_format,
+                    separators=(",", ":"),
+                    allow_nan=False,
                 )
         elif recognition_format == "food_items" and (
             not isinstance(parsed.get("food_items"), list)

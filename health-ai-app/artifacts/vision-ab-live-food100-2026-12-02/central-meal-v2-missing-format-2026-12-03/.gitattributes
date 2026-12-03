@@ -1,0 +1,2 @@
+# Preserve the exact whitespace in the original pytest failure log.
+evidence/before.log -text -diff

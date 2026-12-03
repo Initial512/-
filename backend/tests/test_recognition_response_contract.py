@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import json
+from pathlib import Path
 import shutil
 import subprocess
 
@@ -32,6 +33,10 @@ V2_MEAL = {
     "fat_g": 16,
     "protein_g": 32,
 }
+DUMPLINGS_RAW = (
+    Path(__file__).with_name("fixtures") / "central-meal-v2-dumplings-round3.json"
+).read_text(encoding="utf-8")
+DUMPLINGS = json.loads(DUMPLINGS_RAW)
 
 
 def post(server, body, capability):
@@ -141,6 +146,19 @@ def test_v2_removes_legacy_analysis_from_polling_and_keeps_raw_provider_response
         assert json.loads(raw["choices"][0]["message"]["content"]) == upstream
 
 
+def test_v2_recovers_format_on_the_valid_no_meal_response(env, tmp_path):  # noqa: F811
+    no_meal = {"meal_name": None, "unreliable_image": True}
+    body = payload()
+    assert post(env, body, V2).status_code == 202
+    adapter, connection = fake_upstream(env, tmp_path, no_meal)
+    worker = Worker(env.queue, adapter)
+    assert worker.run_one() and not worker.run_one()
+    result = poll(env, body)
+    assert result["state"] == "succeeded"
+    assert json.loads(result["result"]["content"]) == {"format": V2} | no_meal
+    assert len(connection.sent) == 1
+
+
 @pytest.mark.parametrize("capability, provider_content", [(None, V2_MEAL), (V2, None)])
 @pytest.mark.parametrize("finish_reason", ["stop", "length"])
 def test_recognition_does_not_deliver_a_different_response_contract(
@@ -221,12 +239,59 @@ def test_truncated_cross_contract_has_no_public_result(env, tmp_path, capability
 
 
 @pytest.mark.parametrize(
-    "uses_v2", [False, True], ids=["legacy-installed-client", "v2-client"]
+    "uses_v2, upstream, finish_reason, expected_kcal",
+    [
+        pytest.param(False, None, "stop", 195, id="legacy-installed-client"),
+        pytest.param(True, V2_MEAL, "stop", 560, id="v2-client"),
+        pytest.param(True, DUMPLINGS_RAW, "stop", 420, id="v2-recovered-dumplings"),
+        pytest.param(
+            True,
+            DUMPLINGS | {"format": "central-meal-v1"},
+            "stop",
+            None,
+            id="v2-explicit-wrong-format",
+        ),
+        pytest.param(
+            True,
+            DUMPLINGS | {"format": None},
+            "stop",
+            None,
+            id="v2-null-format",
+        ),
+        pytest.param(True, DUMPLINGS_RAW[:-1], "length", None, id="v2-truncated"),
+        pytest.param(True, DUMPLINGS_RAW, "length", None, id="v2-length-complete"),
+        pytest.param(
+            True,
+            {k: v for k, v in DUMPLINGS.items() if k != "fat_g"},
+            "stop",
+            None,
+            id="v2-missing-nutrition",
+        ),
+        pytest.param(
+            True,
+            DUMPLINGS | {"dishes": "饺子"},
+            "stop",
+            None,
+            id="v2-invalid-dishes",
+        ),
+        pytest.param(
+            True,
+            DUMPLINGS | {"kcal": 1200},
+            "stop",
+            None,
+            id="v2-inconsistent-macros",
+        ),
+        pytest.param(False, DUMPLINGS_RAW, "stop", None, id="legacy-unmarked-v2"),
+    ],
 )
 def test_managed_recognition_clients_submit_poll_and_write_nutrition(
     env,  # noqa: F811
     tmp_path,
+    request,
     uses_v2,
+    upstream,
+    finish_reason,
+    expected_kcal,
 ):
     scenario = APP / "__tests__/helpers/managedRecognitionScenario.mjs"
     if not scenario.is_file() or not shutil.which("node"):
@@ -234,7 +299,7 @@ def test_managed_recognition_clients_submit_poll_and_write_nutrition(
     checkout = APP if uses_v2 else checkout_legacy_client(tmp_path)
     jpeg = ROOT / "backend/tests/fixtures/tomato-with-egg.jpg"
     enable_vault(env, tmp_path)
-    terminal, queued, local, conn, selected = None, None, None, None, None
+    terminal = queued = local = conn = selected = body = None
     posts = []
     with (tmp_path / "client-stderr.txt").open("w+", encoding="utf-8") as errors:
         client = subprocess.Popen(
@@ -259,8 +324,12 @@ def test_managed_recognition_clients_submit_poll_and_write_nutrition(
                 message = json.loads(line)
                 if message["event"] == "ready":
                     selected = (
-                        V2_MEAL if uses_v2 else json.loads(message["legacyContent"])
+                        message["legacyContent"] if upstream is None else upstream
                     )
+                    if not isinstance(selected, str):
+                        selected = json.dumps(
+                            selected, ensure_ascii=False, separators=(",", ":")
+                        )
                     continue
                 if message["event"] == "complete":
                     local = message
@@ -278,7 +347,9 @@ def test_managed_recognition_clients_submit_poll_and_write_nutrition(
                     response = post(env, body, message["capability"])
                     assert response.status_code == 202
                     queued = response.json()
-                    adapter, conn = fake_upstream(env, tmp_path, selected)
+                    adapter, conn = fake_upstream(
+                        env, tmp_path, selected, finish_reason=finish_reason
+                    )
                     worker = Worker(env.queue, adapter)
                     assert worker.run_one()
                     assert not worker.run_one()
@@ -309,6 +380,9 @@ def test_managed_recognition_clients_submit_poll_and_write_nutrition(
             pytest.fail(errors.read() or "client returned no SQLite result")
 
     assert len(posts) == 1
+    assert post(env, body, V2 if uses_v2 else None).json() == terminal
+    assert poll(env, body) == terminal
+    assert not worker.run_one()
     assert len(conn.sent) == 1
     [(_, _, sent, _)] = conn.sent
     wire = json.loads(sent)
@@ -327,14 +401,20 @@ def test_managed_recognition_clients_submit_poll_and_write_nutrition(
         == queued["prompt_version"]
         == (V2 if uses_v2 else "food-portion-v8")
     )
-    assert terminal["state"] == "succeeded"
-    assert json.loads(terminal["result"]["content"]) == selected
-    assert local["completed"] == local["items"] == 1
-    assert local["kcal"] == local["dayKcal"] == (560 if uses_v2 else 195)
-    assert local["centralMeal"] == ({"dishes": V2_MEAL["dishes"]} if uses_v2 else None)
+    rid = terminal["request_id"]
+    with Session(env.engine) as db:
+        diagnostic = db.get(AIResult, rid)
+        raw = env.queue.vault.open(diagnostic.raw_response, rid + ":raw")
+    expected_raw = completion("recognition")
+    expected_raw["choices"][0]["message"]["content"] = selected
+    expected_raw["choices"][0]["finish_reason"] = finish_reason
+    assert raw == expected_raw
+
+    delivered = terminal["result"]
     print(
         json.dumps(
             {
+                "case": request.node.callspec.id,
                 "client": "v2" if uses_v2 else "legacy",
                 "capability": V2 if uses_v2 else None,
                 "operation_id": posts[0],
@@ -345,9 +425,35 @@ def test_managed_recognition_clients_submit_poll_and_write_nutrition(
                 ).hexdigest(),
                 "submit_count": len(posts),
                 "provider_post_count": len(conn.sent),
-                "terminal_content": terminal["result"]["content"],
+                "operation_replay_same": True,
+                "terminal_state": terminal["state"],
+                "terminal_error_code": terminal["error_code"],
+                "terminal_content": delivered["content"] if delivered else None,
+                "raw_provider_choice": raw["choices"][0],
+                "raw_response_preserved": True,
                 "sqlite": local,
             },
             ensure_ascii=False,
         )
     )
+    if expected_kcal is None:
+        assert (terminal["state"], terminal["error_code"], delivered) == (
+            "failed",
+            "response_parse",
+            None,
+        )
+        assert local["completed"] == local["items"] == 0
+        assert local.get("kcal") is None and local.get("dayKcal") in (None, 0)
+        assert local["centralMeal"] is None
+    else:
+        assert terminal["state"] == "succeeded"
+        expected = json.loads(selected)
+        if uses_v2:
+            expected = {"format": V2} | expected
+            assert local["centralMeal"] == {"dishes": expected["dishes"]}
+            assert local["meal"] == [expected["meal_name"]]
+        else:
+            assert local["centralMeal"] is None
+        assert json.loads(delivered["content"]) == expected
+        assert local["completed"] == local["items"] == 1
+        assert local["kcal"] == local["dayKcal"] == expected_kcal

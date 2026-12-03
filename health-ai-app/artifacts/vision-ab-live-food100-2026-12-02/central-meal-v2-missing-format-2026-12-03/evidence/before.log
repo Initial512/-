@@ -1,0 +1,43 @@
+{"event": "http", "request_id": "ba427258-20f7-4009-a3df-15cf24866b20", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 34.8}
+{"event": "http", "request_id": "b26efa57-7687-47f8-8d02-20ad00730ea4", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 19.1}
+{"event": "http", "request_id": "656b3473-ae29-45e5-8b01-96aee3c9182e", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.8}
+{"event": "http", "request_id": "2e740631-885d-423c-af01-f604bcb91b8b", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 44.4}
+{"event": "ai_dispatch", "request_id": "81c32400-a082-4255-a63a-2a017c86970d", "kind": "recognition", "queue_wait_ms": 0}
+{"event": "worker_finished", "request_id": "81c32400-a082-4255-a63a-2a017c86970d", "kind": "recognition", "food_system_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24", "provider_latency_ms": 2, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "failed", "error_code": "response_parse", "succeeded": false}
+{"event": "http", "request_id": "fe87a164-bad0-4f3f-81ee-0fb112cb6bf8", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 6.1}
+{"event": "http", "request_id": "82e18ff8-8723-4059-8b93-0de11fa84cb0", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 9.1}
+{"event": "http", "request_id": "8dcf2e73-b321-46ff-ab25-93383e3c6beb", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 1.4}
+{"case": "v2-recovered-dumplings", "client": "v2", "capability": "central-meal-v2", "operation_id": "b1aaab04-2731-46d4-aced-9d569acf4ba7", "request_id": "81c32400-a082-4255-a63a-2a017c86970d", "prompt_version": "central-meal-v2", "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24", "submit_count": 1, "provider_post_count": 1, "terminal_state": "failed", "terminal_error_code": "response_parse", "terminal_content": null, "raw_provider_choice": {"message": {"content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"}, "finish_reason": "stop"}, "raw_response_preserved": true, "sqlite": {"event": "complete", "completed": 0, "meal": [], "items": 0, "centralMeal": null}}
+F
+=================================== FAILURES ===================================
+_ test_managed_recognition_clients_submit_poll_and_write_nutrition[v2-recovered-dumplings] _
+backend/tests/test_recognition_response_contract.py:421: in test_managed_recognition_clients_submit_poll_and_write_nutrition
+    assert terminal["state"] == "succeeded"
+E   AssertionError: assert 'failed' == 'succeeded'
+E     
+E     - succeeded
+E     + failed
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "ba427258-20f7-4009-a3df-15cf24866b20", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 34.8}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "b26efa57-7687-47f8-8d02-20ad00730ea4", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 19.1}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "656b3473-ae29-45e5-8b01-96aee3c9182e", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 1.8}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "2e740631-885d-423c-af01-f604bcb91b8b", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 44.4}
+INFO     qingshi.queue:queue.py:1072 {"event": "ai_dispatch", "request_id": "81c32400-a082-4255-a63a-2a017c86970d", "kind": "recognition", "queue_wait_ms": 0}
+INFO     qingshi.worker:worker.py:116 {"event": "worker_finished", "request_id": "81c32400-a082-4255-a63a-2a017c86970d", "kind": "recognition", "food_system_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24", "provider_latency_ms": 2, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "failed", "error_code": "response_parse", "succeeded": false}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "fe87a164-bad0-4f3f-81ee-0fb112cb6bf8", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 6.1}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "82e18ff8-8723-4059-8b93-0de11fa84cb0", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 9.1}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "8dcf2e73-b321-46ff-ab25-93383e3c6beb", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 1.4}
+=============================== warnings summary ===============================
+../../../../Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_recognition_response_contract.py::test_managed_recognition_clients_submit_poll_and_write_nutrition[v2-recovered-dumplings]
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED backend/tests/test_recognition_response_contract.py::test_managed_recognition_clients_submit_poll_and_write_nutrition[v2-recovered-dumplings]
+1 failed, 2 warnings in 1.54s

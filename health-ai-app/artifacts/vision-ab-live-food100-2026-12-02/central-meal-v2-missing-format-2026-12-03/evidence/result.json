@@ -1,0 +1,731 @@
+{
+  "base": "088b9c05b5de2e4e823130a89a4d965fc220c5f0",
+  "providerPostsReal": 0,
+  "historicalFixture": {
+    "sample": "photo 2, round 3",
+    "model": "deepseek-flash",
+    "finishReason": "stop",
+    "historicalProviderMs": 1276.8,
+    "contentSha256": "7abdc9ea1d79bc3b4898f6bfdc5bbb373ae11751f315b34d4b912ba53df62178"
+  },
+  "before": {
+    "case": "v2-recovered-dumplings",
+    "client": "v2",
+    "capability": "central-meal-v2",
+    "operation_id": "b1aaab04-2731-46d4-aced-9d569acf4ba7",
+    "request_id": "81c32400-a082-4255-a63a-2a017c86970d",
+    "prompt_version": "central-meal-v2",
+    "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+    "submit_count": 1,
+    "provider_post_count": 1,
+    "terminal_state": "failed",
+    "terminal_error_code": "response_parse",
+    "terminal_content": null,
+    "raw_provider_choice": {
+      "message": {
+        "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+      },
+      "finish_reason": "stop"
+    },
+    "raw_response_preserved": true,
+    "sqlite": {
+      "event": "complete",
+      "completed": 0,
+      "meal": [],
+      "items": 0,
+      "centralMeal": null
+    }
+  },
+  "after": {
+    "node": {
+      "backendAndSyncPassed": 50,
+      "clientPassed": 21,
+      "operations": [
+        {
+          "case": "legacy-installed-client",
+          "client": "legacy",
+          "capability": null,
+          "operation_id": "2a4c5e13-f8df-46ba-aec6-200780f9c9fe",
+          "request_id": "5e3178f2-c626-4a12-9982-4f904bdb7aac",
+          "prompt_version": "food-portion-v8",
+          "prompt_sha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "succeeded",
+          "terminal_error_code": null,
+          "terminal_content": "{\"food_items\":[{\"display_name\":\"米饭\",\"visual_evidence\":\"白色米饭，位于餐盘左侧\",\"estimated_portion_g\":150,\"portion_lower_g\":110,\"portion_upper_g\":200,\"preparation\":\"熟制\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false,\"kcal\":195,\"protein_g\":4,\"fat_g\":0.4,\"carbs_g\":42,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"staple\",\"size\":\"medium\",\"basis\":\"按碗和盛装深度估算\"}}],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[\"缺乏可验证的尺寸参照\"]}",
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"food_items\":[{\"display_name\":\"米饭\",\"visual_evidence\":\"白色米饭，位于餐盘左侧\",\"estimated_portion_g\":150,\"portion_lower_g\":110,\"portion_upper_g\":200,\"preparation\":\"熟制\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false,\"kcal\":195,\"protein_g\":4,\"fat_g\":0.4,\"carbs_g\":42,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"staple\",\"size\":\"medium\",\"basis\":\"按碗和盛装深度估算\"}}],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[\"缺乏可验证的尺寸参照\"]}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 1,
+            "meal": [
+              "米饭"
+            ],
+            "kcal": 195,
+            "dayKcal": 195,
+            "items": 1,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-client",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "3a519196-4dd4-486e-a576-2182542bb2a2",
+          "request_id": "fd4cdcb9-b24e-45ff-adc0-148d4461cc77",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "succeeded",
+          "terminal_error_code": null,
+          "terminal_content": "{\"format\":\"central-meal-v2\",\"meal_name\":\"鸡肉便当\",\"dishes\":[\"米饭\",\"鸡肉\",\"西兰花\"],\"grams\":440,\"kcal\":560,\"carbs_g\":72,\"fat_g\":16,\"protein_g\":32}",
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"format\":\"central-meal-v2\",\"meal_name\":\"鸡肉便当\",\"dishes\":[\"米饭\",\"鸡肉\",\"西兰花\"],\"grams\":440,\"kcal\":560,\"carbs_g\":72,\"fat_g\":16,\"protein_g\":32}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 1,
+            "meal": [
+              "鸡肉便当"
+            ],
+            "kcal": 560,
+            "dayKcal": 560,
+            "items": 1,
+            "centralMeal": {
+              "dishes": [
+                "米饭",
+                "鸡肉",
+                "西兰花"
+              ]
+            }
+          }
+        },
+        {
+          "case": "v2-recovered-dumplings",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "3da8fa6a-b2f2-4481-892e-14005d83eaeb",
+          "request_id": "ff7df4ee-a8c8-41b6-9080-c3522df755f4",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "succeeded",
+          "terminal_error_code": null,
+          "terminal_content": "{\"format\":\"central-meal-v2\",\"meal_name\":\"\\u997a\\u5b50\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}",
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 1,
+            "meal": [
+              "饺子"
+            ],
+            "kcal": 420,
+            "dayKcal": 420,
+            "items": 1,
+            "centralMeal": {
+              "dishes": []
+            }
+          }
+        },
+        {
+          "case": "v2-explicit-wrong-format",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "0de52237-5912-40b2-b7cb-e82f3794998b",
+          "request_id": "d27d67ec-20f8-4280-93ea-ae47fc427792",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20,\"format\":\"central-meal-v1\"}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-null-format",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "ad7b0a2b-aecf-49ff-90ef-10548f7e8764",
+          "request_id": "413bb42d-61fe-4d87-b908-5244652747ca",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20,\"format\":null}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-truncated",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "a86299b5-bbb5-4178-b2e7-416c949e9576",
+          "request_id": "355bd638-0de6-42e9-b2f1-07ed66a481d6",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20"
+            },
+            "finish_reason": "length"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-length-complete",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "2447738a-d3cb-41b9-8eb2-9569c0a06f4d",
+          "request_id": "f35aa7d8-533f-46ca-aba5-18d7a96d7e18",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "length"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-missing-nutrition",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "d68bed8b-9834-4c92-8552-9cf76c535cf7",
+          "request_id": "76d9f282-d721-4391-aacb-1e41d6bfbba3",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-invalid-dishes",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "1dfe3328-d86b-43e8-9d60-a991f8b42e73",
+          "request_id": "f3c82a84-d9c9-4059-9f2f-a039d7707270",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":\"饺子\",\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-inconsistent-macros",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "ecd18d7c-17db-424d-aeee-86672540d40b",
+          "request_id": "5dbbf9a9-77bd-4254-88aa-85eeb3faef8d",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":1200,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "legacy-unmarked-v2",
+          "client": "legacy",
+          "capability": null,
+          "operation_id": "db661d7c-8264-490a-9574-818052445f52",
+          "request_id": "c3cf2f0d-8516-4783-8130-cff3bbe8d7c6",
+          "prompt_version": "food-portion-v8",
+          "prompt_sha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        }
+      ]
+    },
+    "fallback": {
+      "backendAndSyncPassed": 50,
+      "clientPassed": 21,
+      "operations": [
+        {
+          "case": "legacy-installed-client",
+          "client": "legacy",
+          "capability": null,
+          "operation_id": "a923410d-8227-419b-989b-f453d3e30c72",
+          "request_id": "e4ef9204-f1c7-4f4a-838b-910029578e8a",
+          "prompt_version": "food-portion-v8",
+          "prompt_sha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "succeeded",
+          "terminal_error_code": null,
+          "terminal_content": "{\"food_items\":[{\"display_name\":\"米饭\",\"visual_evidence\":\"白色米饭，位于餐盘左侧\",\"estimated_portion_g\":150,\"portion_lower_g\":110,\"portion_upper_g\":200,\"preparation\":\"熟制\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false,\"kcal\":195,\"protein_g\":4,\"fat_g\":0.4,\"carbs_g\":42,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"staple\",\"size\":\"medium\",\"basis\":\"按碗和盛装深度估算\"}}],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[\"缺乏可验证的尺寸参照\"]}",
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"food_items\":[{\"display_name\":\"米饭\",\"visual_evidence\":\"白色米饭，位于餐盘左侧\",\"estimated_portion_g\":150,\"portion_lower_g\":110,\"portion_upper_g\":200,\"preparation\":\"熟制\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false,\"kcal\":195,\"protein_g\":4,\"fat_g\":0.4,\"carbs_g\":42,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"staple\",\"size\":\"medium\",\"basis\":\"按碗和盛装深度估算\"}}],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[\"缺乏可验证的尺寸参照\"]}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 1,
+            "meal": [
+              "米饭"
+            ],
+            "kcal": 195,
+            "dayKcal": 195,
+            "items": 1,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-client",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "0ab7d396-ad8a-4edd-8b96-46a2443d03a3",
+          "request_id": "209e32e2-4b4e-4fb2-87d7-e972a1745bae",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "succeeded",
+          "terminal_error_code": null,
+          "terminal_content": "{\"format\":\"central-meal-v2\",\"meal_name\":\"鸡肉便当\",\"dishes\":[\"米饭\",\"鸡肉\",\"西兰花\"],\"grams\":440,\"kcal\":560,\"carbs_g\":72,\"fat_g\":16,\"protein_g\":32}",
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"format\":\"central-meal-v2\",\"meal_name\":\"鸡肉便当\",\"dishes\":[\"米饭\",\"鸡肉\",\"西兰花\"],\"grams\":440,\"kcal\":560,\"carbs_g\":72,\"fat_g\":16,\"protein_g\":32}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 1,
+            "meal": [
+              "鸡肉便当"
+            ],
+            "kcal": 560,
+            "dayKcal": 560,
+            "items": 1,
+            "centralMeal": {
+              "dishes": [
+                "米饭",
+                "鸡肉",
+                "西兰花"
+              ]
+            }
+          }
+        },
+        {
+          "case": "v2-recovered-dumplings",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "2a9963c7-3c23-48de-81a9-bac9975eea6f",
+          "request_id": "2e0ba2c6-6518-483f-b522-133abb7b60a6",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "succeeded",
+          "terminal_error_code": null,
+          "terminal_content": "{\"format\":\"central-meal-v2\",\"meal_name\":\"\\u997a\\u5b50\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}",
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 1,
+            "meal": [
+              "饺子"
+            ],
+            "kcal": 420,
+            "dayKcal": 420,
+            "items": 1,
+            "centralMeal": {
+              "dishes": []
+            }
+          }
+        },
+        {
+          "case": "v2-explicit-wrong-format",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "27eb0fed-d95e-480b-bd17-e66904b58a7f",
+          "request_id": "d2cf63dd-5d0c-4021-9994-d5a874bdab2c",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20,\"format\":\"central-meal-v1\"}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-null-format",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "1de7090a-e293-45dc-89fd-5494b3dfcdcc",
+          "request_id": "c3a34f87-0aef-4ba6-90cc-0d99d2b308b7",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20,\"format\":null}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-truncated",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "5b15ef0a-da90-477c-b1a0-2614879ef8f8",
+          "request_id": "5cd34e2f-4097-484d-94b7-15ab5f361e60",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20"
+            },
+            "finish_reason": "length"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-length-complete",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "53c3b4d6-442c-48e6-b069-a893bd0dce79",
+          "request_id": "c68c6a51-6b6c-420f-b55c-40f09467cde8",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "length"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-missing-nutrition",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "6f4f9d8f-88cd-483a-9e62-6c9a2cfc8a96",
+          "request_id": "7d181453-dd06-41b7-b78a-e9a4433ff2b1",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-invalid-dishes",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "a05959d4-be5a-4183-9845-a3072eccf63a",
+          "request_id": "3c4c96e4-2b3b-4376-8173-9692890cf624",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":\"饺子\",\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "v2-inconsistent-macros",
+          "client": "v2",
+          "capability": "central-meal-v2",
+          "operation_id": "54b198c1-7eaf-4d18-adc2-0d556a2106e2",
+          "request_id": "36c76cf4-ac45-41a2-ad2f-73f17ae87e6a",
+          "prompt_version": "central-meal-v2",
+          "prompt_sha256": "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":1200,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        },
+        {
+          "case": "legacy-unmarked-v2",
+          "client": "legacy",
+          "capability": null,
+          "operation_id": "9467d300-7e93-477c-95d7-8f04bd02eff2",
+          "request_id": "4c831236-bbe8-4ba0-8bed-08da0aa34a10",
+          "prompt_version": "food-portion-v8",
+          "prompt_sha256": "2622e5a1b02968c2be49533f8675c6d90d1fbec11b1e92b47778a79274702b39",
+          "submit_count": 1,
+          "provider_post_count": 1,
+          "operation_replay_same": true,
+          "terminal_state": "failed",
+          "terminal_error_code": "response_parse",
+          "terminal_content": null,
+          "raw_provider_choice": {
+            "message": {
+              "content": "{\"meal_name\":\"饺子\",\"dishes\":[],\"grams\":300,\"kcal\":420,\"carbs_g\":54,\"fat_g\":12,\"protein_g\":20}"
+            },
+            "finish_reason": "stop"
+          },
+          "raw_response_preserved": true,
+          "sqlite": {
+            "event": "complete",
+            "completed": 0,
+            "meal": [],
+            "items": 0,
+            "centralMeal": null
+          }
+        }
+      ]
+    }
+  }
+}
