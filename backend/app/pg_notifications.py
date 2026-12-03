@@ -2,32 +2,64 @@
 
 from contextlib import contextmanager
 import logging
-from threading import Event, Thread
+from queue import Full, Queue
+from threading import Event, Lock, Thread
 
 import psycopg
 from psycopg import sql
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
 
 logger = logging.getLogger("qingshi.notifications")
 
 RECOGNITION_DONE = "qingshi_recognition_done"
 QUEUE_READY = "qingshi_queue_ready"
 
+_pending = Queue(maxsize=128)
+_sender_lock = Lock()
+_sender = None
+
 
 def notify(engine, channel, payload=""):
+    """Queue a wake signal after the caller has committed its transaction."""
     if engine.dialect.name != "postgresql":
         return
+    global _sender
     try:
-        # Callers have already committed the business transaction. A separate
-        # transaction keeps a failed signal from undoing durable work.
-        with engine.begin() as db:
-            db.execute(
-                text("SELECT pg_notify(:channel, :payload)"),
-                {"channel": channel, "payload": payload},
-            )
-    except SQLAlchemyError:
-        logger.warning("notification_send_failed channel=%s", channel)
+        if _sender is None:
+            with _sender_lock:
+                if _sender is None:
+                    thread = Thread(target=_send_pending, name="pg-notify", daemon=True)
+                    thread.start()
+                    _sender = thread
+        _pending.put_nowait((engine, channel, payload))
+    except (Full, RuntimeError):
+        # The Worker and operation waiters also check their state periodically.
+        logger.warning("notification_dropped channel=%s", channel)
+
+
+def _send_pending():
+    while True:
+        engine, channel, payload = _pending.get()
+        try:
+            args, options = engine.dialect.create_connect_args(engine.url)
+            settings = options.get("options") or ""
+            # Keep notification traffic off the business connection pool.
+            with psycopg.connect(
+                *args,
+                **(
+                    options
+                    | {
+                        "autocommit": True,
+                        "connect_timeout": 3,
+                        "application_name": "qingshi_notification_sender",
+                        "options": f"{settings} -c statement_timeout=500ms",
+                    }
+                ),
+            ) as conn:
+                conn.execute("SELECT pg_notify(%s, %s)", (channel, payload))
+        except psycopg.Error:
+            logger.warning("notification_send_failed channel=%s", channel)
+        finally:
+            _pending.task_done()
 
 
 @contextmanager

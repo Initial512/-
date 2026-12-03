@@ -2,13 +2,14 @@
 
 import asyncio
 from contextlib import contextmanager, suppress
-from threading import Event, Lock
+from threading import Lock
 from time import monotonic
 
 from starlette.requests import ClientDisconnect
 
 from app.auth import Fault
 from app.queue import PENDING_STATES
+from app.recognition_read import RecognitionRead
 
 MAX_WAIT_MS = 5000
 RECHECK_SECONDS = 0.5
@@ -57,7 +58,7 @@ class RecognitionWait:
         deadline = monotonic() + duration
         # Leave room for the final status read and session check.
         wait_until = deadline - min(0.05, duration / 4)
-        stopped = Event()
+        budget = RecognitionRead(deadline)
 
         async def watch_disconnect():
             while (await request.receive())["type"] != "http.disconnect":
@@ -79,27 +80,14 @@ class RecognitionWait:
                 if not task.cancel() and not task.cancelled():
                     task.exception()
 
-        def check_deadline():
-            if stopped.is_set() or monotonic() >= deadline:
-                raise Fault(504, "operation_wait_timeout")
-
         async def read_db(read):
             if disconnect.done():
                 raise ClientDisconnect()
-            check_deadline()
-
-            def run():
-                check_deadline()
-                with self.engine.connect() as connection:
-                    # A synchronous checkout may finish after the HTTP request
-                    # left. Release it without issuing a stale status read.
-                    check_deadline()
-                    return read(connection)
-
-            task = loop.run_in_executor(None, run)
+            budget.check()
+            task = loop.run_in_executor(None, budget.run, self.engine, read)
             if not await ready(task, max(0, deadline - monotonic())):
                 raise Fault(504, "operation_wait_timeout")
-            check_deadline()
+            budget.check()
             return task.result()
 
         try:
@@ -124,7 +112,7 @@ class RecognitionWait:
         except ClientDisconnect:
             return None
         finally:
-            stopped.set()
+            budget.cancel()
             disconnect.cancel()
             with suppress(asyncio.CancelledError):
                 await disconnect

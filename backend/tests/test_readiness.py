@@ -11,6 +11,7 @@ from alembic.script import ScriptDirectory
 import pytest
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.pool import QueuePool
 
 from app.content_vault import ContentVault
 from app.readiness import (
@@ -522,7 +523,7 @@ def test_recovery_wait_leaves_pool_slot_for_requests(prod_ready_env, monkeypatch
     if engine.dialect.name != "postgresql":
         pytest.skip("requires isolated PostgreSQL")
     pool = engine.pool
-    assert type(pool).__name__ == "QueuePool"
+    assert isinstance(pool, QueuePool)
     assert (pool.size(), pool._max_overflow, pool.timeout()) == (10, 10, 30)
     capacity = pool.size() + pool._max_overflow
     readiness = app.state.readiness

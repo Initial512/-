@@ -2,13 +2,16 @@
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import json
 import os
-from threading import Event
+import sqlite3
+from threading import Event, get_ident
 from time import monotonic, sleep
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+import psycopg
 import pytest
 from sqlalchemy import event, func, select, text
 from sqlalchemy.orm import Session
@@ -304,7 +307,7 @@ def test_http_disconnect_releases_wait_and_original_job_settles(operation_env):
 
 
 @pytest.mark.parametrize("cause", ["timeout", "disconnect"])
-@pytest.mark.parametrize("phase", ["auth_checkout", "poll_checkout", "status_read"])
+@pytest.mark.parametrize("phase", ["auth_checkout", "poll_checkout"])
 def test_wait_exits_before_contended_connection_returns(
     operation_env, monkeypatch, phase, cause
 ):
@@ -312,8 +315,12 @@ def test_wait_exits_before_contended_connection_returns(
     path = "/v1/ai/operations/" + op
     engine = app.state.engine
     pool = engine.pool
-    release_read = Event()
-    reads = []
+    stopped = Event()
+    old_threads, late_checkouts = set(), []
+
+    def checked_out(*_args):
+        if stopped.is_set() and get_ident() in old_threads:
+            late_checkouts.append(monotonic())
 
     async def exercise():
         loop = asyncio.get_running_loop()
@@ -323,16 +330,13 @@ def test_wait_exits_before_contended_connection_returns(
 
         def observe_checkout():
             if observe_contender.is_set() and pool.checkedout() == 1:
+                old_threads.add(get_ident())
                 loop.call_soon_threadsafe(blocked.set)
             return original()
 
         def observe_read(_conn, _cursor, statement, *_rest):
             if "ai_requests.operation_id = " in statement:
-                reads.append(statement)
                 loop.call_soon_threadsafe(pending_read.set)
-                if phase == "status_read":
-                    loop.call_soon_threadsafe(blocked.set)
-                    assert release_read.wait(3)
 
         monkeypatch.setattr(pool, "_do_get", observe_checkout)
         event.listen(engine, "before_cursor_execute", observe_read)
@@ -372,24 +376,142 @@ def test_wait_exits_before_contended_connection_returns(
                 f"{phase} {cause}: HTTP {sent[0]['status']} before check-in, {1000 * (monotonic() - stopped_waiting):.1f} ms after block"
             )
         finally:
-            release_read.set()
+            stopped.set()
+            observe_contender.clear()
             if held is not None:
                 held.close()
             if request is not None:
                 await asyncio.wait_for(request, 3)
             event.remove(engine, "before_cursor_execute", observe_read)
+        await asyncio.to_thread(assert_plain_reads, client, path, auth, rid)
 
-    asyncio.run(exercise())
+    event.listen(pool, "checkout", checked_out)
+    try:
+        asyncio.run(exercise())
+    finally:
+        # The pool shutdown waits for the abandoned checkout thread as well.
+        event.remove(pool, "checkout", checked_out)
     assert pool.checkedout() == 0
-    # A checkout abandoned by the HTTP request must not later issue a state read.
-    assert len(reads) == (0 if phase == "auth_checkout" else 1)
-    plain = client.get(path, headers=auth).json()
-    assert plain["request_id"] == rid and plain["state"] == "queued"
+    assert not late_checkouts, f"{phase}: cancelled waiter took the returned connection"
+    print(
+        f"{engine.dialect.name} {phase} {cause}: pool 1 -> 0, cancelled checkouts = 0"
+    )
     fake = FakeProvider()
     assert Worker(app.state.queue, fake).run_one() and fake.calls == 1
     # A new client can acquire the original operation's wait slot after exit.
     result = client.get(path + "?wait_ms=600", headers=auth).json()
     assert result["state"] == "succeeded" and result["request_id"] == rid
+
+
+def assert_plain_reads(client, path, auth, rid):
+    started = monotonic()
+    assert client.get("/v1/me", headers=auth).status_code == 200
+    plain = client.get(path, headers=auth).json()
+    assert plain["request_id"] == rid and plain["state"] == "queued"
+    assert monotonic() - started < 0.35
+
+
+@pytest.mark.parametrize("cause", ["timeout", "disconnect"])
+def test_wait_cancels_running_database_statement(operation_env, cause):
+    app, client, auth, op, rid = operation_env
+    path = "/v1/ai/operations/" + op
+    engine = app.state.engine
+    pg = engine.dialect.name == "postgresql"
+    args, options = engine.dialect.create_connect_args(engine.url)
+    blocker = (
+        psycopg.connect(*args, **options, autocommit=True) if pg else nullcontext()
+    )
+    release = Event()
+    cancelled, backend_pid = [], []
+
+    async def exercise(observer):
+        loop = asyncio.get_running_loop()
+        running = asyncio.Event()
+        injected = Event()
+
+        def delay_status(_conn, cursor, statement, params, *_rest):
+            if "ai_requests.operation_id = " not in statement or injected.is_set():
+                return statement, params
+            injected.set()
+            if pg:
+                backend_pid.append(cursor.connection.info.backend_pid)
+                loop.call_soon_threadsafe(running.set)
+                return statement + " AND EXISTS (SELECT 1 FROM pg_sleep(3))", params
+            entered = False
+
+            def step():
+                nonlocal entered
+                if not entered:
+                    entered = True
+                    loop.call_soon_threadsafe(running.set)
+                return not release.is_set()
+
+            cursor.connection.create_function("recognition_test_step", 0, step)
+            return (
+                statement + " AND (WITH RECURSIVE held(v) AS (VALUES(1) UNION ALL "
+                "SELECT v+1 FROM held WHERE recognition_test_step()) "
+                "SELECT max(v) FROM held) > 0",
+                params,
+            )
+
+        def capture_cancel(context):
+            statement = context.statement or ""
+            if "pg_sleep(3)" in statement:
+                assert isinstance(
+                    context.original_exception, psycopg.errors.QueryCanceled
+                )
+                cancelled.append("57014")
+            if "recognition_test_step()" in statement:
+                cancelled.append(context.original_exception.sqlite_errorcode)
+
+        event.listen(engine, "before_cursor_execute", delay_status, retval=True)
+        event.listen(engine, "handle_error", capture_cancel)
+        request, incoming, sent = start_asgi_get(
+            app, path, auth, 500 if cause == "timeout" else 4000
+        )
+        try:
+            await asyncio.wait_for(running.wait(), 1)
+            if pg:
+
+                async def query_active():
+                    while not observer.execute(
+                        "SELECT 1 FROM pg_stat_activity WHERE pid = %s "
+                        "AND wait_event = 'PgSleep'",
+                        (backend_pid[0],),
+                    ).fetchone():
+                        await asyncio.sleep(0.005)
+
+                await asyncio.wait_for(query_active(), 0.3)
+            assert engine.pool.checkedout() == 1
+            if cause == "disconnect":
+                incoming.put_nowait({"type": "http.disconnect"})
+            await asyncio.wait_for(asyncio.shield(request), 0.8)
+            assert sent[0]["status"] == (504 if cause == "timeout" else 499)
+            response_at = monotonic()
+            while engine.pool.checkedout() and monotonic() - response_at < 0.25:
+                await asyncio.sleep(0.005)
+            assert engine.pool.checkedout() == 0, (
+                "HTTP exited but database connection is still held"
+            )
+            assert cancelled == (["57014"] if pg else [sqlite3.SQLITE_INTERRUPT])
+            print(
+                f"{engine.dialect.name} status {cause}: driver cancelled {cancelled[0]}, pool 1 -> 0 within {(monotonic() - response_at) * 1000:.1f} ms of HTTP exit"
+            )
+            await asyncio.to_thread(assert_plain_reads, client, path, auth, rid)
+        finally:
+            release.set()
+            if pg and backend_pid and engine.pool.checkedout():
+                observer.execute("SELECT pg_cancel_backend(%s)", (backend_pid[0],))
+            await asyncio.wait_for(request, 3)
+            event.remove(engine, "before_cursor_execute", delay_status)
+            event.remove(engine, "handle_error", capture_cancel)
+
+    with blocker as observer:
+        asyncio.run(exercise(observer))
+    fake = FakeProvider()
+    assert Worker(app.state.queue, fake).run_one() and fake.calls == 1
+    final = client.get(path, headers=auth).json()
+    assert final["state"] == "succeeded" and final["request_id"] == rid
 
 
 def test_operation_wait_can_outlast_inbound_body_timeout(operation_env):

@@ -4,16 +4,18 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from threading import Barrier, Event, Lock, get_ident
 from time import monotonic, sleep
+from uuid import uuid4
 
 import psycopg
 import pytest
+from psycopg import sql as pg_sql
 from sqlalchemy import event, func, select, text
 from sqlalchemy.orm import Session
 
 from app import queue as queue_module, worker as worker_module
 from app.db import AIAttempt, AIRequest, AIResult, CostLedger
 from app.gateway_provider import FakeProvider
-from app.pg_notifications import RECOGNITION_DONE
+from app.pg_notifications import RECOGNITION_DONE, notify
 from app.queue import Queue
 from app.worker import Worker, run_workers
 from test_api import payload
@@ -24,9 +26,186 @@ from test_s1_s6_queue import post_recognition
 CHANNEL = "qingshi_queue_ready"
 
 
+def notification_args(sql, params):
+    if params is None or "SELECT pg_notify" not in str(sql):
+        return None
+    return (
+        (params["channel"], params.get("payload", ""))
+        if isinstance(params, dict)
+        else params
+    )
+
+
+def flush_notifications(test_env):
+    # A notice on a private channel marks the end of earlier sends across schemas.
+    args, options = test_env.engine.dialect.create_connect_args(test_env.engine.url)
+    channel = "qingshi_test_" + uuid4().hex
+    with psycopg.connect(*args, **options, autocommit=True) as observer:
+        observer.execute(pg_sql.SQL("LISTEN {}").format(pg_sql.Identifier(channel)))
+        notify(test_env.engine, channel)
+        assert [n.channel for n in observer.notifies(timeout=2, stop_after=1)] == [
+            channel
+        ]
+
+
+@pytest.fixture
+def single_pool_env(request, monkeypatch):
+    monkeypatch.setenv("DB_POOL_SIZE", "1")
+    monkeypatch.setenv("DB_MAX_OVERFLOW", "0")
+    test_env = request.getfixturevalue("env")
+    pg_only(test_env)
+    assert test_env.engine.pool.size() == 1
+    return test_env
+
+
+@contextmanager
+def hold_postgresql_notification(test_env, monkeypatch, channel, payload=""):
+    flush_notifications(test_env)
+    args, options = test_env.engine.dialect.create_connect_args(test_env.engine.url)
+    lock_key = uuid4().int & ((1 << 63) - 1)
+    publisher = []
+    original = psycopg.Cursor.execute
+
+    def execute(cursor, sql, params=None, **kwargs):
+        if notification_args(sql, params) == (channel, payload):
+            publisher.append(cursor.connection.info.backend_pid)
+            # Deliberately hold the notification transport beyond its normal limit.
+            original(cursor, "SET statement_timeout = 0")
+            original(cursor, "SELECT pg_advisory_xact_lock(%s)", (lock_key,))
+        return original(cursor, sql, params, **kwargs)
+
+    with psycopg.connect(*args, **options, autocommit=True) as owner:
+        owner.execute("SELECT pg_advisory_lock(%s)", (lock_key,))
+
+        def blocked():
+            return (
+                publisher
+                and owner.execute(
+                    "SELECT 1 FROM pg_stat_activity WHERE pid = %s AND wait_event = 'advisory'",
+                    (publisher[0],),
+                ).fetchone()
+            )
+
+        def unblock():
+            owner.execute("SELECT pg_advisory_unlock(%s)", (lock_key,))
+
+        with monkeypatch.context() as patch:
+            patch.setattr(psycopg.Cursor, "execute", execute)
+            try:
+                yield blocked, unblock
+            finally:
+                unblock()
+
+
+def test_pg_post_returns_202_while_enqueue_notification_is_blocked(
+    single_pool_env, monkeypatch
+):
+    test_env = single_pool_env
+    fake = FakeProvider()
+    with (
+        ThreadPoolExecutor(max_workers=2) as thread,
+        hold_postgresql_notification(test_env, monkeypatch, CHANNEL) as (
+            blocked,
+            unblock,
+        ),
+        workers_running(test_env, fake),
+    ):
+        try:
+            until(lambda: listener_pid(test_env))
+            started = monotonic()
+            response = thread.submit(post_recognition, test_env.client, test_env.tokens)
+            until(blocked)
+            accepted, body = response.result(timeout=0.4)
+            assert accepted.status_code == 202 and blocked()
+            request_id = accepted.json()["request_id"]
+            print(
+                f"enqueue notification still blocked, HTTP 202 in {(monotonic() - started) * 1000:.1f} ms"
+            )
+            thread.submit(settle, test_env, request_id).result(timeout=1.5)
+            assert blocked()
+        finally:
+            unblock()
+    path = "/v1/ai/operations/" + body["operation_id"]
+    result = test_env.client.get(path, headers=headers(test_env.tokens)).json()
+    assert result["state"] == "succeeded" and result["request_id"] == request_id
+    assert_one_dispatch(test_env, request_id, fake)
+
+
+def test_pg_worker_dispatches_next_while_settlement_notification_is_blocked(
+    single_pool_env, monkeypatch
+):
+    test_env = single_pool_env
+    first, first_body = post_recognition(test_env.client, test_env.tokens)
+    first_id = first.json()["request_id"]
+    test_env.now[0] += 1
+    second, second_body = post_recognition(test_env.client, test_env.tokens)
+    second_id = second.json()["request_id"]
+    assert first.status_code == second.status_code == 202
+    fake = FakeProvider()
+    first_claimed, allow_next = Event(), Event()
+    claim = test_env.queue.claim
+
+    def hold_next_claim(*args, **kwargs):
+        if first_claimed.is_set():
+            assert allow_next.wait(3)
+        claimed = claim(*args, **kwargs)
+        if claimed and claimed[0] == first_id:
+            first_claimed.set()
+        return claimed
+
+    monkeypatch.setattr(test_env.queue, "claim", hold_next_claim)
+    with (
+        ThreadPoolExecutor(max_workers=1) as thread,
+        hold_postgresql_notification(
+            test_env, monkeypatch, RECOGNITION_DONE, first_body["operation_id"]
+        ) as (blocked, unblock),
+        workers_running(test_env, fake),
+    ):
+        try:
+            until(blocked)
+            assert fake.calls == 1
+            started = monotonic()
+            allow_next.set()
+            thread.submit(settle, test_env, second_id).result(timeout=1)
+            assert blocked() and fake.calls == 2
+            print(
+                f"first settlement notification still blocked, next task settled within {(monotonic() - started) * 1000:.1f} ms of observing the block"
+            )
+        finally:
+            allow_next.set()
+            unblock()
+    for body, request_id in [(first_body, first_id), (second_body, second_id)]:
+        path = "/v1/ai/operations/" + body["operation_id"]
+        result = test_env.client.get(path, headers=headers(test_env.tokens)).json()
+        assert result["state"] == "succeeded" and result["request_id"] == request_id
+        assert reservation(test_env, request_id)[::2] == ("settled", 140)
+        with Session(test_env.engine) as db:
+            assert (
+                db.scalar(
+                    select(func.count())
+                    .select_from(AIAttempt)
+                    .where(AIAttempt.request_id == request_id)
+                )
+                == 1
+            )
+            assert (
+                db.scalar(
+                    select(func.count())
+                    .select_from(CostLedger)
+                    .where(CostLedger.request_id == request_id)
+                )
+                == 6
+            )
+
+
 @pytest.mark.parametrize("failed_channel", [CHANNEL, RECOGNITION_DONE])
-def test_pg_notify_failure_does_not_undo_business_commit(env, failed_channel):  # noqa: F811
+def test_pg_notify_failure_does_not_undo_business_commit(
+    env,  # noqa: F811
+    failed_channel,
+    monkeypatch,
+):
     pg_only(env)
+    flush_notifications(env)
     release_provider, pending_read = Event(), Event()
     faults = []
 
@@ -39,18 +218,26 @@ def test_pg_notify_failure_does_not_undo_business_commit(env, failed_channel):  
     # Use the Worker queue without the API process's local wake callback.
     env.queue = Queue(env.engine, env.queue.cfg, env.queue.clock)
 
-    def reject_notify(_conn, _cursor, statement, parameters, *_rest):
-        if "pg_notify" in statement and parameters.get("channel") == failed_channel:
-            faults.append(failed_channel)
+    execute = psycopg.Cursor.execute
+
+    def reject_notify(cursor, statement, parameters=None, **kwargs):
+        args = notification_args(statement, parameters)
+        if args and args[0] == failed_channel:
             # PostgreSQL rejects this payload and aborts the sending transaction.
-            return statement, parameters | {"payload": "x" * 8_000}
-        return statement, parameters
+            try:
+                return execute(
+                    cursor, statement, (failed_channel, "x" * 8_000), **kwargs
+                )
+            except psycopg.errors.InvalidParameterValue:
+                faults.append(failed_channel)
+                raise
+        return execute(cursor, statement, parameters, **kwargs)
 
     def observe(_conn, _cursor, statement, *_rest):
         if "ai_requests.operation_id = " in statement:
             pending_read.set()
 
-    event.listen(env.engine, "before_cursor_execute", reject_notify, retval=True)
+    monkeypatch.setattr(psycopg.Cursor, "execute", reject_notify)
     event.listen(env.engine, "after_cursor_execute", observe)
     try:
         with (
@@ -89,8 +276,8 @@ def test_pg_notify_failure_does_not_undo_business_commit(env, failed_channel):  
                 f"{failed_channel} failed: HTTP 202 and one result in {(monotonic() - started) * 1000:.1f} ms"
             )
     finally:
-        event.remove(env.engine, "before_cursor_execute", reject_notify)
         event.remove(env.engine, "after_cursor_execute", observe)
+    flush_notifications(env)
     assert faults == [failed_channel]
     assert_one_dispatch(env, request_id, fake)
     with Session(env.engine) as db:
@@ -101,6 +288,7 @@ def test_pg_notify_failure_does_not_undo_business_commit(env, failed_channel):  
 @pytest.mark.parametrize("rollback", [False, True])
 def test_pg_enqueue_signal_obeys_commit_and_rollback(env, rollback):  # noqa: F811
     pg_only(env)
+    flush_notifications(env)
     args, options = env.engine.dialect.create_connect_args(env.engine.url)
     committing = Event()
     release = Event()
@@ -147,6 +335,7 @@ def test_pg_enqueue_signal_obeys_commit_and_rollback(env, rollback):  # noqa: F8
         finally:
             event.remove(Session, "before_commit", hold)
 
+        flush_notifications(env)
         notices = list(observer.notifies(timeout=0.2, stop_after=1))
         if rollback:
             assert notices == []
@@ -168,6 +357,7 @@ def test_pg_enqueue_signal_obeys_commit_and_rollback(env, rollback):  # noqa: F8
 @pytest.mark.parametrize("rollback", [False, True])
 def test_pg_settlement_signal_obeys_commit_and_rollback(env, rollback):  # noqa: F811
     pg_only(env)
+    flush_notifications(env)
     accepted, body = post_recognition(env.client, env.tokens)
     assert accepted.status_code == 202
     request_id = accepted.json()["request_id"]
@@ -208,6 +398,7 @@ def test_pg_settlement_signal_obeys_commit_and_rollback(env, rollback):  # noqa:
                     assert worker.result(timeout=2)
         finally:
             event.remove(Session, "before_commit", hold)
+        flush_notifications(env)
         notices = list(observer.notifies(timeout=0.2, stop_after=1))
     if rollback:
         assert status(env, request_id).json()["state"] == "dispatching"
@@ -322,6 +513,7 @@ def test_pg_worker_start_drains_already_committed_work(env, monkeypatch):  # noq
 
 def test_pg_worker_polls_in_500ms_when_enqueue_notice_is_lost(env, monkeypatch):  # noqa: F811
     pg_only(env)
+    flush_notifications(env)
     assert worker_module.POLL_INTERVAL_SECONDS == 0.5
     send = queue_module.notify
     dropped = Event()

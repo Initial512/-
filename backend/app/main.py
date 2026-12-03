@@ -28,6 +28,7 @@ from app.provider import BUNDLE, MockProvider
 from app.schemas import Recognition, Recipe, Status, Error, decode_jpeg
 from app.queue import Queue
 from app.pg_notifications import RECOGNITION_DONE, listen
+from app.recognition_read import RecognitionQueuePool
 from app.recognition_wait import MAX_WAIT_MS, RecognitionWait
 from app.readiness import Readiness
 from app.recipes import recipe_routes
@@ -303,11 +304,11 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         raise ValueError("API requires the api service role")
     url = make_url(cfg.database_url)
     # In-memory SQLite gets a single-connection pool that takes no size settings.
-    sizing = (
-        {"pool_size": cfg.db_pool_size, "max_overflow": cfg.db_max_overflow}
-        if issubclass(url.get_dialect().get_pool_class(url), QueuePool)
-        else {}
-    )
+    sizing = {}
+    if issubclass(url.get_dialect().get_pool_class(url), QueuePool):
+        sizing = {"pool_size": cfg.db_pool_size, "max_overflow": cfg.db_max_overflow}
+        if cfg.auth_mode == "account":
+            sizing["poolclass"] = RecognitionQueuePool
     engine = create_engine(
         cfg.database_url,
         **sizing,
