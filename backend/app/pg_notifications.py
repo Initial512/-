@@ -1,4 +1,4 @@
-"""Transactional wake signals over a dedicated PostgreSQL session."""
+"""Best-effort PostgreSQL wake signals and a dedicated listener."""
 
 from contextlib import contextmanager
 import logging
@@ -7,6 +7,7 @@ from threading import Event, Thread
 import psycopg
 from psycopg import sql
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 logger = logging.getLogger("qingshi.notifications")
 
@@ -14,16 +15,19 @@ RECOGNITION_DONE = "qingshi_recognition_done"
 QUEUE_READY = "qingshi_queue_ready"
 
 
-def notify(db, channel, payload=""):
-    if db.get_bind().dialect.name == "postgresql":
-        # PostgreSQL delivers only after commit and drops the signal on rollback.
-        db.execute(
-            text("SELECT pg_notify(:channel, :payload)"),
-            {
-                "channel": channel,
-                "payload": payload,
-            },
-        )
+def notify(engine, channel, payload=""):
+    if engine.dialect.name != "postgresql":
+        return
+    try:
+        # Callers have already committed the business transaction. A separate
+        # transaction keeps a failed signal from undoing durable work.
+        with engine.begin() as db:
+            db.execute(
+                text("SELECT pg_notify(:channel, :payload)"),
+                {"channel": channel, "payload": payload},
+            )
+    except SQLAlchemyError:
+        logger.warning("notification_send_failed channel=%s", channel)
 
 
 @contextmanager

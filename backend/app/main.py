@@ -317,7 +317,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         if cfg.database_url.startswith("postgresql")
         else {},
     )
-    recognition_wait = RecognitionWait()
+    recognition_wait = RecognitionWait(engine)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -563,33 +563,40 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     def get(id: UUID, owner=Depends(auth)):
         return access(id, owner)
 
-    @app.get("/v1/ai/operations/{id}", response_model=Status, responses=responses)
+    @app.get(
+        "/v1/ai/operations/{id}",
+        response_model=Status,
+        responses=responses | {504: {"model": Error}},
+    )
     async def get_operation(
         id: UUID,
         request: Request,
         wait_ms: int = Query(0, ge=0, le=MAX_WAIT_MS),
-        owner=Depends(auth),
-        credentials=Depends(bearer),
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     ):
-        if cfg.auth_mode != "account":
-            raise Fault(404, "not_found")
-        operation_id, user_id = str(id), owner[5:]
-        if not wait_ms:
+        operation_id = str(id)
+        if not wait_ms or cfg.auth_mode != "account":
+            owner = await run_in_threadpool(auth, request, credentials)
+            if cfg.auth_mode != "account":
+                raise Fault(404, "not_found")
             return await run_in_threadpool(
-                gateway.access_operation, operation_id, user_id
+                gateway.access_operation, operation_id, owner[5:]
             )
+        if credentials is None:
+            raise Fault(401, "auth")
         result = await recognition_wait.read(
             request,
             operation_id,
             wait_ms,
-            lambda: gateway.access_operation(
-                operation_id, user_id, recognition_only=True
+            lambda connection: accounts.current(credentials, connection=connection)[
+                0
+            ].id,
+            lambda user_id, connection: gateway.access_operation(
+                operation_id, user_id, recognition_only=True, connection=connection
             ),
         )
         if result is None:
             return Response(status_code=499)
-        # A session may have been revoked while the query was waiting.
-        await run_in_threadpool(accounts.current, credentials)
         return result
 
     @app.post("/v1/ai/requests/{id}/cancel", response_model=Status, responses=responses)

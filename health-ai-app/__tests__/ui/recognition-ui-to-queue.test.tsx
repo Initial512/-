@@ -1011,7 +1011,8 @@ test.each<[TimingCase[]]>([
   }
 }, 25_000);
 
-const waitScenarios = ['ready', 'commit', 'timeout', 'failure', 'leave', 'background', 'reopen'] as const;
+const waitScenarios = ['ready', 'commit', 'timeout', 'failure', 'leave', 'background', 'reopen',
+  'duplicate', 'budget_timeout'] as const;
 test.each(waitScenarios)(
   'foreground recognition wait uses one operation through %s',
   async scenario => {
@@ -1064,6 +1065,8 @@ test.each(waitScenarios)(
         }
         if (wait && scenario === 'timeout') return Response.json(pending);
         if (wait && scenario === 'failure') return Response.json({ error: { code: 'server' } }, { status: 503 });
+        if (wait && scenario === 'duplicate') return Response.json({ error: { code: 'operation_wait_in_progress' } }, { status: 409 });
+        if (wait && scenario === 'budget_timeout') return Response.json({ error: { code: 'operation_wait_timeout' } }, { status: 504 });
         if (scenario === 'reopen' && calls.length === 3) return Response.json({ error: { code: 'server' } }, { status: 503 });
         await provider;
         return Response.json(terminal);
@@ -1102,7 +1105,7 @@ test.each(waitScenarios)(
         expect(calls).toHaveLength(2);
         await changeAppState('active');
       }
-      const fallback = ['leave', 'timeout', 'failure', 'background', 'reopen'].includes(scenario);
+      const fallback = ['leave', 'timeout', 'failure', 'background', 'reopen', 'duplicate', 'budget_timeout'].includes(scenario);
       if (fallback) await waitFor(() => expect(calls[2]).toEqual({ method: 'GET', id: operationId, wait: null }));
       if (scenario === 'reopen') {
         const meal = await waitFor(async () => {

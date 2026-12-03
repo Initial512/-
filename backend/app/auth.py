@@ -324,10 +324,10 @@ class Auth:
             "expires_in": access_seconds,
         }
 
-    def current(self, credentials):
+    def current(self, credentials, *, connection=None):
         if not credentials or credentials.scheme.lower() != "bearer":
             raise Fault(401, "auth")
-        with Session(self.engine) as db:
+        with Session(self.engine if connection is None else connection) as db:
             row = db.execute(
                 select(AuthSession, User)
                 .join(User, User.id == AuthSession.user_id)

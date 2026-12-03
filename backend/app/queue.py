@@ -409,7 +409,6 @@ class Queue:
             row.state = "queued"
             db.flush()
             result = self.view(db, row)
-            notify(db, QUEUE_READY)
             if kind == "recognition":
                 enqueue_commit_started_ms = self.now_ms()
         if kind == "recognition":
@@ -422,6 +421,7 @@ class Queue:
                 commit_started_ms=enqueue_commit_started_ms,
                 at_ms=self.now_ms(),
             )
+        notify(self.engine, QUEUE_READY)
         return result
 
     def _admit(self, db, kind, user_id, recent, *, locked):
@@ -1237,7 +1237,6 @@ class Queue:
             recognition = row.kind == "recognition"
             if recognition:
                 operation_id = row.operation_id
-                notify(db, RECOGNITION_DONE, operation_id)
                 finish_commit_started_ms = self.now_ms()
         if recognition:
             log_recognition_timing(
@@ -1249,6 +1248,7 @@ class Queue:
                 commit_started_ms=finish_commit_started_ms,
                 at_ms=self.now_ms(),
             )
+            notify(self.engine, RECOGNITION_DONE, operation_id)
             if self.recognition_committed is not None:
                 self.recognition_committed(operation_id)
         if anomaly_event is not None:
@@ -1257,8 +1257,10 @@ class Queue:
             outcome.update(finish_outcome)
         return True
 
-    def access_operation(self, operation_id, user_id, *, recognition_only=False):
-        with Session(self.engine) as db:
+    def access_operation(
+        self, operation_id, user_id, *, recognition_only=False, connection=None
+    ):
+        with Session(self.engine if connection is None else connection) as db:
             row = db.scalar(
                 select(AIRequest).where(
                     AIRequest.operation_id == operation_id, AIRequest.user_id == user_id

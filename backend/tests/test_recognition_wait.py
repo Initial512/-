@@ -1,7 +1,9 @@
-"""Exercise the operation endpoint with a real one-connection SQLite pool."""
+"""Exercise the operation endpoint with a real one-connection pool."""
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+import json
+import os
 from threading import Event
 from time import monotonic, sleep
 from uuid import uuid4
@@ -25,7 +27,24 @@ from test_s1_s6_queue import post_recognition
 
 
 @pytest.fixture
-def operation_env(tmp_path):
+def operation_env(tmp_path, request, monkeypatch):
+    if os.getenv("QINGSHI_AUTH_TEST_DATABASE", "").startswith("postgresql"):
+        monkeypatch.setenv("DB_POOL_SIZE", "1")
+        monkeypatch.setenv("DB_MAX_OVERFLOW", "0")
+        monkeypatch.setenv("REQUEST_BODY_TIMEOUT_SECONDS", "0.25")
+        postgres = request.getfixturevalue("env")
+        assert postgres.engine.pool.size() == 1
+        with postgres.client as client:
+            submitted, body = post_recognition(client, postgres.tokens)
+            assert submitted.status_code == 202
+            yield (
+                postgres.app,
+                client,
+                headers(postgres.tokens),
+                body["operation_id"],
+                submitted.json()["request_id"],
+            )
+        return
     marker = tmp_path / "dispatch-epoch"
     marker.write_text(str(uuid4()))
     cfg = Settings(
@@ -69,7 +88,7 @@ def test_wait_yields_connection_and_replies_when_worker_commits(operation_env):
     fake = FakeProvider()
 
     def observe(_conn, _cursor, statement, *_rest):
-        if "ai_requests.operation_id = ?" in statement:
+        if "ai_requests.operation_id = " in statement:
             pending_read.set()
 
     event.listen(app.state.engine, "after_cursor_execute", observe)
@@ -84,7 +103,7 @@ def test_wait_yields_connection_and_replies_when_worker_commits(operation_env):
             result = waiting.result(timeout=0.4)
             assert result.status_code == 200 and result.json()["state"] == "succeeded"
             print(
-                f"SQLite worker commit to waiting response within {1000 * (monotonic() - started):.1f} ms including Mock execution"
+                f"{app.state.engine.dialect.name} Worker start to response {(monotonic() - started) * 1000:.1f} ms"
             )
     finally:
         event.remove(app.state.engine, "after_cursor_execute", observe)
@@ -104,9 +123,9 @@ def test_wait_expires_then_plain_get_reads_same_operation(operation_env):
     app, client, auth, op, rid = operation_env
     path = "/v1/ai/operations/" + op
     start = monotonic()
-    waited = client.get(path + "?wait_ms=60", headers=auth)
+    waited = client.get(path + "?wait_ms=200", headers=auth)
     elapsed_ms = (monotonic() - start) * 1000
-    assert elapsed_ms >= 55
+    assert elapsed_ms >= 140
     assert waited.json()["state"] == "queued"
     assert waited.json()["request_id"] == rid
     assert Worker(app.state.queue, FakeProvider()).run_one()
@@ -117,7 +136,134 @@ def test_wait_expires_then_plain_get_reads_same_operation(operation_env):
     assert client.get(path + "?wait_ms=5000", headers=auth).json() == terminal
     assert monotonic() - started < 0.4
     assert client.get(path + "?wait_ms=5001", headers=auth).status_code == 422
-    print(f"SQLite 60 ms waiting window returned queued in {elapsed_ms:.1f} ms")
+    print(
+        f"{app.state.engine.dialect.name} 200 ms budget returned queued in {elapsed_ms:.1f} ms"
+    )
+
+
+def test_overlapping_clients_recheck_one_wait_and_plain_get_stays_available(
+    operation_env,
+):
+    app, client, auth, op, rid = operation_env
+    path = "/v1/ai/operations/" + op
+    first_read = Event()
+    reads = []
+
+    def observe(_conn, _cursor, statement, *_rest):
+        if "ai_requests.operation_id = " in statement:
+            reads.append(monotonic())
+            first_read.set()
+
+    event.listen(app.state.engine, "after_cursor_execute", observe)
+    try:
+        with TestClient(app) as other, ThreadPoolExecutor(max_workers=1) as thread:
+            waiting = thread.submit(client.get, path + "?wait_ms=3500", headers=auth)
+            assert first_read.wait(1)
+            started = monotonic()
+            duplicate = other.get(path + "?wait_ms=700", headers=auth)
+            elapsed = monotonic() - started
+            assert duplicate.status_code == 409
+            assert duplicate.json()["error"]["code"] == "operation_wait_in_progress"
+            assert elapsed < 0.4 and not waiting.done() and len(reads) == 1
+            queued = other.get(path, headers=auth)
+            assert queued.json()["state"] == "queued"
+            assert queued.json()["request_id"] == rid
+            assert len(reads) == 2
+            assert Worker(app.state.queue, FakeProvider()).run_one()
+            assert waiting.result(timeout=1).json()["state"] == "succeeded"
+            print(
+                f"second client got 409 in {elapsed * 1000:.1f} ms, then ordinary GET read original operation"
+            )
+    finally:
+        event.remove(app.state.engine, "after_cursor_execute", observe)
+
+
+def test_wait_slot_is_scoped_to_the_authenticated_account(env):  # noqa: F811
+    second = login(env.auth, register_ai(env.auth))
+    accepted, body = post_recognition(env.client, env.tokens)
+    other, _ = post_recognition(env.client, second, body)
+    assert accepted.status_code == other.status_code == 202
+    first_id = accepted.json()["request_id"]
+    second_id = other.json()["request_id"]
+    assert first_id != second_id
+    path = "/v1/ai/operations/" + body["operation_id"]
+    first_read = Event()
+
+    def observe(_conn, _cursor, statement, *_rest):
+        if "ai_requests.operation_id = " in statement:
+            first_read.set()
+
+    event.listen(env.engine, "after_cursor_execute", observe)
+    try:
+        with env.client, ThreadPoolExecutor(max_workers=1) as thread:
+            waiting = thread.submit(
+                env.client.get, path + "?wait_ms=2500", headers=headers(env.tokens)
+            )
+            assert first_read.wait(1)
+            distinct = env.client.get(path + "?wait_ms=150", headers=headers(second))
+            assert (
+                distinct.status_code == 200
+                and distinct.json()["request_id"] == second_id
+            )
+            assert not waiting.done()
+            assert Worker(env.queue, FakeProvider()).run_one()
+            assert Worker(env.queue, FakeProvider()).run_one()
+            assert waiting.result(timeout=1).json()["request_id"] == first_id
+    finally:
+        event.remove(env.engine, "after_cursor_execute", observe)
+
+
+@pytest.mark.parametrize("settled", [False, True])
+def test_wait_revalidates_session_before_reply(operation_env, settled):
+    app, client, auth, op, _ = operation_env
+    path = "/v1/ai/operations/" + op
+    pending_read = Event()
+
+    def observe(_conn, _cursor, statement, *_rest):
+        if "ai_requests.operation_id = " in statement:
+            pending_read.set()
+
+    event.listen(app.state.engine, "after_cursor_execute", observe)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as thread:
+            waiting = thread.submit(client.get, path + "?wait_ms=350", headers=auth)
+            assert pending_read.wait(1)
+            assert client.post("/v1/auth/logout", headers=auth).status_code == 204
+            if settled:
+                assert Worker(app.state.queue, FakeProvider()).run_one()
+            rejected = waiting.result(timeout=1)
+            assert rejected.status_code == 401 and "result" not in rejected.json()
+    finally:
+        event.remove(app.state.engine, "after_cursor_execute", observe)
+
+
+def start_asgi_get(app, path, auth, wait_ms):
+    incoming = asyncio.Queue()
+    incoming.put_nowait({"type": "http.request", "body": b"", "more_body": False})
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    request = asyncio.create_task(
+        app(
+            {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": path,
+                "query_string": f"wait_ms={wait_ms}".encode(),
+                "headers": [(b"authorization", auth["Authorization"].encode())],
+                "client": ("127.0.0.1", 1),
+                "server": ("local", 80),
+            },
+            incoming.get,
+            send,
+        )
+    )
+    return request, incoming, sent
 
 
 def test_http_disconnect_releases_wait_and_original_job_settles(operation_env):
@@ -127,38 +273,20 @@ def test_http_disconnect_releases_wait_and_original_job_settles(operation_env):
     async def disconnect_during_get():
         loop = asyncio.get_running_loop()
         checked = asyncio.Event()
-        messages = asyncio.Queue()
-        sent = []
-        messages.put_nowait({"type": "http.request", "body": b"", "more_body": False})
 
         def observe(_conn, _cursor, statement, *_rest):
-            if "ai_requests.operation_id = ?" in statement:
+            if "ai_requests.operation_id = " in statement:
                 loop.call_soon_threadsafe(checked.set)
-
-        async def send(message):
-            sent.append(message)
 
         event.listen(app.state.engine, "after_cursor_execute", observe)
         try:
-            request = asyncio.create_task(
-                app(
-                    {
-                        "type": "http",
-                        "asgi": {"version": "3.0"},
-                        "http_version": "1.1",
-                        "method": "GET",
-                        "scheme": "http",
-                        "path": path,
-                        "query_string": b"wait_ms=5000",
-                        "headers": [(b"authorization", auth["Authorization"].encode())],
-                        "client": ("127.0.0.1", 1),
-                        "server": ("local", 80),
-                    },
-                    messages.get,
-                    send,
-                )
-            )
+            request, messages, sent = start_asgi_get(app, path, auth, 5000)
             await asyncio.wait_for(checked.wait(), 1)
+            reconnect = await asyncio.to_thread(
+                client.get, path + "?wait_ms=140", headers=auth
+            )
+            assert reconnect.status_code == 409
+            assert not request.done()
             messages.put_nowait({"type": "http.disconnect"})
             await asyncio.wait_for(request, 0.4)
             assert sent[0]["status"] == 499
@@ -170,9 +298,98 @@ def test_http_disconnect_releases_wait_and_original_job_settles(operation_env):
     assert client.get(path, headers=auth).json()["state"] == "queued"
     fake = FakeProvider()
     assert Worker(app.state.queue, fake).run_one()
-    result = client.get(path, headers=auth).json()
+    result = client.get(path + "?wait_ms=600", headers=auth).json()
     assert result["state"] == "succeeded" and result["request_id"] == rid
     assert fake.calls == 1
+
+
+@pytest.mark.parametrize("cause", ["timeout", "disconnect"])
+@pytest.mark.parametrize("phase", ["auth_checkout", "poll_checkout", "status_read"])
+def test_wait_exits_before_contended_connection_returns(
+    operation_env, monkeypatch, phase, cause
+):
+    app, client, auth, op, rid = operation_env
+    path = "/v1/ai/operations/" + op
+    engine = app.state.engine
+    pool = engine.pool
+    release_read = Event()
+    reads = []
+
+    async def exercise():
+        loop = asyncio.get_running_loop()
+        pending_read, blocked = asyncio.Event(), asyncio.Event()
+        observe_contender = Event()
+        original = pool._do_get
+
+        def observe_checkout():
+            if observe_contender.is_set() and pool.checkedout() == 1:
+                loop.call_soon_threadsafe(blocked.set)
+            return original()
+
+        def observe_read(_conn, _cursor, statement, *_rest):
+            if "ai_requests.operation_id = " in statement:
+                reads.append(statement)
+                loop.call_soon_threadsafe(pending_read.set)
+                if phase == "status_read":
+                    loop.call_soon_threadsafe(blocked.set)
+                    assert release_read.wait(3)
+
+        monkeypatch.setattr(pool, "_do_get", observe_checkout)
+        event.listen(engine, "before_cursor_execute", observe_read)
+        held = None
+        request = None
+        try:
+            if phase == "auth_checkout":
+                held = engine.connect()
+                observe_contender.set()
+            wait_ms = 850 if phase == "poll_checkout" else 160
+            if cause == "disconnect":
+                wait_ms = 2500
+            started = monotonic()
+            request, incoming, sent = start_asgi_get(app, path, auth, wait_ms)
+            if phase == "poll_checkout":
+                await asyncio.wait_for(pending_read.wait(), 1)
+                held = await asyncio.to_thread(engine.connect)
+                observe_contender.set()
+            await asyncio.wait_for(blocked.wait(), 1)
+            stopped_waiting = monotonic()
+            if cause == "disconnect":
+                incoming.put_nowait({"type": "http.disconnect"})
+            done, _ = await asyncio.wait({request}, timeout=0.65)
+            assert request in done, (
+                f"{phase}: request still waiting for the held connection"
+            )
+            await request
+            assert pool.checkedout() == 1
+            assert sent[0]["status"] == (499 if cause == "disconnect" else 504)
+            if cause == "timeout":
+                assert (
+                    json.loads(sent[1]["body"])["error"]["code"]
+                    == "operation_wait_timeout"
+                )
+                assert (monotonic() - started) * 1000 >= wait_ms - 20
+            print(
+                f"{phase} {cause}: HTTP {sent[0]['status']} before check-in, {1000 * (monotonic() - stopped_waiting):.1f} ms after block"
+            )
+        finally:
+            release_read.set()
+            if held is not None:
+                held.close()
+            if request is not None:
+                await asyncio.wait_for(request, 3)
+            event.remove(engine, "before_cursor_execute", observe_read)
+
+    asyncio.run(exercise())
+    assert pool.checkedout() == 0
+    # A checkout abandoned by the HTTP request must not later issue a state read.
+    assert len(reads) == (0 if phase == "auth_checkout" else 1)
+    plain = client.get(path, headers=auth).json()
+    assert plain["request_id"] == rid and plain["state"] == "queued"
+    fake = FakeProvider()
+    assert Worker(app.state.queue, fake).run_one() and fake.calls == 1
+    # A new client can acquire the original operation's wait slot after exit.
+    result = client.get(path + "?wait_ms=600", headers=auth).json()
+    assert result["state"] == "succeeded" and result["request_id"] == rid
 
 
 def test_operation_wait_can_outlast_inbound_body_timeout(operation_env):

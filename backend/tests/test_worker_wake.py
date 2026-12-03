@@ -11,9 +11,11 @@ from sqlalchemy import event, func, select, text
 from sqlalchemy.orm import Session
 
 from app import queue as queue_module, worker as worker_module
-from app.db import AIAttempt, CostLedger
+from app.db import AIAttempt, AIRequest, AIResult, CostLedger
 from app.gateway_provider import FakeProvider
-from app.worker import run_workers
+from app.pg_notifications import RECOGNITION_DONE
+from app.queue import Queue
+from app.worker import Worker, run_workers
 from test_api import payload
 from test_auth import headers
 from test_queue import authenv, env, pg_only, reservation, status, submit  # noqa: F401
@@ -22,32 +24,111 @@ from test_s1_s6_queue import post_recognition
 CHANNEL = "qingshi_queue_ready"
 
 
+@pytest.mark.parametrize("failed_channel", [CHANNEL, RECOGNITION_DONE])
+def test_pg_notify_failure_does_not_undo_business_commit(env, failed_channel):  # noqa: F811
+    pg_only(env)
+    release_provider, pending_read = Event(), Event()
+    faults = []
+
+    class HeldProvider(FakeProvider):
+        def execute(self, kind, request):
+            assert release_provider.wait(3)
+            return super().execute(kind, request)
+
+    fake = HeldProvider()
+    # Use the Worker queue without the API process's local wake callback.
+    env.queue = Queue(env.engine, env.queue.cfg, env.queue.clock)
+
+    def reject_notify(_conn, _cursor, statement, parameters, *_rest):
+        if "pg_notify" in statement and parameters.get("channel") == failed_channel:
+            faults.append(failed_channel)
+            # PostgreSQL rejects this payload and aborts the sending transaction.
+            return statement, parameters | {"payload": "x" * 8_000}
+        return statement, parameters
+
+    def observe(_conn, _cursor, statement, *_rest):
+        if "ai_requests.operation_id = " in statement:
+            pending_read.set()
+
+    event.listen(env.engine, "before_cursor_execute", reject_notify, retval=True)
+    event.listen(env.engine, "after_cursor_execute", observe)
+    try:
+        with (
+            env.client,
+            workers_running(env, fake),
+            ThreadPoolExecutor(max_workers=1) as thread,
+        ):
+            until(lambda: listener_pid(env))
+            started = monotonic()
+            try:
+                accepted, body = post_recognition(env.client, env.tokens)
+                assert accepted.status_code == 202, accepted.text
+                request_id = accepted.json()["request_id"]
+                path = "/v1/ai/operations/" + body["operation_id"]
+                waiting = thread.submit(
+                    env.client.get, path + "?wait_ms=2500", headers=headers(env.tokens)
+                )
+                assert pending_read.wait(1)
+                pending_at = monotonic()
+            finally:
+                release_provider.set()
+            result = waiting.result(timeout=2).json()
+            assert result["state"] == "succeeded" and result["request_id"] == request_id
+            if failed_channel == RECOGNITION_DONE:
+                waited = monotonic() - pending_at
+                assert 0.4 <= waited < 1.5
+                print(
+                    f"failed settlement notification: held GET used {waited * 1000:.1f} ms polling fallback"
+                )
+            replay, _ = post_recognition(env.client, env.tokens, body)
+            assert (
+                replay.status_code == 202 and replay.json()["request_id"] == request_id
+            )
+            assert env.client.get(path, headers=headers(env.tokens)).json() == result
+            print(
+                f"{failed_channel} failed: HTTP 202 and one result in {(monotonic() - started) * 1000:.1f} ms"
+            )
+    finally:
+        event.remove(env.engine, "before_cursor_execute", reject_notify)
+        event.remove(env.engine, "after_cursor_execute", observe)
+    assert faults == [failed_channel]
+    assert_one_dispatch(env, request_id, fake)
+    with Session(env.engine) as db:
+        assert db.scalar(select(func.count()).select_from(AIRequest)) == 1
+        assert db.scalar(select(func.count()).select_from(AIResult)) == 1
+
+
 @pytest.mark.parametrize("rollback", [False, True])
 def test_pg_enqueue_signal_obeys_commit_and_rollback(env, rollback):  # noqa: F811
     pg_only(env)
     args, options = env.engine.dialect.create_connect_args(env.engine.url)
-    notified_inside_transaction = Event()
+    committing = Event()
     release = Event()
     body = payload()
     path = "/v1/ai/operations/" + body["operation_id"]
 
-    def hold(_conn, _cursor, statement, parameters, *_rest):
-        if "pg_notify" in statement and parameters.get("channel") == CHANNEL:
-            notified_inside_transaction.set()
+    def hold(session):
+        if any(
+            isinstance(row, AIRequest)
+            and row.operation_id == body["operation_id"]
+            and row.state == "queued"
+            for row in session.identity_map.values()
+        ):
+            committing.set()
             assert release.wait(3)
             if rollback:
                 raise RuntimeError("synthetic enqueue rollback")
 
     with psycopg.connect(*args, **options, autocommit=True) as observer:
         observer.execute("LISTEN qingshi_queue_ready")
-        event.listen(env.engine, "after_cursor_execute", hold)
+        event.listen(Session, "before_commit", hold)
         try:
             with ThreadPoolExecutor(max_workers=1) as threads:
                 response = threads.submit(
                     post_recognition, env.client, env.tokens, body
                 )
                 try:
-                    assert notified_inside_transaction.wait(1)
+                    assert committing.wait(1)
                     assert list(observer.notifies(timeout=0.06)) == []
                     assert (
                         env.client.get(path, headers=headers(env.tokens)).status_code
@@ -64,13 +145,15 @@ def test_pg_enqueue_signal_obeys_commit_and_rollback(env, rollback):  # noqa: F8
                     accepted, _ = response.result(timeout=2)
                     assert accepted.status_code == 202
         finally:
-            event.remove(env.engine, "after_cursor_execute", hold)
+            event.remove(Session, "before_commit", hold)
 
         notices = list(observer.notifies(timeout=0.2, stop_after=1))
         if rollback:
             assert notices == []
             assert env.client.get(path, headers=headers(env.tokens)).status_code == 404
             assert env.queue.work_flags() == (False, False)
+            with Session(env.engine) as db:
+                assert db.scalar(select(func.count()).select_from(CostLedger)) == 0
             print("rollback: no queue row or notification")
         else:
             assert [notice.channel for notice in notices] == [CHANNEL]
@@ -80,6 +163,67 @@ def test_pg_enqueue_signal_obeys_commit_and_rollback(env, rollback):  # noqa: F8
             assert replay.json()["request_id"] == queued["request_id"]
             assert list(observer.notifies(timeout=0.06)) == []
             print("commit: one notice after commit, no notice on replay")
+
+
+@pytest.mark.parametrize("rollback", [False, True])
+def test_pg_settlement_signal_obeys_commit_and_rollback(env, rollback):  # noqa: F811
+    pg_only(env)
+    accepted, body = post_recognition(env.client, env.tokens)
+    assert accepted.status_code == 202
+    request_id = accepted.json()["request_id"]
+    committing, release = Event(), Event()
+    fake = FakeProvider()
+    args, options = env.engine.dialect.create_connect_args(env.engine.url)
+
+    def hold(session):
+        if any(
+            isinstance(row, AIRequest)
+            and row.id == request_id
+            and row.state == "succeeded"
+            for row in session.identity_map.values()
+        ):
+            committing.set()
+            assert release.wait(3)
+            if rollback:
+                raise RuntimeError("synthetic settlement rollback")
+
+    with psycopg.connect(*args, **options, autocommit=True) as observer:
+        observer.execute("LISTEN qingshi_recognition_done")
+        event.listen(Session, "before_commit", hold)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as threads:
+                worker = threads.submit(Worker(env.queue, fake).run_one)
+                try:
+                    assert committing.wait(1)
+                    assert status(env, request_id).json()["state"] == "dispatching"
+                    assert list(observer.notifies(timeout=0.06)) == []
+                finally:
+                    release.set()
+                if rollback:
+                    with pytest.raises(
+                        RuntimeError, match="synthetic settlement rollback"
+                    ):
+                        worker.result(timeout=2)
+                else:
+                    assert worker.result(timeout=2)
+        finally:
+            event.remove(Session, "before_commit", hold)
+        notices = list(observer.notifies(timeout=0.2, stop_after=1))
+    if rollback:
+        assert status(env, request_id).json()["state"] == "dispatching"
+        assert reservation(env, request_id)[0] == "held"
+        with Session(env.engine) as db:
+            assert db.get(AIResult, request_id) is None
+            assert set(db.scalars(select(CostLedger.event))) == {"reserve"}
+        assert notices == []
+        print(
+            "settlement rollback: dispatch record retained, no result or notification"
+        )
+    else:
+        assert [(notice.channel, notice.payload) for notice in notices] == [
+            (RECOGNITION_DONE, body["operation_id"])
+        ]
+        assert_one_dispatch(env, request_id, fake)
 
 
 def until(predicate, timeout=3):
@@ -182,11 +326,11 @@ def test_pg_worker_polls_in_500ms_when_enqueue_notice_is_lost(env, monkeypatch):
     send = queue_module.notify
     dropped = Event()
 
-    def lose_enqueue_notice(db, channel, payload=""):
+    def lose_enqueue_notice(engine, channel, payload=""):
         if channel == CHANNEL:
             dropped.set()
         else:
-            send(db, channel, payload)
+            send(engine, channel, payload)
 
     monkeypatch.setattr(queue_module, "notify", lose_enqueue_notice)
     probe = env.queue.work_flags
