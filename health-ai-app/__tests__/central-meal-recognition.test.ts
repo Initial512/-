@@ -20,8 +20,10 @@ const bento = {
 
 const v2Bento = {
   format: 'central-meal-v2', meal_name: '鸡肉便当', dishes: ['米饭', '鸡肉', '西兰花'],
-  analysis: '米饭、主菜和蔬菜分区摆放在同一个餐盒里。', grams: 440, kcal: 560, carbs_g: 72, fat_g: 16, protein_g: 32,
+  grams: 440, kcal: 560, carbs_g: 72, fat_g: 16, protein_g: 32,
 };
+
+const olderV2Bento = { ...v2Bento, analysis: '米饭、主菜和蔬菜分区摆放在同一个餐盒里。' };
 
 const composite = {
   format: 'central-meal-v1', meal_name: '番茄炒蛋', dishes: [], ingredients: ['番茄', '鸡蛋'],
@@ -43,33 +45,44 @@ async function recognize(context: TestContext, response: unknown) {
   return { ...meal, env, editing };
 }
 
-test('central meal v2 reads the provider analysis from one recognition without changing the nutrition total', async context => {
-  const { mealId, photoId, env, editing } = await recognize(context, v2Bento);
-  const { meal, record } = await editing.readRecordView(mealId);
-  const labels = recognitionFromRow(record)?.central_meal;
-  assert.deepEqual(labels, { dishes: v2Bento.dishes, analysis: v2Bento.analysis });
-  assert.equal(labels?.analysis, v2Bento.analysis);
-  assert.deepEqual(meal?.names, ['鸡肉便当']);
-  assert.equal(meal?.nutrition?.kcal, 560);
-  await editing.updatePhotoIntake({ mealId, photoId: photoId!, ratio: 0.25 });
-  assert.equal((await loadDashboard(env.deps.db, env.clock.t, env.deps.tzOffsetMin())).total?.kcal, 140);
-  assert.equal(env.calls.length, 1);
-});
+for (const wire of [v2Bento, olderV2Bento]) {
+  const variant = 'analysis' in wire ? 'older response' : 'new response';
+  test(`central meal v2 records dishes and nutrition without analysis in the view (${variant})`, async context => {
+    const { mealId, photoId, jobId, env, editing } = await recognize(context, wire);
+    const { meal, record } = await editing.readRecordView(mealId);
+    const recognition = recognitionFromRow(record);
+    assert.deepEqual(recognition?.central_meal, { dishes: v2Bento.dishes });
+    assert.deepEqual(meal?.names, ['鸡肉便当']);
+    assert.equal(recognition?.food_items.length, 1);
+    assert.equal(recognition?.food_items[0]?.estimated_portion_g, 440);
+    assert.deepEqual(meal?.nutrition, { kcal: 560, low: 560, high: 560, carbs: 72, fat: 16, protein: 32 });
+    const stored = await env.deps.db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [jobId!]);
+    assert.equal(JSON.parse(stored!.result_json).raw_response, JSON.stringify(wire));
+    if ('analysis' in wire) {
+      const previous = { ...JSON.parse(stored!.result_json), central_meal: { dishes: wire.dishes, analysis: wire.analysis } };
+      await env.deps.db.runAsync('UPDATE ai_jobs SET result_json=? WHERE id=?', [JSON.stringify(previous), jobId!]);
+      const historical = await editing.readRecordView(mealId);
+      assert.deepEqual(recognitionFromRow(historical.record)?.central_meal, { dishes: v2Bento.dishes });
+      assert.deepEqual(historical.meal?.nutrition, meal?.nutrition);
+    }
+    await editing.updatePhotoIntake({ mealId, photoId: photoId!, ratio: 0.25 });
+    assert.equal((await loadDashboard(env.deps.db, env.clock.t, env.deps.tzOffsetMin())).total?.kcal, 140);
+    assert.equal(env.calls.length, 1);
+  });
+}
 
-test('central meal v2 validates a directly returned sentence and keeps the no-meal contract', async context => {
-  const { analysis, ...withoutAnalysis } = v2Bento;
-  assert.equal(parseCentralMealRecognition(JSON.stringify(withoutAnalysis)).ok, false);
-  for (const invalid of ['', '   ', 'Rice with vegetables.', '有米饭。菜在右边。', '左边米饭\n右边主菜',
-    '左側是米飯. 右側是雞肉.', '左侧是米饭．右侧是鸡肉。']) {
-    assert.equal(parseCentralMealRecognition(JSON.stringify({ ...v2Bento, analysis: invalid })).ok, false);
+test('central meal v2 requires dishes and nutrition and keeps the no-meal contract', async context => {
+  assert.equal(parseCentralMealRecognition(JSON.stringify(v2Bento)).ok, true);
+  for (const field of ['dishes', 'grams', 'kcal', 'carbs_g', 'fat_g', 'protein_g']) {
+    assert.equal(parseCentralMealRecognition(JSON.stringify({ ...v2Bento, [field]: undefined })).ok, false, field);
   }
   assert.equal(parseCentralMealRecognition(JSON.stringify({ ...v2Bento, ingredients: [] })).ok, false);
-  assert.equal(parseCentralMealRecognition(JSON.stringify({ ...v2Bento, analysis: '两格主食约占餐盒的1.5格。' })).ok, true);
+  assert.equal(parseCentralMealRecognition(JSON.stringify({ ...v2Bento, notes: [] })).ok, false);
   assert.equal(parseCentralMealRecognition(JSON.stringify({ ...v2Bento, kcal: 1200 })).ok, false);
   assert.equal(parseCentralMealRecognition(JSON.stringify({ ...bento, ingredients: undefined })).ok, false);
-  const single = { ...v2Bento, meal_name: '牛肉面', dishes: [], analysis: '薄肉片铺在一整碗面条上。' };
+  const single = { ...v2Bento, meal_name: '牛肉面', dishes: [] };
   const { mealId, editing } = await recognize(context, single);
-  assert.deepEqual(recognitionFromRow(await editing.readRecord(mealId))?.central_meal, { dishes: [], analysis: single.analysis });
+  assert.deepEqual(recognitionFromRow(await editing.readRecord(mealId))?.central_meal, { dishes: [] });
   for (const unreliable_image of [false, true]) {
     const noMeal = { format: 'central-meal-v2', meal_name: null, unreliable_image };
     const parsed = parseCentralMealRecognition(JSON.stringify(noMeal));
@@ -77,7 +90,7 @@ test('central meal v2 validates a directly returned sentence and keeps the no-me
     assert.equal(parsed.value.unreliable_image, unreliable_image);
     assert.equal(parsed.value.food_items.length, 0);
     assert.equal(parsed.value.central_meal, undefined);
-    assert.equal(parseCentralMealRecognition(JSON.stringify({ ...noMeal, analysis })).ok, false);
+    assert.equal(parseCentralMealRecognition(JSON.stringify({ ...noMeal, analysis: olderV2Bento.analysis })).ok, false);
   }
 });
 
@@ -146,7 +159,7 @@ for (const legacy of [false, true]) {
     const outgoing = await source.deps.db.getFirstAsync<{ payload_json: string }>(
       "SELECT payload_json FROM sync_outbox WHERE entity_type='meal' AND entity_id=?", [mealId]);
     assert.ok(outgoing?.payload_json);
-    assert.doesNotMatch(outgoing.payload_json, /"(?:raw_response|raw_ai_response|raw_content_excerpt|result_json|food_items|format)"/);
+    assert.doesNotMatch(outgoing.payload_json, /"(?:raw_response|raw_ai_response|raw_content_excerpt|result_json|food_items|format|analysis)"/);
     const payload = JSON.parse(outgoing.payload_json);
     const [job] = payload.sources;
     assert.deepEqual([job.id, job.photo_id], [jobId, photoId]);
@@ -236,7 +249,7 @@ for (const wire of [bento, v2Bento]) test(`a synced central quarter serving keep
   assert.equal(await apply(first), true);
   const before = await read();
   assert.deepEqual(before, { mealNames: ['鸡肉便当'], mealKcal: 140, dayKcal: 140, estimatedGrams: 440,
-    labels: 'analysis' in wire ? { dishes: wire.dishes, analysis: wire.analysis } : { dishes: wire.dishes, ingredients: wire.ingredients } });
+    labels: 'ingredients' in wire ? { dishes: wire.dishes, ingredients: wire.ingredients } : { dishes: wire.dishes } });
 
   const deletedPhoto = structuredClone(first.payload) as {
     photos: { id: string; status: string }[];
@@ -274,7 +287,7 @@ for (const wire of [bento, v2Bento]) test(`a synced central quarter serving keep
     assert.equal(await applyRemoteRecord(tx, latest, source.clock.t, true), true);
   }));
   assert.equal(await readStoredOrigin(), originalResult, 'the original device retains its local recognition');
-  if ('analysis' in wire) {
+  if (wire.format === v2Bento.format) {
     const localRead = await editing.readRecord(mealId);
     assert.equal(recognitionFromRow(localRead)?.central_meal, undefined, 'deleted original photo retires its v2 details on the read path');
     assert.equal(JSON.parse(originalResult).raw_response, JSON.stringify(wire));
@@ -285,7 +298,7 @@ for (const wire of [bento, v2Bento]) test(`a synced central quarter serving keep
   const originSource = originOutbox.sources.find((item: { id: string }) => item.id === jobId);
   assert.ok(originSource);
   assert.equal(Object.hasOwn(originSource, 'central_meal'), false, 'a retained original recognition cannot export deleted-photo labels');
-  if ('analysis' in wire) {
+  if (wire.format === v2Bento.format) {
     await cancelMeal(source.deps.db, mealId, ++source.clock.t);
     assert.equal(JSON.parse((await readStoredOrigin())!).raw_response, undefined);
   }

@@ -244,21 +244,12 @@ def preserve_central_meal_sources(meal_id, before, after):
         data = row.get("central_meal")
         if not isinstance(data, dict) or type(data.get("grams")) not in (int, float):
             continue
-        if "analysis" in data:
-            if (
-                "ingredients" in data
-                or not isinstance(data["analysis"], str)
-                or not data["analysis"].strip()
-            ):
-                continue
-            detail_fields = ("dishes", "analysis", "grams")
-            names = (data.get("dishes"),)
-        else:
-            detail_fields = ("dishes", "ingredients", "grams")
-            names = (data.get("dishes"), data.get("ingredients"))
+        if "ingredients" in data and "analysis" in data:
+            continue
+        name_fields = ("dishes", "ingredients") if "ingredients" in data else ("dishes",)
         if not all(
             isinstance(items, list) and all(isinstance(name, str) for name in items)
-            for items in names
+            for items in (data.get(field) for field in name_fields)
         ):
             continue
         if not all(
@@ -271,7 +262,7 @@ def preserve_central_meal_sources(meal_id, before, after):
             "photo_id": row["photo_id"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
-            "central_meal": {key: data[key] for key in detail_fields},
+            "central_meal": {key: data[key] for key in (*name_fields, "grams")},
         }
 
     merged = []

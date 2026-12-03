@@ -23,10 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "health-ai-app"
 LEGACY_SHA = "88635bc331afbf50758fc653a68844dea89d89c9"
 NAMES = {"dishes": ["米饭", "鸡肉", "西兰花"], "ingredients": ["鸡肉", "西兰花"]}
-V2_DETAILS = {
-    "dishes": NAMES["dishes"],
-    "analysis": "米饭、主菜和蔬菜分区摆放在同一个餐盒里。",
-}
+V2_DETAILS = {"dishes": NAMES["dishes"]}
 
 
 @pytest.fixture
@@ -142,21 +139,28 @@ def accept(server, sync_operation, device):
 
 
 @pytest.mark.parametrize("stale", [False, True], ids=["linear", "compatible-stale"])
-@pytest.mark.parametrize("version", ["v1", "v2"])
+@pytest.mark.parametrize("version", ["v1", "v2", "historical-v2"])
 def test_old_client_quarter_serving_keeps_names_on_a_fresh_device(
     isolated_sync, tmp_path, stale, version
 ):
     legacy_checkout = checkout_legacy_client(tmp_path)
     server = isolated_sync
     assert consent(server, device="seed").status_code == 200
-    seed = run_device("seed-v2" if version == "v2" else "seed", server.user)
-    details = V2_DETAILS if version == "v2" else NAMES
+    seed = run_device("seed" if version == "v1" else "seed-v2", server.user)
+    details = NAMES if version == "v1" else V2_DETAILS
     assert seed["whole"]["kcal"] == 560
     assert seed["half"]["kcal"] == 280
     assert seed["half"]["labels"] == details
+    if version == "historical-v2":
+        [source] = seed["operation"]["payload"]["sources"]
+        source["central_meal"]["analysis"] = "米饭、主菜和蔬菜分区摆放在同一个餐盒里。"
     assert accept(server, seed["operation"], "seed") == 1
 
     first = latest(server, "legacy")
+    if version == "historical-v2":
+        historical = run_device("restore", server.user, records=[first])
+        assert historical["first"]["labels"] == V2_DETAILS
+        assert historical["first"]["kcal"] == historical["first"]["dayKcal"] == 280
     legacy = run_device("legacy", server.user, legacy_checkout, [first])
     assert legacy["half"]["kcal"] == 280
     assert legacy["half"]["labels"] is None
@@ -194,7 +198,10 @@ def test_old_client_quarter_serving_keeps_names_on_a_fresh_device(
         )
     )
     assert second["revision"] == revision
-    assert second["payload"]["sources"] == first["payload"]["sources"]
+    expected_sources = deepcopy(first["payload"]["sources"])
+    if version == "historical-v2":
+        del expected_sources[0]["central_meal"]["analysis"]
+    assert second["payload"]["sources"] == expected_sources
     if stale:
         assert second["payload"]["meal"]["meal_type"] == "晚餐"
     assert not {

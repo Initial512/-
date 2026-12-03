@@ -305,7 +305,6 @@ def test_candidate_worker_sends_v2_prompt_once(
             "format": "central-meal-v2",
             "meal_name": "鸡肉便当",
             "dishes": ["米饭", "鸡肉", "西兰花"],
-            "analysis": "米饭、主菜和蔬菜分区摆放在同一个餐盒里。",
             "grams": 440,
             "kcal": 560,
             "carbs_g": 72,
@@ -338,8 +337,9 @@ def test_candidate_worker_sends_v2_prompt_once(
     [(method, path, sent, _)] = conn.sent
     assert (method, path) == ("POST", "/chat/completions")
     request = json.loads(sent)
-    expected = "065f7f3537604fbd7efa04560ab655e4597397c4c28576d4ee53bbe25fd36ed4"
+    expected = "b518191b649a7694034eadd4fee95270853945ccd28d06323256752d883d5a24"
     assert digest(request["messages"][0]["content"].encode("utf-8")) == expected
+    assert "analysis" not in request["messages"][0]["content"]
     assert request["messages"][1]["content"][1]["image_url"]["url"] == (
         "data:image/jpeg;base64," + body["image"]["base64"]
     )

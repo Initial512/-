@@ -254,6 +254,7 @@ async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions
   }
 
   const recognition = parsed.value;
+  const centralMeal = recognition.central_meal;
   if (recognition.food_items.some((food) => food.kcal === null || food.protein_g === null || food.fat_g === null || food.carbs_g === null)) {
     return fail(deps, job, 'response_parse', '识别结果缺少每项食物的营养估算', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
@@ -285,8 +286,8 @@ async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
       latencyMs: res.latencyMs,
-      resultJson: JSON.stringify(recognition.central_meal?.analysis === undefined
-        ? recognition : { ...recognition, raw_response: res.content }),
+      resultJson: JSON.stringify(centralMeal && centralMeal.ingredients === undefined
+        ? { ...recognition, raw_response: res.content } : recognition),
       autoApply: !!opts.targetJobId || !!deps.visionGateway,
     });
   } catch {

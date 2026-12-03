@@ -36,28 +36,25 @@
 
 开始前核对专用 DeepSeek 账户可用，余额 ¥3.79，实验 3 个名额未使用。按单图 8,192 规划输入 token 和 2,048 最大输出 token，使用峰时价估计 ¥0.098304。沿用 ¥2.20 单次预留和 ¥6.60 总预留上限，逐次复核余额后发送。按本轮实际返回的 token 和峰时价估算 ¥0.00771096，未结算预留为 ¥0，余额接口收尾仍为 ¥3.79。独立应用队列保持 `administrator_stop`，入队、派发尝试和额度消耗计数前后各为 58。[隔离预检](evidence/isolated-preflight.log) · [收尾快照](evidence/isolated-live.log) · [DeepSeek 定价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
 
-## 复核命令
+## 历史离线复跑
 
-从候选工作树根目录离线执行。以下命令重建冻结请求摘要、重放新旧原始响应并复算结构校验和耗时。复算读取上一轮的实际请求日志和原始回包，相关参考文件随交付归档。[参考文件校验](evidence/replay-dependencies.sha256) · [隔离脚本](isolated.sh) · [运行器](retest.py)
+复跑固定到完整提交 `a26a7b2687ab1dfa24bc59640657b857933a9bf5`。从工作树根目录用 Node 24 执行。入口创建临时干净检出，从该提交读取 `summarize.mjs`、历史客户端解析器和归档输入。两次复算均启用该提交的外部网络保护。[离线入口](../../../../docs/performance/replay-central-meal-v2-independent-dishes.sh)
 
 ```sh
-set -e
-set -o pipefail
-parent=health-ai-app/artifacts/vision-ab-live-food100-2026-12-02
-archive="$parent/central-meal-v2-independent-dishes-2026-12-03"
-prior="$parent/central-meal-v2-focused-retest-2026-12-03"
-reference="$parent/central-meal-v2-2026-12-03"
-backend_python=/Users/initial512/Desktop/AI健康APP/backend/.venv/bin/python
-guard=./health-ai-app/__tests__/helpers/externalNetworkGuard.cjs
-export PYTHONPATH="$PWD/backend:$PWD/backend/tests" PYTHONDONTWRITEBYTECODE=1
-
-"$backend_python" "$archive/retest.py" plan --reference "$reference" --prior "$prior" | cmp - "$archive/plan.json"
-node --import "$guard" --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$archive/summarize.mjs" --prior-only | cmp - "$archive/evidence/prior-validation.json"
-node --import "$guard" --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$archive/summarize.mjs" | cmp - "$archive/evidence/comparison.json"
-node --import "$guard" --test --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
-  health-ai-app/__tests__/central-meal-recognition.test.ts health-ai-app/__tests__/recognition-contract.test.ts
-/bin/bash "$archive/evidence/backend-repository-17.command.sh"
-shasum -a 256 -c "$archive/evidence/replay-dependencies.sha256"
-git diff --check
-(cd "$archive" && shasum -a 256 -c SHA256SUMS)
+bash docs/performance/replay-central-meal-v2-independent-dishes.sh
 ```
+
+### 逐字节复算结果
+
+| 运行方式 | 原归档输出 | `cmp` 退出码 |
+| --- | --- | ---: |
+| `--prior-only` | `prior-validation.json` | 0 |
+| 完整复算 | `comparison.json` | 0 |
+
+三张冻结样本的上轮、本轮内容判定均复现。CN-015 与 CN-027 从未达标到达标，HD-009 两轮均达标。[上轮汇总](evidence/prior-validation.json) · [完整汇总](evidence/comparison.json)
+
+### 餐具负控
+
+在临时副本中只将两条已通过回包的 `analysis` 替换成更早实测的原句，再走同一历史复算脚本和客户端校验。CN-015 的原句包含「白勺」，HD-009 的原句包含「刀叉」，两条的 `omitsUtensils` 均为 `false`，客户端校验均通过。CN-027 的对照保持达标。
+
+复跑前后，临时检出和工作树中的冻结上传 JPEG、Provider 回包、计时日志均通过 SHA-256 校验。本地另核对了三张原尺寸图片，摘要与冻结清单一致。原尺寸图片来自兼容性验收归档，离线复算读取固定提交中的上传 JPEG。[冻结清单](inputs/frozen-manifest.json) · [归档校验和](SHA256SUMS) · [引用文件校验和](evidence/replay-dependencies.sha256)

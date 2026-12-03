@@ -26,7 +26,6 @@ V2_MEAL = {
     "format": V2,
     "meal_name": "鸡肉便当",
     "dishes": ["米饭", "鸡肉", "西兰花"],
-    "analysis": "米饭、主菜和蔬菜分区摆放在同一个餐盒里。",
     "grams": 440,
     "kcal": 560,
     "carbs_g": 72,
@@ -116,6 +115,30 @@ def test_recognition_keeps_enqueue_choice_through_lease_recovery(
     content = json.loads(terminal["result"]["content"])
     assert content == V2_MEAL if uses_v2 else content["food_items"] == []
     assert post(env, body, capability).json() == terminal
+
+
+def test_v2_removes_legacy_analysis_from_polling_and_keeps_raw_provider_response(
+    env,  # noqa: F811
+    tmp_path,
+):
+    enable_vault(env, tmp_path)
+    body = payload()
+    ack = post(env, body, V2)
+    assert ack.status_code == 202
+    rid = ack.json()["request_id"]
+    upstream = V2_MEAL | {"analysis": "米饭和菜分区摆放。"}
+    adapter, connection = fake_upstream(env, tmp_path, upstream)
+    worker = Worker(env.queue, adapter)
+    assert worker.run_one()
+    assert not worker.run_one()
+    assert len(connection.sent) == 1
+    terminal = poll(env, body)
+    assert terminal["request_id"] == rid and terminal["state"] == "succeeded"
+    assert json.loads(terminal["result"]["content"]) == V2_MEAL
+    with Session(env.engine) as db:
+        diagnostic = db.get(AIResult, rid)
+        raw = env.queue.vault.open(diagnostic.raw_response, rid + ":raw")
+        assert json.loads(raw["choices"][0]["message"]["content"]) == upstream
 
 
 @pytest.mark.parametrize("capability, provider_content", [(None, V2_MEAL), (V2, None)])
@@ -308,11 +331,7 @@ def test_managed_recognition_clients_submit_poll_and_write_nutrition(
     assert json.loads(terminal["result"]["content"]) == selected
     assert local["completed"] == local["items"] == 1
     assert local["kcal"] == local["dayKcal"] == (560 if uses_v2 else 195)
-    assert local["centralMeal"] == (
-        {"dishes": V2_MEAL["dishes"], "analysis": V2_MEAL["analysis"]}
-        if uses_v2
-        else None
-    )
+    assert local["centralMeal"] == ({"dishes": V2_MEAL["dishes"]} if uses_v2 else None)
     print(
         json.dumps(
             {

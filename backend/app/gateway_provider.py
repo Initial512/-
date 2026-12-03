@@ -190,6 +190,12 @@ def response_result(raw, *, recognition_format=None):
                 or {"food_items", "ingredients"} & parsed.keys()
             ):
                 return None, "response_parse"
+            if "analysis" in parsed:
+                # Older pinned prompts can still return analysis. The raw result keeps it.
+                del parsed["analysis"]
+                result["content"] = json.dumps(
+                    parsed, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+                )
         elif recognition_format == "food_items" and (
             not isinstance(parsed.get("food_items"), list)
             or parsed.get("format") in ("central-meal-v1", CENTRAL_MEAL_V2)

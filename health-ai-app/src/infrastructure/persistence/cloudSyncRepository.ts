@@ -417,12 +417,11 @@ function restoreCentralMealSource(source: Row, foods: Row[], revision: number): 
   if (source.central_meal == null) return null;
   const metadata = object(source.central_meal);
   const details = centralMealDetails(metadata);
-  if (!details) throw new Error(Object.hasOwn(metadata, 'analysis')
-    ? '远端中央主餐的菜品名称或分析无效' : '远端中央主餐的菜品或食材名称列表无效');
+  if (!details) throw new Error('远端中央主餐的菜品或食材名称列表无效');
   const food = centralSourceFood(foods, source, revision);
   if (!food) throw new Error('远端中央主餐与有效食物的任务或照片来源不一致');
   const result = restoreCentralMealRecognition({
-    format: details.analysis === undefined ? CENTRAL_MEAL_V1_FORMAT : CENTRAL_MEAL_V2_FORMAT,
+    format: details.ingredients === undefined ? CENTRAL_MEAL_V2_FORMAT : CENTRAL_MEAL_V1_FORMAT,
     meal_name: food.display_name, ...details, grams: metadata.grams,
     kcal: food.kcal_est, protein_g: food.protein_g, fat_g: food.fat_g, carbs_g: food.carbs_g,
   });

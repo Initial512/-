@@ -46,10 +46,7 @@ export interface FoodRecognition {
   central_meal?: CentralMealDetails;
 }
 
-type CentralMealDetails = { dishes: string[] } & (
-  | { ingredients: string[]; analysis?: never }
-  | { analysis: string; ingredients?: never }
-);
+type CentralMealDetails = { dishes: string[]; ingredients?: string[] };
 
 export const CENTRAL_MEAL_V1_FORMAT = 'central-meal-v1';
 export const CENTRAL_MEAL_V2_FORMAT = 'central-meal-v2';
@@ -144,21 +141,15 @@ function strList(v: unknown, path: string): string[] {
 export function centralMealDetails(raw: unknown): CentralMealDetails | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const details = raw as Record<string, unknown>;
-  const { dishes, ingredients, analysis } = details;
+  const { dishes, ingredients } = details;
   const names = (value: unknown): value is string[] => Array.isArray(value) && value.length <= MAX_LIST
     && value.every(name => typeof name === 'string' && name.trim().length > 0 && name.trim().length <= MAX_STR
       && !name.includes('\0') && !name.trimStart().startsWith('data:image/'));
   if (!names(dishes)) return undefined;
   const trimmedDishes = dishes.map(name => name.trim());
-  if (Object.hasOwn(details, 'analysis')) {
-    if (Object.hasOwn(details, 'ingredients') || typeof analysis !== 'string') return undefined;
-    const sentence = analysis.trim();
-    const sentenceBody = sentence.replace(/(\d)[.．](?=\d)/gu, '$1').slice(0, -1);
-    if (sentence.length > MAX_STR || sentence.startsWith('data:image/') || !/\p{Script=Han}/u.test(sentence)
-      || /[\r\n\u2028\u2029]/u.test(analysis) || analysis.includes('\0') || /[。．.！？!?]/u.test(sentenceBody)) return undefined;
-    return { dishes: trimmedDishes, analysis: sentence };
-  }
-  if (!names(ingredients)) return undefined;
+  // Historical v2 responses can carry analysis. Only names enter the snapshot.
+  if (!Object.hasOwn(details, 'ingredients')) return { dishes: trimmedDishes };
+  if (Object.hasOwn(details, 'analysis') || !names(ingredients)) return undefined;
   return { dishes: trimmedDishes, ingredients: ingredients.map(name => name.trim()) };
 }
 
@@ -180,18 +171,18 @@ function validateCentralMeal(raw: unknown, checkEnergy: boolean): ParseResult {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('$', '应为对象');
     const o = raw as Record<string, unknown>;
     if (!isCentralMealFormat(o.format)) fail('$.format', '不支持的中央主餐格式');
-    const detailField = o.format === CENTRAL_MEAL_V2_FORMAT ? 'analysis' : 'ingredients';
+    const v2 = o.format === CENTRAL_MEAL_V2_FORMAT;
     const noMeal = o.meal_name === null;
-    const allowed = noMeal ? NO_CENTRAL_MEAL_FIELDS : [...CENTRAL_MEAL_FIELDS, detailField];
+    const allowed = noMeal ? NO_CENTRAL_MEAL_FIELDS : [...CENTRAL_MEAL_FIELDS, v2 ? 'analysis' : 'ingredients'];
     for (const key of Object.keys(o)) if (!allowed.includes(key)) fail(`$.${key}`, '中央主餐格式不支持此字段');
     const common = { shared_plate_or_portion_ambiguous: false, uncertainty_notes: [] };
     if (noMeal) return { ok: true, value: { ...common, food_items: [], unreliable_image: bool(o.unreliable_image, '$.unreliable_image') } };
 
     const display_name = str(o.meal_name, '$.meal_name', false);
-    if (!Object.hasOwn(o, detailField)) fail(`$.${detailField}`, '缺少必需字段');
+    if (!v2 && !Object.hasOwn(o, 'ingredients')) fail('$.ingredients', '缺少必需字段');
     const details = centralMealDetails(o);
-    if (!details) fail('$', detailField === 'analysis'
-      ? 'dishes 必须是菜品名称数组，analysis 必须是单句中文描述'
+    if (!details) fail('$', v2
+      ? 'dishes 必须是菜品名称数组，最多 10 项'
       : 'dishes 和 ingredients 必须是名称数组，每组最多 10 项');
     const grams = bounded(o.grams, '$.grams', 1, MAX_PORTION_G);
     const kcal = bounded(o.kcal, '$.kcal', 0, grams * MAX_KCAL_PER_G);

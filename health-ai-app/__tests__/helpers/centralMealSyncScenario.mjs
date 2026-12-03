@@ -85,7 +85,7 @@ try {
   if (stage.startsWith('seed')) {
     env.enableAi();
     const details = stage.startsWith('seed-v2')
-      ? { format: 'central-meal-v2', analysis: '米饭、主菜和蔬菜分区摆放在同一个餐盒里。' }
+      ? { format: 'central-meal-v2' }
       : { format: 'central-meal-v1', ingredients: ['鸡肉', '西兰花'] };
     const central = JSON.stringify({ ...details, meal_name: '鸡肉便当', dishes: ['米饭', '鸡肉', '西兰花'],
       grams: 440, kcal: 560, carbs_g: 72, fat_g: 16, protein_g: 32 });
