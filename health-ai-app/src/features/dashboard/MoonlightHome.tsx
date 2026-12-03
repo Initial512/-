@@ -76,14 +76,14 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
                 <Text style={s.energyLabel}>{calorieCopy?.label ?? '还可以吃'}</Text>
                 {consumedPercent !== null ? <Text style={s.energyPercent} accessibilityLabel={`已摄入目标热量的 ${consumedPercent}%`}>已摄入 {consumedPercent}%</Text> : null}
               </View>
-              {state.kind === 'loading' ? <View accessible accessibilityRole="progressbar" accessibilityLabel="正在读取热量" style={s.valueSlot}>{showSkeleton ? <Skeleton width={126} height={32} radius={8} /> : null}</View> : <NumberText grouped style={[s.ringValue, calorieCopy?.exceeded && { color: colors.warn }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
+              {state.kind === 'loading' ? <View accessible accessibilityRole="progressbar" accessibilityLabel="正在读取热量" style={s.valueSlot}>{showSkeleton ? <Skeleton width={126} height={32} radius={8} /> : null}</View> : <NumberText style={[s.ringValue, calorieCopy?.exceeded && { color: colors.warn }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
             </View>
             <View style={s.energyTrack}>
               {energyProgress !== null ? <View style={[s.energyFill, { width: `${100 * energyProgress}%`, backgroundColor: progressColor }]} /> : null}
             </View>
             {data?.remaining != null && data.total && data.target ? <View style={s.energyCaption}>
-              <Text style={s.ringHint}>已摄入 {Math.round(data.total.kcal).toLocaleString()} kcal</Text>
-              <Text style={s.ringHint}>参考目标 {Math.round(data.target.kcal).toLocaleString()} kcal</Text>
+              <Text style={s.ringHint}>已摄入 {Math.round(data.total.kcal)} kcal</Text>
+              <Text style={s.ringHint}>参考目标 {Math.round(data.target.kcal)} kcal</Text>
             </View> : null}
             {summaryHint ? <Text style={s.ringHint}>{summaryHint}</Text> : null}
           </Card>
@@ -95,7 +95,7 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
             <Card style={s.metric}>
               <View>
                 <View style={s.metricTop}><Icon name="flame" color={colors.calorie} size={18} /><Text style={s.metricLabel}>{homeDate === today ? '今日各餐' : '当日各餐'}</Text></View>
-                <NumberText value={data?.total?.kcal} grouped animate={false} style={s.metricValue}><Text style={s.metricUnit}> kcal</Text></NumberText>
+                <NumberText value={data?.total?.kcal} animate={false} style={s.metricValue}><Text style={s.metricUnit}> kcal</Text></NumberText>
               </View>
               <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${period.empty ? '未记录' : period.kcal === null ? '暂无热量数据' : `${Math.round(period.kcal)} kcal`}`}>
                 <Text style={s.barValue}>{!data || period.kcal === null ? '—' : Math.round(period.kcal)}</Text>

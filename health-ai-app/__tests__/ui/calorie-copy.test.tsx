@@ -19,7 +19,7 @@ function dataFor(over: number, date = today, incomplete = false) {
   return aggregateDashboard(date, [{
     id: 'meal', capturedAt: Date.UTC(2026, 10, 3, 4), tzOffset: 480, mealType: '午餐',
     status: 'completed', names: [], photoPath: null, incomplete,
-    nutrition: { ...zeroNutrients(), kcal: 1000 + over, low: 0, high: 2000, protein: 110, fat: 110, carbs: 110 },
+    nutrition: { ...zeroNutrients(), kcal: 1000 + over, low: 0, high: Math.max(2000, 1000 + over), protein: 110, fat: 110, carbs: 110 },
   }], target);
 }
 function Providers({ children }: React.PropsWithChildren) {
@@ -44,8 +44,8 @@ test.each([
   expect(screen.getByText(label)).toBeTruthy();
   expect(screen.getByText(`${amount} kcal`)).toHaveStyle({ color });
   expect(screen.getByText(hint)).toBeTruthy();
-  expect(screen.getByText(`参考目标 ${(1000).toLocaleString()} kcal`)).toBeTruthy();
-  expect(screen.getByText(`已摄入 ${Math.round(1000 + over).toLocaleString()} kcal`)).toBeTruthy();
+  expect(screen.getByText('参考目标 1000 kcal')).toBeTruthy();
+  expect(screen.getByText(`已摄入 ${Math.round(1000 + over)} kcal`)).toBeTruthy();
   expect(screen.getByLabelText(`已摄入目标热量的 ${Math.round((1000 + over) / 10)}%`)).toBeTruthy();
   expect(screen.queryByText('已超出')).toBeNull();
 });
@@ -61,9 +61,23 @@ test.each([0, -20])('home non-excess difference %s keeps original display', asyn
   await renderHome(over);
   expect(screen.getByText('还可以吃')).toBeTruthy();
   expect(screen.getByText(`${Math.abs(over)} kcal`)).toHaveStyle({ color: colors.text });
-  expect(screen.getByText(`参考目标 ${(1000).toLocaleString()} kcal`)).toBeTruthy();
-  expect(screen.getByText(`已摄入 ${(1000 + over).toLocaleString()} kcal`)).toBeTruthy();
+  expect(screen.getByText('参考目标 1000 kcal')).toBeTruthy();
+  expect(screen.getByText(`已摄入 ${1000 + over} kcal`)).toBeTruthy();
   expect(screen.queryByText('基本达标')).toBeNull();
+});
+
+test('home calorie totals and excess display without digit grouping', async () => {
+  await renderHome(1220);
+  expect(screen.getByText('已摄入 2220 kcal')).toBeTruthy();
+  expect(screen.getByText('参考目标 1000 kcal')).toBeTruthy();
+  expect(screen.getByText('1220 kcal')).toBeTruthy();
+  expect(screen.getByText('今日各餐').parent?.parent).toHaveTextContent(/2220 kcal/);
+});
+
+test('diet calorie total displays without digit grouping', async () => {
+  await render(<Providers><DietSummary data={dataFor(1220)} hour={12} /></Providers>);
+  expect(screen.getByText('2220 kcal')).toBeTruthy();
+  expect(screen.getByText('参考目标 1000 kcal')).toBeTruthy();
 });
 
 test('home incomplete records do not claim excess or basic target achievement', async () => {

@@ -18,6 +18,7 @@ export interface FileOps {
   compressPhoto(fromRelative: string, mainRelative: string, thumbRelative: string): Promise<void>;
   /** Controlled Android sources are already staged by PhotoTempStore. */
   compressControlledPhoto?(sourceUri: string, mainRelative: string, thumbRelative: string): Promise<void>;
+  /** Recover temporary files from disk, even after restart. Reject incomplete cleanup. */
   clearTemporaryCache?(): Promise<void>;
   temporaryCacheBytes?(): Promise<number>;
   listCacheFiles?(directory: string): Promise<string[]>;
@@ -126,7 +127,10 @@ export async function persistPhoto(fs: FileOps, sourceUri: string, photoId: stri
     const sha256 = await fs.sha256(finalPath);
     return { relativePath: finalPath, sha256, byteSize };
   } catch (e) {
-    if (written) await Promise.all([finalPath, thumbPath].map(p => fs.remove(p).catch(() => undefined)));
+    if (written) {
+      invalidatePreparedImage(fs.toUri(finalPath));
+      await Promise.all([finalPath, thumbPath].map(p => fs.remove(p).catch(() => undefined)));
+    }
     throw e;
   } finally {
     if (!controlled) await fs.remove(tmpPath).catch(() => undefined);

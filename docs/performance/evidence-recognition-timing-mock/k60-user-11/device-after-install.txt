@@ -1,0 +1,24 @@
+current_user=0
+package_paths_user=0
+package:/data/app/~~exyyvAavJiFWmqQFkV8nEA==/com.aihealth.mvp-e2GLIK3mJjvIjD4_wdr86g==/base.apk
+package_paths_user=11
+package:/data/app/~~exyyvAavJiFWmqQFkV8nEA==/com.aihealth.mvp-e2GLIK3mJjvIjD4_wdr86g==/base.apk
+package:/data/app/~~bvu1LoNCxN8cMH7K8Z8I5Q==/com.aihealth.mvp.framediag-cBOUv763591IBAIH00aNLQ==/base.apk
+package_paths_user=12
+package:/data/app/~~exyyvAavJiFWmqQFkV8nEA==/com.aihealth.mvp-e2GLIK3mJjvIjD4_wdr86g==/base.apk
+package_paths_user=999
+package=com.aihealth.mvp
+    versionCode=71 minSdk=24 targetSdk=36
+    versionName=0.4.9
+    lastUpdateTime=2026-12-02 20:03:52
+package=com.aihealth.mvp.framediag
+    versionCode=71 minSdk=24 targetSdk=36
+    versionName=0.4.9
+    lastUpdateTime=2026-12-03 13:31:20
+apk_sha256_for_user=0 package=com.aihealth.mvp
+269749f9c8820c7974ec58d9019c144fa796c07037c2a2c7e07148a8e9d3b7e1  /data/app/~~exyyvAavJiFWmqQFkV8nEA==/com.aihealth.mvp-e2GLIK3mJjvIjD4_wdr86g==/base.apk
+apk_sha256_for_user=11 package=com.aihealth.mvp
+269749f9c8820c7974ec58d9019c144fa796c07037c2a2c7e07148a8e9d3b7e1  /data/app/~~exyyvAavJiFWmqQFkV8nEA==/com.aihealth.mvp-e2GLIK3mJjvIjD4_wdr86g==/base.apk
+apk_sha256_for_user=11 package=com.aihealth.mvp.framediag
+57d1bdbacd2de0c197cb5758a22b87cae60981cf191ad731802d51445c31a3aa  /data/app/~~bvu1LoNCxN8cMH7K8Z8I5Q==/com.aihealth.mvp.framediag-cBOUv763591IBAIH00aNLQ==/base.apk
+      topResumedActivity=ActivityRecord{b38d47 u0 com.miui.home/.launcher.Launcher t2}

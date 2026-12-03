@@ -1,0 +1,59 @@
+✖ queued camera prep waits for actual HTTP dispatch through a held credential refresh (548.57675ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","refresh:start","B:photo-saved","B:encode-start","refresh:checkpoint-posts=0-B-encodes=1","refresh:reply","A:HTTP-POST","B:source-read","B:temp-write","B:temp-written","B:temp-removed","B:cache-write","B:prepared","A:POST-reply","A:result-wait","A:result-returned","B:HTTP-POST","B:sees-A-completed-with-1-food"]
+✖ clearAllData drains an uncancellable queued JPEG before it reports success (535.745875ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","A:HTTP-POST","A:POST-reply","A:result-wait","B:photo-saved","B:encode-start","B:source-read","clear:start","clear:scan","clear:success","B:temp-write","B:temp-written","B:temp-removed","B:prepared","A:result-returned","after-clear:temp-writes=1-cache-writes=0-B-POSTs=0"]
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1253.445458
+
+✖ failing tests:
+
+test at __tests__/queued-upload-boundaries.test.ts:167:1
+✖ queued camera prep waits for actual HTTP dispatch through a held credential refresh (548.57675ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+  +   bEncodes: 1,
+  -   bEncodes: 0,
+      posts: 0
+    }
+
+      at TestContext.<anonymous> (file://<temporary-path>:191:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { posts: 0, bEncodes: 1 },
+    expected: { posts: 0, bEncodes: 0 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at __tests__/queued-upload-boundaries.test.ts:196:1
+✖ clearAllData drains an uncancellable queued JPEG before it reports success (535.745875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+      bPosts: 0,
+      cacheWrites: 0,
+  +   tempWrites: 1
+  -   tempWrites: 0
+    }
+
+      at TestContext.<anonymous> (file://<temporary-path>:244:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { tempWrites: 1, cacheWrites: 0, bPosts: 0 },
+    expected: { tempWrites: 0, cacheWrites: 0, bPosts: 0 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

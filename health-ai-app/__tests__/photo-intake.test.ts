@@ -4,7 +4,7 @@ import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { recognizeLatestPhoto as runPendingJobs, seedLegacyReview } from './helpers/explicitRecognition.ts';
 import { createMealEditing } from '../src/application/mealEditing.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import type { StoredFoodCorrection } from '../src/domain/meals/manualNutrition.ts';
+import { estimateManualFood, type StoredFoodCorrection } from '../src/domain/meals/manualNutrition.ts';
 import { resolveAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import { initializeSyncState } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { authorizeJobs } from '../src/infrastructure/persistence/mealRepository.ts';
@@ -26,12 +26,23 @@ async function fixture(context: TestContext) {
     captureSource: 'camera' as const, width: 320, height: 240 };
   const { mealId } = await submitPhoto(env.deps, { ...input });
   await runPendingJobs(env.deps);
-  const egg = (await db.getFirstAsync<{ id: string; source_photo_id: string }>(
-    "SELECT id,source_photo_id FROM food_items WHERE meal_id=? AND display_name='鸡蛋'", [mealId]))!;
+  const egg = (await db.getFirstAsync<{ id: string; source_photo_id: string; meal_revision: number }>(
+    "SELECT id,source_photo_id,meal_revision FROM food_items WHERE meal_id=? AND display_name='鸡蛋'", [mealId]))!;
   const original = egg.source_photo_id;
   const editing = createMealEditing(env.deps);
-  await editing.correctFood(mealId, 'linked', { foodId: egg.id, name: '鸡蛋', portion: '50g' });
-  await editing.correctFood(mealId, 'manual', { foodId: null, name: '苹果', portion: '100g' });
+  const linkedEstimate = estimateManualFood('水煮蛋', '50g');
+  const manualEstimate = estimateManualFood('苹果', '100g');
+  assert.ok(linkedEstimate && manualEstimate);
+  await db.transaction(async tx => {
+    await tx.runAsync("UPDATE food_items SET status='deleted',updated_at=? WHERE id=?", [env.clock.t, egg.id]);
+    await tx.runAsync(`INSERT INTO meal_food_corrections
+      (id,meal_id,food_id,display_name,portion_note,created_at,estimate_json,linked_revision) VALUES
+      ('linked',?,?,'水煮蛋','50g',?,?,?),
+      ('manual',?,NULL,'苹果','100g',?,?,NULL)`, [
+      mealId, egg.id, env.clock.t, JSON.stringify(linkedEstimate), egg.meal_revision,
+      mealId, env.clock.t, JSON.stringify(manualEstimate),
+    ]);
+  });
   env.clock.t++;
   const { jobId } = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'second' });
   env.setResponder(async () => okCompletion(VALID_RECOGNITION));

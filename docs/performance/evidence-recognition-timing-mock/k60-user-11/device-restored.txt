@@ -1,0 +1,10 @@
+Starting: Intent { cmp=com.aihealth.mvp.visionab88635bc/.MainActivity }
+Warning: Activity not started, its current task has been brought to the front
+Status: ok
+LaunchState: HOT
+Activity: com.aihealth.mvp.visionab88635bc/.MainActivity
+TotalTime: 474
+WaitTime: 496
+Complete
+11
+    topResumedActivity=ActivityRecord{7c57420 u11 com.aihealth.mvp.visionab88635bc/.MainActivity t1100119}

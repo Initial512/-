@@ -5,13 +5,16 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { createAccountHttp } from '../../src/application/accounts/api.ts';
 import { DatabaseSync } from 'node:sqlite';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, BackHandler, type AppStateStatus } from 'react-native';
 import App from '../../App.tsx';
 import { AccountContext } from '../../src/application/accounts/context.tsx';
 import { recoverOnStartup } from '../../src/application/keyAndMaintenance.ts';
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { loadDashboard } from '../../src/infrastructure/persistence/dashboardRepository.ts';
+import * as mealRepository from '../../src/infrastructure/persistence/mealRepository.ts';
 import { applyRemoteRecord } from '../../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { createDatabaseScope } from '../../src/infrastructure/persistence/sqlDatabase.ts';
 import { DatasetLease, guardDatabaseWithLease } from '../../src/application/accounts/datasets.ts';
@@ -36,17 +39,22 @@ jest.mock('../../src/features/dashboard/MoonlightHome.tsx', () => ({
 jest.mock('../../src/features/meals/MealCameraScreen.tsx', () => ({ MealCameraScreen: jest.fn(() => null) }));
 
 let env: TestEnv;
+let initialAppState: typeof AppState.currentState;
 const home = () => jest.mocked(MoonlightHome).mock.calls.at(-1)![0];
 const body = (i: number) => JSON.stringify(env.calls[i]?.body ?? null);
 
 beforeEach(async () => {
+  initialAppState = AppState.currentState;
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockReset();
   jest.mocked(MealCameraScreen).mockClear();
   env = await makeEnv();
   env.enableAi();
   jest.mocked(createAppDeps).mockResolvedValue(env.deps);
 });
-afterEach(() => env.cleanup());
+afterEach(() => {
+  AppState.currentState = initialAppState;
+  env.cleanup();
+});
 
 /** 经真实 UI（记录一餐 → 相册）保存并识别第一餐，然后点「完成记录」回到首页。 */
 async function recordFirstMeal(name = '米饭') {
@@ -174,13 +182,14 @@ type ManagedRequest = { method: string; operationId: string; intent?: string };
 
 function useManagedGateway(respond: (request: ManagedRequest) => unknown | Promise<unknown>) {
   const requests: ManagedRequest[] = [];
-  env.deps.visionGateway = createVisionGateway(() => 'synthetic-account', async (path, body, method) => {
+  env.deps.visionGateway = createVisionGateway(() => 'synthetic-account', async (path, body, method, _signal, onHttpStart) => {
     const request = {
       method: method ?? 'GET',
       operationId: method === 'POST' ? (body as { operation_id: string }).operation_id : path.split('/').at(-1)!,
       intent: method === 'POST' ? (body as { intent?: string }).intent : undefined,
     };
     requests.push(request);
+    if (method === 'POST') onHttpStart?.();
     return respond(request);
   });
   return requests;
@@ -200,7 +209,8 @@ async function selectManagedFirstMeal(name: string) {
 const managedSuccess = () => ({ state: 'succeeded', result: { content: VALID_RECOGNITION } });
 
 test('托管识别在结果页记录分段耗时，保存实际 Provider 耗时且不增加发送', async () => {
-  const before = getLogEntries().filter(entry => entry.event === 'recognition.timing').length;
+  AppState.currentState = 'active';
+  const before = getLogEntries().filter(entry => entry.event === 'recognition.timing' && JSON.parse(entry.detail!).phase === 'legacy_summary').length;
   const requests = useManagedGateway(request => request.method === 'POST' ? { state: 'queued' } : {
     state: 'succeeded',
     result: { content: VALID_RECOGNITION, usage: {
@@ -211,7 +221,7 @@ test('托管识别在结果页记录分段耗时，保存实际 Provider 耗时�
   await screen.findByRole('button', { name: '完成记录' });
   let timing: Record<string, number> = {};
   await waitFor(() => {
-    const logs = getLogEntries().filter(entry => entry.event === 'recognition.timing');
+    const logs = getLogEntries().filter(entry => entry.event === 'recognition.timing' && JSON.parse(entry.detail!).phase === 'legacy_summary');
     expect(logs).toHaveLength(before + 1);
     timing = JSON.parse(logs.at(-1)!.detail!);
   });
@@ -537,6 +547,7 @@ test.each([
   const release = Promise.withResolvers<void>();
   let held: Promise<void> | undefined;
   let reader: DatabaseSync | undefined;
+  AppState.currentState = 'active';
   const routeTiming = jest.spyOn(recognitionTiming, 'reportRecognitionTiming');
   try {
     const baseDb = guardDatabaseWithLease(env.deps.db, lease);
@@ -705,3 +716,435 @@ for (const terminal of ['failed', 'cancelled', 'delivery_uncertain'] as const) t
   expect(count(target!.id, 'GET')).toBe(terminal === 'delivery_uncertain' ? 2 : 1);
   expect(requests).toHaveLength(terminal === 'delivery_uncertain' ? 3 : 4);
 });
+
+type TimingMock = {
+  operationId: string;
+  submit: { state?: string; request_id?: string; error?: { code: string } };
+  submitStatus?: number;
+  terminal: { state: string; request_id: string; error_code?: string } | null;
+};
+
+const timingCases = {
+  control: ['camera', 2800, 'succeeded'],
+  queue: ['album', 3000, 'succeeded'],
+  provider: ['camera', 3001, 'succeeded'],
+  poll: ['album', 3200, 'succeeded'],
+  failed: ['album', 0, 'failed'],
+  timeout: ['camera', 0, 'timeout'],
+  cancelled: ['album', 0, 'cancelled'],
+  missing: ['camera', 0, 'succeeded'],
+  retry: ['album', 2700, 'succeeded'],
+  left_back: ['camera', 0, 'left_page'],
+  left_home: ['album', 0, 'left_page'],
+  left_hardware: ['camera', 0, 'left_page'],
+  rate_limited: ['album', 0, 'failed'],
+} as const;
+type TimingCase = keyof typeof timingCases;
+
+test.each<[TimingCase[]]>([
+  [['control', 'queue']], [['provider']], [['poll']], [['failed']], [['timeout']], [['cancelled']], [['missing']], [['retry']],
+  [['left_back']], [['left_home']], [['left_hardware']], [['rate_limited']],
+])('识别耗时隔离 Mock %j', async scenarios => {
+  const evidence = process.env.RECOGNITION_TIMING_EVIDENCE;
+  const detailReadMs = process.env.RECOGNITION_TIMING_COMPARE === '1' ? 25 : 0;
+  const manifest = evidence
+    ? JSON.parse(readFileSync(evidence + '/mock-responses.json', 'utf8')) as Record<TimingCase, TimingMock>
+    : undefined;
+  const events = () => getLogEntries().filter(e => e.event === 'recognition.timing')
+    .map(e => ({ event: e.event, loggedAt: e.at, ...JSON.parse(e.detail!) }) as Record<string, unknown>);
+  const priorAttempts = new Set(events().filter(e => e.phase === 'attempt').map(e => e.attemptId));
+  const priorState = AppState.currentState;
+  const listeners = new Set<(state: AppStateStatus) => void>();
+  const subscription = jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+    listeners.add(listener);
+    return { remove: () => { listeners.delete(listener); } } as ReturnType<typeof AppState.addEventListener>;
+  });
+  const moveTo = async (state: AppStateStatus) => {
+    await act(() => {
+      AppState.currentState = state;
+      for (const listener of listeners) listener(state);
+    });
+  };
+  AppState.currentState = 'active';
+  let mono = 10_000;
+  const hardwareBack = scenarios.includes('left_hardware')
+    ? jest.spyOn(BackHandler, 'addEventListener').mockReturnValue({ remove: jest.fn() })
+    : undefined;
+  const clock = jest.spyOn(performance, 'now').mockImplementation(() => mono);
+  let fixture!: TimingMock;
+  let releaseLookup: (() => void) | undefined;
+  const mockObservations: Record<string, unknown>[] = [];
+  const countReads: { operationId: string; attemptId: unknown; at: number }[] = [];
+  const countMealPhotos = mealRepository.countMealPhotos;
+  const countRead = jest.spyOn(mealRepository, 'countMealPhotos').mockImplementation(async (db, mealId) => {
+    const count = await countMealPhotos(db, mealId);
+    if (!detailReadMs) return count;
+    const trace = events().filter(event => event.operationId === fixture?.operationId);
+    const attemptId = trace.filter(event => event.phase === 'attempt').at(-1)?.attemptId;
+    if (trace.some(event => event.attemptId === attemptId && event.phase === 'persisted')
+      && !trace.some(event => event.attemptId === attemptId && event.phase === 'result_frame')
+      && !countReads.some(read => read.attemptId === attemptId)) {
+      mono += detailReadMs;
+      countReads.push({ operationId: fixture.operationId, attemptId, at: mono });
+    }
+    return count;
+  });
+  try {
+    let releasePost: () => void;
+    let postGate: Promise<void>;
+    let lookupGate: Promise<void> | undefined;
+    const calls: { method: string; operationId: string }[] = [];
+    const http = createAccountHttp('https://recognition.invalid', async (url, init) => {
+      const method = init?.method ?? 'GET';
+      const operationId = method === 'POST' ? JSON.parse(init?.body as string).operation_id : String(url).split('/').at(-1)!;
+      calls.push({ method, operationId });
+      if (method === 'POST') {
+        await postGate;
+        return new Response(JSON.stringify(fixture.submit), { status: fixture.submitStatus ?? 202 });
+      }
+      if (lookupGate) await lookupGate;
+      // Yield after entering fetch so the HTTP start observer records the pre-RTT time.
+      await Promise.resolve();
+      mono += 17;
+      return new Response(JSON.stringify(fixture.terminal));
+    });
+    env.deps.visionGateway = createVisionGateway(() => 'synthetic-account', (path, body, method, signal, onStart, onStatus) =>
+      http.requestWithHttpStatus!(path, body, undefined, method, onStatus ?? (() => {}), signal, onStart), true);
+    await env.deps.db.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1')");
+    const app = await render(<App />);
+
+    for (const scenario of scenarios) {
+      const callsBefore = calls.length;
+      const [source, elapsed, outcome] = timingCases[scenario];
+      const fromRecords = scenario === 'left_hardware';
+      const uuid = '00000000-0000-4000-8000-' + String(Object.keys(timingCases).indexOf(scenario) + 1).padStart(12, '0');
+      const requestId = uuid.replace('-8000-', '-9000-');
+      fixture = manifest?.[scenario] ?? (scenario === 'rate_limited' ? {
+        operationId: uuid, submitStatus: 429, submit: { error: { code: 'rate_limited' } }, terminal: null,
+      } : {
+        operationId: uuid,
+        submit: { state: 'queued', request_id: requestId },
+        terminal: {
+          state: outcome === 'timeout' ? 'delivery_uncertain' : outcome === 'left_page' ? 'succeeded' : outcome, request_id: requestId,
+          ...(outcome === 'timeout' ? { error_code: 'provider_timeout' } : {}),
+          ...(outcome === 'cancelled' ? { error_code: 'user_cancelled' } : {}),
+        },
+      });
+      if (!manifest && fixture.terminal?.state === 'succeeded') {
+        Object.assign(fixture.terminal, { result: { content: VALID_RECOGNITION } });
+      }
+      const jobEvents = () => events().filter(event => event.operationId === fixture.operationId);
+      if (scenario === 'retry') {
+        await env.deps.db.runAsync(`CREATE TRIGGER timing_save_failure BEFORE INSERT ON food_items
+          BEGIN SELECT RAISE(ABORT, 'synthetic result write error'); END`);
+      }
+      const start = mono += 100;
+      postGate = new Promise<void>(resolve => { releasePost = resolve; });
+      const uri = await writeFakePhoto(env.srcDir, `timing-${scenario}.jpg`, 2048 + Object.keys(timingCases).indexOf(scenario));
+      if (fromRecords) {
+        await fireEvent.press(await screen.findByRole('button', { name: '饮食' }));
+        await fireEvent.press(await screen.findByRole('button', { name: '拍照记录' }));
+      } else {
+        await fireEvent.press(await screen.findByRole('button', { name: '记录一餐' }));
+      }
+      // Photo selection allocates client operation, photo, then job IDs.
+      const newId = env.deps.newId;
+      let nextId = 0;
+      env.deps.newId = () => ++nextId === 3 ? fixture.operationId : newId();
+      if (scenario === 'missing') await moveTo('background');
+      if (source === 'camera') {
+        await act(() => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onCapture({ uri, width: 10, height: 10 }));
+      } else {
+        jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri, width: 10, height: 10 }] });
+        await act(() => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
+      }
+      await screen.findByText('正在识别');
+      const assertProgress = async (count: number, at: number) => {
+        await waitFor(() => {
+          const frames = jobEvents().filter(event => event.phase === 'progress_frame');
+          expect(frames).toHaveLength(count);
+          expect(frames.at(-1)?.at).toBe(at);
+        });
+      };
+      if (scenario !== 'missing') {
+        await assertProgress(1, start);
+        mono += 40;
+        await app.rerender(<App />);
+        if (scenario === 'control') {
+          await moveTo('background');
+          await moveTo('active');
+        }
+        await assertProgress(1, start);
+      }
+      if (outcome === 'left_page') {
+        const back = scenario !== 'left_home';
+        mono = start + 150;
+        if (fromRecords) {
+          lookupGate = new Promise<void>(resolve => { releaseLookup = resolve; });
+          await act(() => releasePost!());
+          await waitFor(() => expect(calls.slice(callsBefore).map(call => call.method)).toEqual(['POST', 'GET']));
+
+          expect(hardwareBack?.mock.calls).toHaveLength(1);
+          const [event, handleBack] = hardwareBack!.mock.calls[0]!;
+          expect(event).toBe('hardwareBackPress');
+          let handled: ReturnType<typeof handleBack>;
+          await act(() => { handled = handleBack({ type: event, timeStamp: mono }); });
+          expect(handled).toBe(true);
+          await screen.findByRole('header', { name: '饮食' });
+          expect(screen.queryByRole('header', { name: '正在识别' })).toBeNull();
+          mockObservations.push({ event: 'mock.observation', phase: event, operationId: fixture.operationId,
+            attemptId: jobEvents().find(e => e.phase === 'attempt')?.attemptId, at: mono, handled, returnedTo: 'records',
+            requests: calls.slice(callsBefore) });
+        } else {
+          const button = screen.getByRole('button', { name: back ? '返回上一页' : '返回首页' });
+          await act(() => { fireEvent.press(button); fireEvent.press(button); });
+          await screen.findByRole('button', { name: '记录一餐' });
+        }
+        expect(jobEvents().filter(e => e.phase === 'outcome')).toEqual([
+          expect.objectContaining({ outcome: 'left_page', reason: back ? 'back' : 'return_home', at: start + 150 }),
+        ]);
+        expect(jobEvents().filter(e => ['terminal_query', 'persisted', 'result_frame'].includes(String(e.phase)))).toHaveLength(0);
+      }
+      mono = start + (scenario === 'retry' ? 400 : elapsed || 600) - 17;
+      if (outcome === 'succeeded' && scenario !== 'retry') mono -= detailReadMs;
+      await act(() => { if (fromRecords) releaseLookup!(); else releasePost!(); });
+
+      let successStart = start;
+      if (scenario === 'retry') {
+        const retryButton = await screen.findByRole('button', { name: '重试识别' });
+        await env.deps.db.runAsync('DROP TRIGGER timing_save_failure');
+        // Block the second lookup at the gateway boundary before measuring its HTTP RTT.
+        lookupGate = new Promise<void>(resolve => { releaseLookup = resolve; });
+        const lookup = env.deps.visionGateway.lookup;
+        env.deps.visionGateway.lookup = async (operation, signal) => {
+          await lookupGate;
+          return lookup(operation, signal);
+        };
+        successStart = mono += 1000;
+        await fireEvent.press(retryButton);
+        await assertProgress(2, successStart);
+        mono = successStart + elapsed - 17 - detailReadMs;
+        await act(() => releaseLookup!());
+      }
+      if (outcome === 'left_page') {
+        await waitFor(() => expect(jobEvents().find(e => e.phase === 'persisted')?.at).toBe(start + 600));
+        expect(screen.queryByRole('header', { name: '识别结果' })).toBeNull();
+        const meal = await env.deps.db.getFirstAsync<{ meal_id: string; state: string }>(
+          'SELECT meal_id,state FROM ai_jobs WHERE id=?', [fixture.operationId]);
+        expect(meal?.state).toBe('completed');
+        mono += 10_000;
+        if (fromRecords) {
+          await fireEvent.press(await screen.findByRole('button', { name: /查看餐食详情/ }));
+        } else {
+          await act(() => home().onOpenMeal(meal!.meal_id));
+        }
+        await screen.findByRole('header', { name: '餐食详情' });
+        await screen.findByLabelText('本机餐食照片');
+        const visibleFoodName = fromRecords ? (manifest ? '水饺' : '米饭') : undefined;
+        if (visibleFoodName) await screen.findAllByText(visibleFoodName);
+        await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+        expect(jobEvents().filter(e => e.phase === 'outcome')).toHaveLength(1);
+        expect(jobEvents().filter(e => ['result_frame', 'legacy_summary'].includes(String(e.phase)))).toHaveLength(0);
+        mockObservations.push({ event: 'mock.observation', phase: 'reopened_result', operationId: fixture.operationId,
+          attemptId: jobEvents().find(e => e.phase === 'attempt')?.attemptId, at: mono, localJobState: meal?.state, visibleFoodName });
+      } else if (outcome === 'succeeded') {
+        await screen.findByRole('header', { name: '识别结果' });
+        if (scenario === 'missing') {
+          expect(jobEvents().filter(event => ['progress_frame', 'result_frame'].includes(String(event.phase)))).toHaveLength(0);
+          await moveTo('active');
+        }
+        await waitFor(() => expect(jobEvents().find(e => e.phase === 'result_frame')).toEqual(expect.objectContaining({
+          elapsedMs: scenario === 'missing' ? null : elapsed - detailReadMs
+            + detailReadMs * countReads.filter(read => read.operationId === fixture.operationId).length,
+          missingReason: scenario === 'missing' ? 'progress_frame_unobserved' : null,
+        })));
+        await fireEvent.press(await screen.findByRole('button', { name: '完成记录' }));
+      } else {
+        await waitFor(() => expect(jobEvents().find(e => e.phase === 'outcome')?.outcome).toBe(outcome));
+      }
+
+      const recorded = jobEvents();
+      const attempts = recorded.filter(event => event.phase === 'attempt');
+      expect(attempts.map(e => e.source)).toEqual(scenario === 'retry' ? [source, 'retry'] : [source]);
+      expect(new Set(attempts.map(e => e.attemptId)).size).toBe(attempts.length);
+      const results = recorded.filter(e => e.phase === 'result_frame');
+      if (results.length && scenario !== 'missing') {
+        expect(recorded.find(e => e.phase === 'progress_frame' && e.attemptId === results[0]!.attemptId)?.at).toBe(successStart);
+      }
+      const queries = recorded.filter(e => e.phase === 'terminal_query');
+      const requests = calls.slice(callsBefore);
+      if (scenario === 'rate_limited') {
+        expect(recorded.filter(e => e.phase === 'outcome')).toEqual([
+          expect.objectContaining({ outcome: 'failed', reason: 'rate_limited', httpStatus: 429, at: start + 583 }),
+        ]);
+        await screen.findByRole('button', { name: '重试识别' });
+        expect(queries).toHaveLength(0);
+        expect(requests.map(e => e.method)).toEqual(['POST']);
+        expect(recorded.filter(e => ['request_id', 'persisted', 'result_frame'].includes(String(e.phase)))).toHaveLength(0);
+        mockObservations.push({ event: 'mock.observation', phase: 'http_calls', operationId: fixture.operationId,
+          attemptId: attempts[0]?.attemptId, at: mono, requests });
+      } else {
+        const roundTripMs = fromRecords ? 450 : 17;
+        expect(queries.map(e => [e.requestId, e.roundTripMs])).toEqual(Array.from({ length: attempts.length }, () => [fixture.submit.request_id, roundTripMs]));
+        expect(recorded.filter(e => e.phase === 'request_id').map(e => e.requestId)).toEqual(queries.map(e => e.requestId));
+      }
+      expect(new Set(requests.map(request => request.operationId))).toEqual(new Set([fixture.operationId]));
+      expect(requests.filter(request => request.method === 'POST')).toHaveLength(1);
+      if (fromRecords) expect(requests.map(request => request.method)).toEqual(['POST', 'GET']);
+      env.deps.newId = newId;
+    }
+    if (evidence) {
+      const fresh = events().filter(e => !priorAttempts.has(e.attemptId));
+      appendFileSync(evidence + '/client.jsonl', [...fresh, ...mockObservations].map(e => JSON.stringify(e)).join('\n') + '\n');
+      if (detailReadMs) {
+        const reads = countReads.map(read => JSON.stringify({ ...read, injectedMs: detailReadMs }));
+        if (reads.length) appendFileSync(evidence + '/detail-count-reads.jsonl', reads.join('\n') + '\n');
+      }
+    }
+  } finally {
+    releaseLookup?.();
+    hardwareBack?.mockRestore();
+    countRead.mockRestore();
+    clock.mockRestore();
+    subscription.mockRestore();
+    AppState.currentState = priorState;
+  }
+}, 25_000);
+
+const waitScenarios = ['ready', 'commit', 'timeout', 'failure', 'leave', 'background', 'reopen',
+  'duplicate', 'budget_timeout'] as const;
+test.each(waitScenarios)(
+  'foreground recognition wait uses one operation through %s',
+  async scenario => {
+    AppState.currentState = 'active';
+    const startupRuns = () => getLogEntries().filter(entry => entry.event === 'queue.run' && entry.detail?.includes('app_start')).length;
+    const earlierStartups = startupRuns();
+    const operationId = '8fe18933-e224-4d6e-ba84-15b9fbbbd77' + waitScenarios.indexOf(scenario);
+    const requestId = 'bb7e729c-af22-4801-821d-40ce263d2990';
+    const terminal = { state: 'succeeded', request_id: requestId, result: { content: VALID_RECOGNITION } };
+    const pending = { state: 'queued', request_id: requestId };
+    const calls: { method: string; id: string; wait: string | null }[] = [];
+    let releaseResult!: () => void;
+    const provider = new Promise<void>(resolve => { releaseResult = resolve; });
+    let releaseAbort!: () => void;
+    const allowAbort = new Promise<void>(resolve => { releaseAbort = resolve; });
+    const listeners = new Set<(state: AppStateStatus) => void>();
+    const subscription = jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+      listeners.add(listener);
+      return { remove: () => { listeners.delete(listener); } } as ReturnType<typeof AppState.addEventListener>;
+    });
+    const changeAppState = (state: AppStateStatus) => act(() => {
+      AppState.currentState = state;
+      for (const listener of listeners) listener(state);
+    });
+    env.deps.pollingActivity = {
+      isActive: () => AppState.currentState === 'active',
+      subscribe: listener => {
+        const registered = AppState.addEventListener('change', listener);
+        return () => registered.remove();
+      },
+    };
+    let activeReads = 0;
+    let maxReads = 0;
+    let aborted = 0;
+    const http = createAccountHttp('https://recognition.invalid', async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? 'GET';
+      const id = method === 'POST' ? JSON.parse(String(init?.body)).operation_id : url.pathname.split('/').at(-1);
+      const wait = url.searchParams.get('wait_ms');
+      calls.push({ method, id, wait });
+      if (method === 'POST') return Response.json(pending, { status: 202 });
+
+      maxReads = Math.max(maxReads, ++activeReads);
+      try {
+        if (wait && calls.length === 2 && ['leave', 'background', 'reopen'].includes(scenario)) {
+          await new Promise<void>((_, reject) => init?.signal?.addEventListener('abort', () => {
+            aborted++;
+            void allowAbort.then(() => reject(new Error('synthetic HTTP aborted')));
+          }, { once: true }));
+        }
+        if (wait && scenario === 'timeout') return Response.json(pending);
+        if (wait && scenario === 'failure') return Response.json({ error: { code: 'server' } }, { status: 503 });
+        if (wait && scenario === 'duplicate') return Response.json({ error: { code: 'operation_wait_in_progress' } }, { status: 409 });
+        if (wait && scenario === 'budget_timeout') return Response.json({ error: { code: 'operation_wait_timeout' } }, { status: 504 });
+        if (scenario === 'reopen' && calls.length === 3) return Response.json({ error: { code: 'server' } }, { status: 503 });
+        await provider;
+        return Response.json(terminal);
+      } finally {
+        activeReads--;
+      }
+    });
+    env.deps.visionGateway = createVisionGateway(() => 'synthetic-account', (path, body, method, signal, onStart, onStatus) =>
+      http.requestWithHttpStatus!(path, body, undefined, method, onStatus ?? (() => {}), signal, onStart), true, { recognitionWait: true });
+    const newId = env.deps.newId;
+    let allocated = 0;
+    env.deps.newId = () => ++allocated === 3 ? operationId : newId();
+    await env.deps.db.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1')");
+    await render(<App />);
+    await waitFor(() => expect(home().state.kind).toBe('ready'));
+    if (scenario === 'reopen') await waitFor(() => expect(startupRuns()).toBeGreaterThan(earlierStartups));
+    const uri = await writeFakePhoto(env.srcDir, 'foreground-wait.jpg');
+    if (scenario === 'ready') releaseResult();
+    try {
+      await fireEvent.press(await screen.findByRole('button', { name: '记录一餐' }));
+      await act(() => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onCapture({ uri, width: 10, height: 10 }));
+      await waitFor(() => expect(calls[1]).toEqual({ method: 'GET', id: operationId, wait: '4000' }));
+      if (scenario === 'leave' || scenario === 'reopen') {
+        await screen.findByText('正在识别');
+        await fireEvent.press(await screen.findByRole('button', { name: '返回首页' }));
+        await waitFor(() => expect(aborted).toBe(1));
+        expect(calls).toHaveLength(2);
+        await act(() => releaseAbort());
+      }
+      if (scenario === 'background') {
+        await waitFor(() => expect(getLogEntries().some(entry => entry.event === 'recognition.timing'
+          && entry.detail?.includes(operationId) && entry.detail.includes('progress_frame'))).toBe(true));
+        await changeAppState('background');
+        await waitFor(() => expect(aborted).toBe(1));
+        await act(() => releaseAbort());
+        expect(calls).toHaveLength(2);
+        await changeAppState('active');
+      }
+      const fallback = ['leave', 'timeout', 'failure', 'background', 'reopen', 'duplicate', 'budget_timeout'].includes(scenario);
+      if (fallback) await waitFor(() => expect(calls[2]).toEqual({ method: 'GET', id: operationId, wait: null }));
+      if (scenario === 'reopen') {
+        const meal = await waitFor(async () => {
+          const row = await env.deps.db.getFirstAsync<{ meal_id: string; last_error_message: string }>(
+            'SELECT meal_id,last_error_message FROM ai_jobs WHERE id=?', [operationId]);
+          expect(row?.last_error_message).toMatch(/等待服务器结果/);
+          return row!;
+        });
+        await act(() => home().onOpenMeal(meal.meal_id));
+        await waitFor(() => expect(calls[3]).toEqual(expect.objectContaining({ method: 'GET', id: operationId })));
+      }
+      await act(() => releaseResult());
+      if (scenario === 'leave') {
+        const saved = await waitFor(async () => {
+          const row = await env.deps.db.getFirstAsync<{ meal_id: string; state: string }>(
+            'SELECT meal_id,state FROM ai_jobs WHERE id=?', [operationId]);
+          expect(row?.state).toBe('completed');
+          return row!;
+        });
+        await act(() => home().onOpenMeal(saved.meal_id));
+      }
+      if (scenario === 'leave' || scenario === 'reopen') {
+        await screen.findByRole('header', { name: '餐食详情' });
+        await screen.findAllByText('米饭');
+        const timing = getLogEntries().filter(entry => entry.event === 'recognition.timing')
+          .map(entry => JSON.parse(entry.detail!)).filter(row => row.operationId === operationId);
+        expect(timing.filter(row => row.phase === 'outcome').map(row => row.outcome)).toEqual(['left_page']);
+        expect(timing.some(row => row.phase === 'result_frame')).toBe(false);
+      } else {
+        await screen.findByRole('header', { name: '识别结果' });
+      }
+      const reads = scenario === 'reopen' ? 3 : fallback ? 2 : 1;
+      expect(calls.map(call => call.method)).toEqual(['POST', ...Array(reads).fill('GET')]);
+      expect(new Set(calls.map(call => call.id))).toEqual(new Set([operationId]));
+      expect(maxReads).toBe(1);
+    } finally {
+      releaseResult();
+      releaseAbort();
+      subscription.mockRestore();
+    }
+  },
+);

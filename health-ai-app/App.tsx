@@ -59,7 +59,7 @@ export default function App() {
 function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) | null) => void }) {
   const accountNavigation = useAccountEntry();
   const navigation = useNavigation();
-  const { nav, route, navRef, registry, dispatch, push } = navigation;
+  const { nav, route, navRef, routeBackRef, registry, dispatch, push, pop } = navigation;
 
   const session = useLocalSnapshot();
   const { data, home, refresh, refreshJobStatus, recoverHomeSnapshot, lifetime } = session;
@@ -100,11 +100,11 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
   useEffect(() => {
     registerBack(() => {
       const r = resolveBack(navRef.current, registry.dispatch());
-      if (r === 'pop') dispatch({ type: 'pop' });
+      if (r === 'pop' && !routeBackRef.current?.()) pop();
       return r !== 'exit';
     });
     return () => registerBack(null);
-  }, [registry, dispatch, navRef, registerBack]);
+  }, [registry, navRef, routeBackRef, pop, registerBack]);
 
   const { online } = useAppLifecycle({ deps, startupReady, navRef, refresh, refreshJobStatus, recoverHomeSnapshot, refreshRecordsAll, runQueue, running,
     bumpDetailEpoch, setRecordNotificationsActive });

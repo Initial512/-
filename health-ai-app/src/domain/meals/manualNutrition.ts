@@ -1,4 +1,4 @@
-import { validNutrients, type Nutrients } from '../dashboard/dashboard.ts';
+import type { Nutrients } from '../dashboard/dashboard.ts';
 import { namedNutritionReference, NUTRITION_REFERENCES } from '../recognition/nutritionReferences.ts';
 
 export interface PortionEstimate {
@@ -6,13 +6,6 @@ export interface PortionEstimate {
   nutrients: Nutrients;
   source: string;
   version: string;
-}
-
-export interface FoodCorrection {
-  foodId: string | null;
-  existingId?: string;
-  name: string | null;
-  portion: string;
 }
 
 export interface StoredFoodCorrection {
@@ -46,7 +39,7 @@ export function scaleNutrients(n: Nutrients, ratio: number): Nutrients {
     protein: n.protein * ratio, fat: n.fat * ratio, carbs: n.carbs * ratio };
 }
 
-export function estimateManualFood(name: string, portion: string, original?: PortionEstimate | null): PortionEstimate | null {
+export function estimateManualFood(name: string, portion: string): PortionEstimate | null {
   const food = readManualFood(name, portion);
   const key = namedNutritionReference(food.name);
   const text = food.portion.normalize('NFKC').trim().toLowerCase();
@@ -61,20 +54,9 @@ export function estimateManualFood(name: string, portion: string, original?: Por
     : key === 'apple' && (!units || serving || piece || /^[个個颗顆]$/.test(units)) ? 182
     : key === 'boiled_egg' && (!units || serving || piece || /^[个個枚只隻]$/.test(units)) ? 50 : null;
   const grams = gramWeight ?? (quantity !== null && defaultGrams !== null ? quantity * defaultGrams : null);
-  if (grams !== null && (!(grams > 0) || grams > 5000)) return null;
-  if (key && grams !== null) {
-    const reference = NUTRITION_REFERENCES[key];
-    const { kcal, protein_g: protein, fat_g: fat, carbs_g: carbs } = reference;
-    const nutrients = scaleNutrients({ kcal, low: kcal, high: kcal, protein, fat, carbs }, grams / 100);
-    return { grams, nutrients, source: reference.id, version: 'usda-sr-legacy' };
-  }
-  if (!original) return null;
-  if (!validNutrients(original.nutrients)) return null;
-  const ratio = gramWeight !== null && original.grams ? gramWeight / original.grams
-    : quantity !== null && (!text || serving) ? quantity : null;
-  if (ratio === null || ratio <= 0 || ratio > 20) return null;
-  const scaledGrams = original.grams === null ? null : original.grams * ratio;
-  const nutrients = scaleNutrients(original.nutrients, ratio);
-  return validNutrients(nutrients) && (scaledGrams === null || scaledGrams <= 5000)
-    ? { ...original, grams: scaledGrams, nutrients } : null;
+  if (!key || grams === null || !(grams > 0) || grams > 5000) return null;
+  const reference = NUTRITION_REFERENCES[key];
+  const { kcal, protein_g: protein, fat_g: fat, carbs_g: carbs } = reference;
+  const nutrients = scaleNutrients({ kcal, low: kcal, high: kcal, protein, fat, carbs }, grams / 100);
+  return { grams, nutrients, source: reference.id, version: 'usda-sr-legacy' };
 }

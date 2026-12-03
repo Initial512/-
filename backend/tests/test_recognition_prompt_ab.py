@@ -357,10 +357,11 @@ def test_candidate_worker_sends_v2_prompt_once(
     result = terminal.json()
     assert result["request_id"] == ack.json()["request_id"]
     assert result["state"] == "succeeded" and result["result"]["content"] == content
-    [event] = [
+    worker_events = (
         json.loads(row.getMessage())
         for row in caplog.records
         if row.name == "qingshi.worker"
-    ]
+    )
+    [event] = [entry for entry in worker_events if entry.get("event") == "worker_finished"]
     assert event["request_id"] == result["request_id"]
     assert event["food_system_sha256"] == expected

@@ -1,0 +1,75 @@
+Baseline 0b1636e9ed19c6611ffc295702a8477b2ff7dd03
+Python 3.12.16, SQLite file, PostgreSQL 17.12 private Unix socket, Mock Provider
+
+Baseline reproductions (with the new regression assertions)
+E               assert 503 == 202
+FAILED tests/test_worker_wake.py::test_pg_notify_failure_does_not_undo_business_commit[qingshi_queue_ready]
+FAILED tests/test_worker_wake.py::test_pg_notify_failure_does_not_undo_business_commit[qingshi_recognition_done]
+E               assert 200 == 409
+E           assert 200 == 409
+FAILED tests/test_recognition_wait.py::test_overlapping_clients_recheck_one_wait_and_plain_get_stays_available
+FAILED tests/test_recognition_wait.py::test_http_disconnect_releases_wait_and_original_job_settles
+E           AssertionError: auth_checkout: request still waiting for the held connection
+E           AssertionError: auth_checkout: request still waiting for the held connection
+E           AssertionError: poll_checkout: request still waiting for the held connection
+E           AssertionError: poll_checkout: request still waiting for the held connection
+E           AssertionError: status_read: request still waiting for the held connection
+E           AssertionError: status_read: request still waiting for the held connection
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[auth_checkout-timeout]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[auth_checkout-disconnect]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[poll_checkout-timeout]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[poll_checkout-disconnect]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[status_read-timeout]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[status_read-disconnect]
+
+Candidate SQLite
+sqlite Worker start to response 23.0 ms
+sqlite 200 ms budget returned queued in 153.2 ms
+second client got 409 in 3.6 ms, then ordinary GET read original operation
+auth_checkout timeout: HTTP 504 before check-in, 161.1 ms after block
+auth_checkout disconnect: HTTP 499 before check-in, 0.4 ms after block
+poll_checkout timeout: HTTP 504 before check-in, 347.5 ms after block
+poll_checkout disconnect: HTTP 499 before check-in, 0.6 ms after block
+status_read timeout: HTTP 504 before check-in, 160.5 ms after block
+status_read disconnect: HTTP 499 before check-in, 0.2 ms after block
+84 passed, 1 skipped, 3 warnings in 12.92s
+
+Candidate PostgreSQL
+qingshi_queue_ready failed: HTTP 202 and one result in 566.9 ms
+failed settlement notification: held GET used 548.0 ms polling fallback
+qingshi_recognition_done failed: HTTP 202 and one result in 579.5 ms
+commit: one notice after commit, no notice on replay
+rollback: no queue row or notification
+settlement rollback: dispatch record retained, no result or notification
+two workers observed ready, one dispatch, enqueue to settled 104.9 ms
+no enqueue notice, 500 ms probe settled in 541.7 ms
+listener backend changed from 34292 to 34294, backlog settled in 436.3 ms
+postgresql Worker start to response 22.7 ms
+postgresql 200 ms budget returned queued in 155.2 ms
+second client got 409 in 2.4 ms, then ordinary GET read original operation
+auth_checkout timeout: HTTP 504 before check-in, 161.3 ms after block
+auth_checkout disconnect: HTTP 499 before check-in, 0.2 ms after block
+poll_checkout timeout: HTTP 504 before check-in, 347.9 ms after block
+poll_checkout disconnect: HTTP 499 before check-in, 7.8 ms after block
+status_read timeout: HTTP 504 before check-in, 160.1 ms after block
+status_read disconnect: HTTP 499 before check-in, 0.2 ms after block
+25 passed, 2 warnings in 32.93s
+
+Client regressions
+Test Suites: 50 passed, 50 total
+Tests:       574 passed, 574 total
+ℹ tests 993
+ℹ pass 993
+ℹ fail 0
+
+Photo-count comparison with first-frame, Android leave and 429 cases
+Tests:       30 skipped, 12 passed, 42 total
+Tests:       30 skipped, 12 passed, 42 total
+before: 3/9 within 3000 ms under the existing synthetic count delay
+after: 4/9 within 3000 ms under the existing synthetic count delay
+
+K60 original evidence: 91 SHA-256 entries verified
+
+Broader backend suites during review, before the final focused reruns
+704 passed, 62 skipped, 7 warnings in 202.53s (0:03:22)
+762 passed, 4 skipped, 7 warnings in 320.59s (0:05:20)

@@ -1,16 +1,14 @@
 import { useAccountEntry } from '../../application/accounts/context.tsx';
-import { useId, useState } from 'react';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { useState } from 'react';
 import { CURRENT_AGREEMENTS, HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION } from '../../application/accounts/agreements.ts';
 import { AuthSwitchLink } from '../accounts/AuthSwitchLink.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 import { FadeIn, colors, rootTitleStyle } from '../../ui/qingshi/index.tsx';
 import { BrandHalo } from '../accounts/BrandHalo.tsx';
-import { Icon } from '../../ui/moonlight/Icon.tsx';
 import type { MeRow } from '../../config/featureFlags.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { SettingsGroup, SettingsItem } from './SettingsList.tsx';
@@ -132,17 +130,13 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
   const inset = useSafeAreaInsets();
   const email = account?.user?.email;
   const identity = email ?? (managed || account ? '轻食记账号' : '本机用户');
-  const avatarWash = `avatar${useId().replace(/\W/g, '')}`;
   return <View style={[s.meScreen, { paddingTop: inset.top }]}>
     <BackgroundWash />
     <View style={s.meHeader}><Text accessibilityRole="header" style={s.meTitle}>我的</Text></View>
     <ScrollView contentContainerStyle={[s.meContent, { paddingTop: 8, paddingBottom: inset.bottom + 32 }]}>
       <View style={s.identity}>
         <View style={s.avatar}>
-          <Svg style={StyleSheet.absoluteFill} width="100%" height="100%"><Defs><LinearGradient id={avatarWash} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#DCEBFF" /><Stop offset="1" stopColor="#ECE5FB" />
-          </LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${avatarWash})`} /></Svg>
-          <Icon name="person" color={colors.mistBlue} size={28} />
+          <Image source={require('../../../assets/brand/profile-avatar.png')} style={s.avatarImage} resizeMode="cover" accessible={false} />
         </View>
         <Text selectable style={s.identityName}>{identity}</Text>
       </View>
@@ -163,8 +157,8 @@ const s = StyleSheet.create({
   meTitle: rootTitleStyle,
   meContent: { paddingHorizontal: 20, gap: 16, width: '100%', maxWidth: 600, alignSelf: 'center' },
   identity: { paddingHorizontal: 4, paddingTop: 4, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  // 头像：蓝到淡紫的柔和渐变底 + 白描边 + 一层很轻的投影，和首页的光感一致。
   avatar: { width: 60, height: 60, borderRadius: 30, overflow: 'hidden', borderWidth: 2, borderColor: colors.surface,
     boxShadow: '0px 4px 14px rgba(65,127,232,0.14)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  avatarImage: { width: '100%', height: '100%' },
   identityName: { flex: 1, minWidth: 0, color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '700', letterSpacing: -0.2 },
 });

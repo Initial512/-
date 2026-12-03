@@ -1141,6 +1141,7 @@ test('AI 输入框保持原生字体度量与光标对齐，连续快速展开�
 
 test('分类栏随列表滚动方向收展，切页重建保留选中和横向滚动', async () => {
   const springSpy = jest.spyOn(Animated, 'spring');
+  const reduceMotion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   const chipLabels = ['全部', ...RECIPE_CATEGORIES.map(c => c.label)];
   const measureChips = async () => {
     let x = 20;
@@ -1206,15 +1207,33 @@ test('分类栏随列表滚动方向收展，切页重建保留选中和横向�
     expect(screen.getByTestId('recipe-category-scroll').props.contentOffset).toEqual({ x: 220, y: 0 });
     expect(springSpy).not.toHaveBeenCalled();
 
-    // 恢复位置和小幅抖动不收起分类栏。实际向下滚动后收起，向上滚动时恢复。
+    const strip = () => screen.getByTestId('recipe-categories', { includeHiddenElements: true });
+    expect(StyleSheet.flatten(strip().parent?.props.style)).toMatchObject({ overflow: 'hidden' });
+    const expectSlide = (y: number) => {
+      const style = StyleSheet.flatten(strip().props.style);
+      expect(style.transform[0].translateY).toBeCloseTo(y);
+      expect(style.opacity ?? 1).toBe(1);
+    };
+    await fireEvent(strip(), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 64 } } });
+    // 恢复位置和微小抖动不收起分类栏。
     for (const offset of [0, 320, 326]) {
       await scrollList(offset);
-      expect(screen.getByTestId('recipe-categories')).toBeVisible();
+      expectSlide(0);
     }
+    // 上滑跟随手势，反向时从中间位置返回，始终保持原透明度。
+    await scrollList(344);
+    expectSlide(-24);
+    await scrollList(334);
+    expectSlide(-14);
     await scrollList(500);
     await scrollList(496);
+    expectSlide(-64);
+    expect(strip().props.pointerEvents).toBe('none');
     expect(screen.queryByRole('button', { name: '类别：甜品' })).toBeNull();
+    await scrollList(473);
+    expectSlide(-37);
     await scrollList(420);
+    expectSlide(0);
     expect(screen.getByRole('button', { name: '类别：甜品' })).toBeVisible();
     await scrollList(8400);
     await scrollList(8450);
@@ -1222,8 +1241,29 @@ test('分类栏随列表滚动方向收展，切页重建保留选中和横向�
     expect(screen.queryByRole('button', { name: '类别：甜品' })).toBeNull();
     await scrollList(8300);
     expect(screen.getByRole('button', { name: '类别：甜品' })).toBeVisible();
+    await scrollList(8390);
+    await fireEvent.changeText(screen.getByLabelText('搜索菜名'), '蛋');
+    expectSlide(0);
   } finally {
     springSpy.mockRestore();
+    reduceMotion.mockResolvedValue(false);
+  }
+});
+
+test('减少动态效果时分类栏直接收起，从列表中途下滑可直接展开', async () => {
+  const reduceMotion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  try {
+    await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+    for (const [y, visible] of [[28, false], [240, false], [215, true]] as const) {
+      await fireEvent.scroll(screen.getByTestId('recipe-list'), {
+        nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 9000 }, layoutMeasurement: { width: 390, height: 600 } },
+      });
+      const strip = screen.getByTestId('recipe-categories', { includeHiddenElements: true });
+      expect(StyleSheet.flatten(strip.props.style).transform[0].translateY).toBeCloseTo(visible ? 0 : -54);
+      expect(strip.props.pointerEvents).toBe(visible ? 'auto' : 'none');
+    }
+  } finally {
+    reduceMotion.mockResolvedValue(false);
   }
 });
 

@@ -1,0 +1,35 @@
+PostgreSQL 17.12, private Unix socket, synthetic fixtures
+SQLite worker commit to waiting response within 7.3 ms including Mock execution
+SQLite 60 ms waiting window returned queued in 62.4 ms
+PostgreSQL commit notification round completed in 12.5 ms
+commit: one notice after commit, no notice on replay
+rollback: no queue row or notification
+two workers observed ready, one dispatch, enqueue to settled 27.3 ms
+no enqueue notice, 500 ms probe settled in 532.9 ms
+listener backend changed from 22241 to 22243, backlog settled in 446.3 ms
+749 passed, 4 skipped, 7 warnings in 176.00s (0:02:55)
+
+File-backed SQLite
+695 passed, 58 skipped, 7 warnings in 96.32s (0:01:36)
+
+Recognition first-frame and photo-count comparison
+Tests:       27 skipped, 12 passed, 39 total
+Tests:       27 skipped, 12 passed, 39 total
+
+K60 original archive: 91 SHA-256 entries verified
+
+Client Node
+ℹ tests 993
+ℹ pass 993
+ℹ fail 0
+ℹ skipped 0
+
+Client UI
+Test Suites: 50 passed, 50 total
+Tests:       572 passed, 572 total
+
+Final isolated replay script, key cases
+two workers observed ready, one dispatch, enqueue to settled 40.7 ms
+no enqueue notice, 500 ms probe settled in 536.6 ms
+listener backend changed from 25535 to 25537, backlog settled in 423.7 ms
+11 passed, 2 warnings in 16.33s

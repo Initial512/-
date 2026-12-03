@@ -169,7 +169,7 @@ test('Android bounded preview stays display-only while saving and recognition us
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(prepare).toHaveBeenCalledWith(env.deps.files.toUri(saved!.relative_path));
     expect(timing).toHaveBeenCalledTimes(1);
-    expect(timing).toHaveBeenCalledWith(env.deps.db, saved!.job_id, confirmedAt);
+    expect(timing).toHaveBeenCalledWith(env.deps.db, saved!.job_id, confirmedAt, 'camera');
     expect(jest.mocked(runPendingJobs).mock.calls.filter(([, options]) => options?.targetJobId === saved!.job_id)).toHaveLength(1);
     expect(env.calls).toHaveLength(1);
     expect(env.calls[0]?.body).toMatchObject({ operation_id: saved!.job_id });

@@ -1,0 +1,43 @@
+{"label": "hardware-back", "phase": "record_start", "host_mono_ms": 6795.143208, "host_wall_ms": 1796276120767, "recording": "hardware-back.mp4"}
+{"label": "hardware-back", "phase": "trigger", "host_mono_ms": 7250.755916, "host_wall_ms": 1796276121223, "source": "camera", "mode": "back"}
+{"label": "hardware-back", "phase": "progress_observed", "host_mono_ms": 8183.941208, "host_wall_ms": 1796276122156, "attemptId": "mx74f9lp-djj24pa3j9t-1", "operationId": "c7769726-71ae-4465-b18a-e02cbd776575", "at": 952203847.455613}
+{"label": "hardware-back", "phase": "hardware_back_sent", "host_mono_ms": 8587.659916, "host_wall_ms": 1796276122560, "operationId": "c7769726-71ae-4465-b18a-e02cbd776575"}
+{"label": "hardware-back", "phase": "record_saved", "host_mono_ms": 20448.961375, "host_wall_ms": 1796276134421, "recording": "hardware-back.mp4", "bytes": 1074376}
+{"label": "hardware-back-verified", "phase": "record_start", "host_mono_ms": 15223176.381708, "host_wall_ms": 1796276227367, "recording": "hardware-back-verified.mp4"}
+{"label": "hardware-back-verified", "phase": "trigger", "host_mono_ms": 15223632.972333, "host_wall_ms": 1796276227824, "source": "camera", "mode": "back"}
+{"label": "hardware-back-verified", "phase": "progress_observed", "host_mono_ms": 15224389.540958, "host_wall_ms": 1796276228581, "attemptId": "mx74f9lp-djj24pa3j9t-2", "operationId": "77228964-11e6-4c42-99c5-798fae587070", "at": 952310440.381614}
+{"label": "hardware-back-verified", "phase": "hardware_back_sent", "host_mono_ms": 15224850.756875, "host_wall_ms": 1796276229042, "operationId": "77228964-11e6-4c42-99c5-798fae587070"}
+{"label": "hardware-back-verified", "phase": "returned_to_records", "host_mono_ms": 15225630.215208, "host_wall_ms": 1796276229821, "operationId": "77228964-11e6-4c42-99c5-798fae587070", "outcome": "left_page", "at": 952311295.594791, "snapshot": "hardware-back-verified-after-back-before-release.png"}
+{"label": "hardware-back-verified", "phase": "persisted_after_back", "host_mono_ms": 15225799.588958, "host_wall_ms": 1796276229991, "operationId": "77228964-11e6-4c42-99c5-798fae587070", "at": 952311876.295885}
+{"label": "hardware-back-verified", "phase": "record_saved", "host_mono_ms": 15238374.871583, "host_wall_ms": 1796276242566, "recording": "hardware-back-verified.mp4", "bytes": 1342660}
+{"label": "hardware-back-verified", "phase": "visible", "page": "reopened", "operationId": "77228964-11e6-4c42-99c5-798fae587070", "snapshot": "hardware-back-verified-reopened.png", "food": "水饺", "foreground": "u11 com.aihealth.mvp.framediag", "observedIn": "recording and rechecked UI tree", "host_wall_ms": 1796276276528, "host_mono_ms": 15272337.164458}
+{"label": "camera-fast", "phase": "record_start", "host_mono_ms": 15274942.225416, "host_wall_ms": 1796276279134, "recording": "camera-fast.mp4"}
+{"label": "camera-fast", "phase": "trigger", "host_mono_ms": 15275392.886, "host_wall_ms": 1796276279584, "source": "camera", "mode": "fast"}
+{"label": "camera-fast", "phase": "progress_observed", "host_mono_ms": 15276166.224041, "host_wall_ms": 1796276280358, "attemptId": "mx74f9lp-djj24pa3j9t-3", "operationId": "6802c070-26b5-45e3-8abf-19dfaaa06493", "at": 952362211.781282}
+{"label": "camera-fast", "phase": "record_saved", "host_mono_ms": 15293185.15, "host_wall_ms": 1796276297377, "recording": "camera-fast.mp4", "bytes": 567796}
+{"label": "camera-fast", "phase": "visible", "host_mono_ms": 15321887.495916, "host_wall_ms": 1796276326079, "page": "result", "foreground": "topResumedActivity=ActivityRecord{4d8a824 u11 com.aihealth.mvp.framediag/.MainActivity t1668}"}
+{"label": "album-fast", "phase": "trigger", "host_mono_ms": 15567296.201041, "host_wall_ms": 1796276571487, "source": "album", "mode": "fast"}
+{"label": "album-fast", "phase": "record_start", "host_mono_ms": 15567478.334, "host_wall_ms": 1796276571669, "recording": "album-fast.mp4"}
+{"label": "album-fast", "phase": "progress_observed", "host_mono_ms": 15568174.328375, "host_wall_ms": 1796276572365, "attemptId": "mx74f9lp-djj24pa3j9t-4", "operationId": "af3e2129-92d1-4ff3-9536-95b8b3d4ca69", "at": 952654240.502889}
+{"label": "album-fast", "phase": "visible", "host_mono_ms": 15576327.973958, "host_wall_ms": 1796276580519, "page": "result", "foreground": "topResumedActivity=ActivityRecord{4d8a824 u11 com.aihealth.mvp.framediag/.MainActivity t1668}"}
+{"label": "album-fast", "phase": "record_saved", "host_mono_ms": 15577530.105833, "host_wall_ms": 1796276581721, "recording": "album-fast.mp4", "bytes": 563572}
+{"label": "album-slow", "phase": "trigger", "host_mono_ms": 15619915.200458, "host_wall_ms": 1796276624106, "source": "album", "mode": "slow"}
+{"label": "album-slow", "phase": "record_start", "host_mono_ms": 15620128.152875, "host_wall_ms": 1796276624319, "recording": "album-slow.mp4"}
+{"label": "album-slow", "phase": "progress_observed", "host_mono_ms": 15620806.529, "host_wall_ms": 1796276624998, "attemptId": "mx74f9lp-djj24pa3j9t-5", "operationId": "065bcc2b-f75a-4e04-a7c9-d6094b109b7d", "at": 952706935.989484}
+{"label": "album-slow", "phase": "visible", "host_mono_ms": 15632251.104958, "host_wall_ms": 1796276636442, "page": "result", "foreground": "topResumedActivity=ActivityRecord{4d8a824 u11 com.aihealth.mvp.framediag/.MainActivity t1668}"}
+{"label": "album-slow", "phase": "record_saved", "host_mono_ms": 15633398.41825, "host_wall_ms": 1796276637589, "recording": "album-slow.mp4", "bytes": 726256}
+{"label": "provider-timeout", "phase": "trigger", "host_mono_ms": 15641083.864583, "host_wall_ms": 1796276645275, "source": "album", "mode": "timeout"}
+{"label": "provider-timeout", "phase": "record_start", "host_mono_ms": 15641316.73625, "host_wall_ms": 1796276645508, "recording": "provider-timeout.mp4"}
+{"label": "provider-timeout", "phase": "progress_observed", "host_mono_ms": 15642016.677541, "host_wall_ms": 1796276646208, "attemptId": "mx74f9lp-djj24pa3j9t-6", "operationId": "80736aaa-de6f-4917-92ec-a448f922da16", "at": 952728108.291872}
+{"label": "provider-timeout", "phase": "visible", "host_mono_ms": 15646068.497458, "host_wall_ms": 1796276650260, "page": "failure", "foreground": "topResumedActivity=ActivityRecord{4d8a824 u11 com.aihealth.mvp.framediag/.MainActivity t1668}"}
+{"label": "provider-timeout", "phase": "record_saved", "host_mono_ms": 15647154.256958, "host_wall_ms": 1796276651345, "recording": "provider-timeout.mp4", "bytes": 322620}
+{"label": "camera-slow", "phase": "record_start", "host_mono_ms": 15649956.830625, "host_wall_ms": 1796276654148, "recording": "camera-slow.mp4"}
+{"label": "camera-slow", "phase": "trigger", "host_mono_ms": 15650412.160291, "host_wall_ms": 1796276654603, "source": "camera", "mode": "slow"}
+{"label": "camera-slow", "phase": "progress_observed", "host_mono_ms": 15651040.745541, "host_wall_ms": 1796276655232, "attemptId": "mx74f9lp-djj24pa3j9t-7", "operationId": "2f27fd3a-f8c7-4fa6-9295-336256d9c21c", "at": 952737121.071972}
+{"label": "camera-slow", "phase": "visible", "host_mono_ms": 15662535.849375, "host_wall_ms": 1796276666727, "page": "result", "foreground": "topResumedActivity=ActivityRecord{4d8a824 u11 com.aihealth.mvp.framediag/.MainActivity t1668}"}
+{"label": "camera-slow", "phase": "record_saved", "host_mono_ms": 15663774.254375, "host_wall_ms": 1796276667965, "recording": "camera-slow.mp4", "bytes": 720500}
+{"label": "rate-limited", "phase": "record_start", "host_mono_ms": 15666726.181583, "host_wall_ms": 1796276670917, "recording": "rate-limited.mp4"}
+{"label": "rate-limited", "phase": "trigger", "host_mono_ms": 15667180.02925, "host_wall_ms": 1796276671371, "source": "camera", "mode": "rate"}
+{"label": "rate-limited", "phase": "progress_observed", "host_mono_ms": 15667824.036, "host_wall_ms": 1796276672015, "attemptId": "mx74f9lp-djj24pa3j9t-8", "operationId": "1afc4ff9-79db-4c4c-9a21-5ee49bd4ddef", "at": 952753898.125768}
+{"label": "rate-limited", "phase": "visible", "host_mono_ms": 15671107.319083, "host_wall_ms": 1796276675299, "page": "failure", "foreground": "topResumedActivity=ActivityRecord{4d8a824 u11 com.aihealth.mvp.framediag/.MainActivity t1668}"}
+{"label": "rate-limited", "phase": "record_saved", "host_mono_ms": 15672332.202416, "host_wall_ms": 1796276676523, "recording": "rate-limited.mp4", "bytes": 368532}

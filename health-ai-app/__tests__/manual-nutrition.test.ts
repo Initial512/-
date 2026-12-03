@@ -6,7 +6,7 @@ import { estimateManualFood, readManualFood } from '../src/domain/meals/manualNu
 import { estimateRecognizedMeal } from '../src/domain/recognition/portionValidation.ts';
 import { parseFoodRecognition } from '../src/infrastructure/deepseek/foodRecognition.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
-import { saveFoodCorrection, setFoodIntake } from '../src/infrastructure/persistence/mealRepository.ts';
+import { setFoodIntake } from '../src/infrastructure/persistence/mealRepository.ts';
 import { migrate, MIGRATIONS } from '../src/infrastructure/persistence/migrations.ts';
 import { makeTempDir, openNodeDb, VALID_RECOGNITION } from './helpers/nodeAdapters.ts';
 
@@ -48,16 +48,17 @@ test('v12 的旧更正按自身依据补算，份量和合计持久化，SQLite 
         VALUES ('egg','m',2,'煎蛋','deleted',90,90,90,6,6,3,'ai_fallback','ai','v1','[]',0),
           ('vegetable','m',2,'青菜','active',50,50,50,3,2,5,'ai_fallback','ai','v1','[]',0);`);
     for (const migration of MIGRATIONS.filter(m => m.version > 5 && m.version <= 12)) raw.exec(migration.sql);
-    raw.exec("INSERT INTO meal_food_corrections VALUES ('rice','m','egg','Rice','1 bowl',1);");
+    raw.exec(`INSERT INTO meal_food_corrections VALUES
+      ('rice','m','egg','Rice','1 bowl',1),
+      ('apple','m',NULL,'苹果','1 个',2);`);
     raw.close();
     const open = await openNodeDb(path);
     const date = '2026-11-18';
     const load = (db: typeof open.db) => loadDashboard(db, 0, 480, date);
     try {
       assert.equal(await migrate(open.db), MIGRATIONS.length);
-      assert.equal((await load(open.db)).total?.kcal, 245);
+      assert.equal((await load(open.db)).total?.kcal.toFixed(2), '339.64');
       await setFoodIntake(open.db, 'm', 'rice', 0.5, 1);
-      await saveFoodCorrection(open.db, 'm', 'apple', { foodId: null, name: '苹果 1 个', portion: '' }, 2);
     } finally { open.close(); }
 
     const reopened = await openNodeDb(path);
@@ -68,8 +69,6 @@ test('v12 的旧更正按自身依据补算，份量和合计持久化，SQLite 
       assert.deepEqual(data.total, data.meals[0]?.nutrition);
       assert.deepEqual(data.meals[0]?.names, ['青菜', 'Rice', '苹果']);
       assert.equal(data.incompleteCount, 0);
-      await saveFoodCorrection(reopened.db, 'm', 'unused', { foodId: null, existingId: 'apple', name: null, portion: '' }, 3);
-      assert.equal((await load(reopened.db)).total?.kcal, 147.5);
     } finally { reopened.close(); }
     const other = await openNodeDb(join(tmp.dir, 'other-account.sqlite'));
     try {

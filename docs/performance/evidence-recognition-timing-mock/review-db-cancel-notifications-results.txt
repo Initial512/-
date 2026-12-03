@@ -1,0 +1,93 @@
+测试日志摘录
+工作分支 codex/recognition-timing
+修前源码 7de3ba6af42a97ad55c735af968e5d97f269f83a
+基线复跑使用同一组故障注入测试。Provider 均为 Mock。
+
+SQLite 基线故障复现
+E       AssertionError: auth_checkout: cancelled waiter took the returned connection
+E       AssertionError: auth_checkout: cancelled waiter took the returned connection
+E       AssertionError: poll_checkout: cancelled waiter took the returned connection
+E       AssertionError: poll_checkout: cancelled waiter took the returned connection
+E           AssertionError: HTTP exited but database connection is still held
+E           AssertionError: HTTP exited but database connection is still held
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[auth_checkout-timeout]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[auth_checkout-disconnect]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[poll_checkout-timeout]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[poll_checkout-disconnect]
+FAILED tests/test_recognition_wait.py::test_wait_cancels_running_database_statement[timeout]
+FAILED tests/test_recognition_wait.py::test_wait_cancels_running_database_statement[disconnect]
+6 failed, 9 deselected, 2 warnings in 3.63s
+
+PostgreSQL 基线故障复现
+E       AssertionError: auth_checkout: cancelled waiter took the returned connection
+E       AssertionError: auth_checkout: cancelled waiter took the returned connection
+E       AssertionError: poll_checkout: cancelled waiter took the returned connection
+E       AssertionError: poll_checkout: cancelled waiter took the returned connection
+E           AssertionError: HTTP exited but database connection is still held
+E           AssertionError: HTTP exited but database connection is still held
+E                   TimeoutError
+E                   TimeoutError
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[auth_checkout-timeout]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[auth_checkout-disconnect]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[poll_checkout-timeout]
+FAILED tests/test_recognition_wait.py::test_wait_exits_before_contended_connection_returns[poll_checkout-disconnect]
+FAILED tests/test_recognition_wait.py::test_wait_cancels_running_database_statement[timeout]
+FAILED tests/test_recognition_wait.py::test_wait_cancels_running_database_statement[disconnect]
+FAILED tests/test_worker_wake.py::test_pg_post_returns_202_while_enqueue_notification_is_blocked
+FAILED tests/test_worker_wake.py::test_pg_worker_dispatches_next_while_settlement_notification_is_blocked
+8 failed, 19 deselected, 2 warnings in 8.92s
+
+SQLite 候选回归
+sqlite Worker start to response 8.6 ms
+auth_checkout timeout: HTTP 504 before check-in, 160.9 ms after block
+sqlite auth_checkout timeout: pool 1 -> 0, cancelled checkouts = 0
+auth_checkout disconnect: HTTP 499 before check-in, 0.1 ms after block
+sqlite auth_checkout disconnect: pool 1 -> 0, cancelled checkouts = 0
+poll_checkout timeout: HTTP 504 before check-in, 350.4 ms after block
+sqlite poll_checkout timeout: pool 1 -> 0, cancelled checkouts = 0
+poll_checkout disconnect: HTTP 499 before check-in, 0.5 ms after block
+sqlite poll_checkout disconnect: pool 1 -> 0, cancelled checkouts = 0
+sqlite status timeout: driver cancelled 9, pool 1 -> 0 within 0.0 ms of HTTP exit
+sqlite status disconnect: driver cancelled 9, pool 1 -> 0 within 0.0 ms of HTTP exit
+109 passed, 3 skipped, 3 warnings in 12.46s
+
+PostgreSQL 候选回归
+postgres (PostgreSQL) 17.12
+enqueue notification still blocked, HTTP 202 in 25.7 ms
+first settlement notification still blocked, next task settled within 9.3 ms of observing the block
+qingshi_queue_ready failed: HTTP 202 and one result in 533.6 ms
+failed settlement notification: held GET used 507.7 ms polling fallback
+qingshi_recognition_done failed: HTTP 202 and one result in 519.3 ms
+commit: one notice after commit, no notice on replay
+rollback: no queue row or notification
+settlement rollback: dispatch record retained, no result or notification
+two workers observed ready, one dispatch, enqueue to settled 28.5 ms
+no enqueue notice, 500 ms probe settled in 539.9 ms
+listener backend changed from 43624 to 43633, backlog settled in 433.1 ms
+postgresql Worker start to response 12.6 ms
+auth_checkout timeout: HTTP 504 before check-in, 161.8 ms after block
+postgresql auth_checkout timeout: pool 1 -> 0, cancelled checkouts = 0
+auth_checkout disconnect: HTTP 499 before check-in, 0.1 ms after block
+postgresql auth_checkout disconnect: pool 1 -> 0, cancelled checkouts = 0
+poll_checkout timeout: HTTP 504 before check-in, 347.8 ms after block
+postgresql poll_checkout timeout: pool 1 -> 0, cancelled checkouts = 0
+poll_checkout disconnect: HTTP 499 before check-in, 0.5 ms after block
+postgresql poll_checkout disconnect: pool 1 -> 0, cancelled checkouts = 0
+postgresql status timeout: driver cancelled 57014, pool 1 -> 0 within 5.7 ms of HTTP exit
+postgresql status disconnect: driver cancelled 57014, pool 1 -> 0 within 5.6 ms of HTTP exit
+default-pool observation: {'login': (401, 'auth', 0.0), 'slots_in_use': 19, 'recovery_joined': 3}
+170 passed, 3 warnings in 52.21s
+
+客户端回归
+Test Suites: 3 passed, 3 total
+Tests:       59 passed, 59 total
+
+首帧和照片计数隔离对照复跑
+1 passed, 2 warnings in 0.59s
+Test Suites: 1 passed, 1 total
+Tests:       30 skipped, 12 passed, 42 total
+Test Suites: 1 passed, 1 total
+Tests:       30 skipped, 12 passed, 42 total
+
+K60 用户 11 原归档
+SHA256SUMS 检查通过 91/91

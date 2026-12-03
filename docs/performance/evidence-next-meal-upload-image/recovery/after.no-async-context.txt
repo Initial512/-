@@ -1,0 +1,69 @@
+✔ 清除缓存移除食谱与图片缓存，保留照片、账号状态、历史数据和待同步操作 (55.525917ms)
+✔ clear all data preserves migrations, the account session and clears local settings; deletes tmp; reenters onboarding and is repeatable (39.996375ms)
+✔ file failure persists remaining paths; restart retries files without clearing database again (17.99775ms)
+✔ database failure rolls back all rows and progress and never removes files (14.773ms)
+✔ maintenance closes queue and edits immediately, then waits for photo activity before enumerating files (17.696959ms)
+✔ clear drains an actual in-flight queue before database deletion (14.602542ms)
+✔ clear drains an actual in-flight photo before database deletion (14.207542ms)
+✔ 切换清理模式时恢复待扫描意图并完成文件与数据库清理 (22.38475ms)
+✔ cold start finishes local reset 1 before background sync (33.469583ms)
+✔ cold start finishes local reset 3 before background sync (30.415417ms)
+✔ clear scan EACCES cannot commit empty success; restart rescans then clears (20.662583ms)
+✔ clear scan EIO cannot commit empty success; restart rescans then clears (15.637084ms)
+✔ clear intent is durable before enumeration begins; interrupted scan resumes (14.688125ms)
+✔ genuinely absent photo directory completes an empty clear and repeats safely (13.866958ms)
+✔ resumed scan database failure retains pending intent without deleting rows or files (15.895584ms)
+✔ after pending scan commits manifest, file retry never replays database deletion (15.025042ms)
+✔ previous completed clear cannot hide a new inaccessible scan request (19.053125ms)
+✔ masked per-file absence cannot mark success while a complete rescan still finds photos (14.010833ms)
+✔ post-delete scan access failure remains pending; restored access must be verified before complete (13.403416ms)
+✔ lost commit acknowledgement cannot erase committed deletion manifest or permit database replay (11.191208ms)
+✔ intent write failure fences correctly: priorCompleted=false, committed=false (10.130291ms)
+✔ intent write failure fences correctly: priorCompleted=false, committed=true (11.333375ms)
+✔ intent write failure fences correctly: priorCompleted=true, committed=false (12.681083ms)
+✔ intent write failure fences correctly: priorCompleted=true, committed=true (13.376334ms)
+✔ unreadable intent outcome remains fenced then resolves without permanent lock: false (8.265042ms)
+✔ unreadable intent outcome remains fenced then resolves without permanent lock: true (10.185458ms)
+(node:90813) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<acceptance-checkout>/health-ai-app/__tests__/helpers/nodeAdapters.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <acceptance-checkout>/health-ai-app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ real process reopen resolves initial intent write outcome: false (84.502083ms)
+(node:90814) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://<acceptance-checkout>/health-ai-app/__tests__/helpers/nodeAdapters.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <acceptance-checkout>/health-ai-app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ real process reopen resolves initial intent write outcome: true (93.963917ms)
+✔ initial progress read failure is fenced until a successful recovery confirms no intent (9.120541ms)
+✔ reserved credit is released once and is capped at the authorized allowance (27.521334ms)
+✔ markRequestNotSent stops the job and a repeated call cannot refund again (20.065209ms)
+✔ delivery uncertainty keeps the reservation billed and automatic triggers do not retry (19.842208ms)
+✔ a photo saved without an account remains queued and local until the user selects it and grants cost consent (27.340833ms)
+✔ B prepares its persisted upload JPEG while A is polling, and POSTs once after A settles (540.683666ms)
+✔ three saved photos prepare one ahead and POST in order exactly once (1046.934958ms)
+✔ cancelling B invalidates even a pre-render that finishes after the photo is deleted (531.804542ms)
+✔ retaking a failed photo clears its warmed JPEG and uploads the replacement JPEG (532.541583ms)
+✔ switching the gateway identity discards the queued image even at the same URI (521.862625ms)
+✔ a failed speculative render retries via normal preparation only at dequeue (545.204667ms)
+✔ queued camera prep waits for actual HTTP dispatch through a held credential refresh (549.174667ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","refresh:start","B:photo-saved","refresh:checkpoint-posts=0-B-encodes=0","refresh:reply","A:HTTP-POST","B:encode-start","B:source-read","B:temp-write","B:temp-written","B:temp-removed","B:cache-write","B:prepared","A:POST-reply","A:result-wait","A:result-returned","B:HTTP-POST","B:sees-A-completed-with-1-food"]
+✔ clearAllData drains an uncancellable queued JPEG before it reports success (534.598708ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","A:HTTP-POST","A:POST-reply","A:result-wait","B:photo-saved","B:encode-start","B:source-read","clear:start","B:temp-write","B:temp-written","B:temp-removed","B:prepared","clear:scan","clear:success","A:result-returned","after-clear:temp-writes=0-cache-writes=0-B-POSTs=0"]
+✔ cancelling A before the recognition POST refunds the reservation and allows the same operation ID to send once (527.372916ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","refresh:start","before-cancel:{\"state\":\"processing\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"reserved\",\"finished\":false}]}","cancel:while-refreshing","refresh:reply","after-cancel:{\"state\":\"queued\",\"attempts\":0,\"remaining\":1,\"operation\":0,\"history\":[{\"outcome\":\"not_sent\",\"finished\":true}]}","auto-recovery:[]","manual-retry","A:cache-write","A:prepared","A:HTTP-POST","A:POST-reply","A:result-wait","A:result-returned","after-manual-retry:{\"state\":\"completed\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"not_sent\",\"finished\":true},{\"outcome\":\"succeeded\",\"finished\":true}]}","requests:[{\"method\":\"POST\",\"operationId\":\"ff19796f-fcc2-4a77-a426-2bdbfa15f0f0\",\"idempotencyKey\":\"ff19796f-fcc2-4a77-a426-2bdbfa15f0f0\"},{\"method\":\"GET\",\"operationId\":\"ff19796f-fcc2-4a77-a426-2bdbfa15f0f0\"}]"]
+✔ A keeps its reservation after HTTP starts and the POST is cancelled (13.593917ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","A:HTTP-POST","cancel:after-HTTP","after-interruption:{\"state\":\"processing\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"reserved\",\"finished\":false}]}","A:result-wait","A:result-returned","after-lookup:{\"state\":\"completed\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"succeeded\",\"finished\":true}]}","requests:[{\"method\":\"POST\",\"operationId\":\"f4aa5c6b-e761-488d-a775-7226798e8230\",\"idempotencyKey\":\"f4aa5c6b-e761-488d-a775-7226798e8230\"},{\"method\":\"GET\",\"operationId\":\"f4aa5c6b-e761-488d-a775-7226798e8230\"}]"]
+✔ A keeps its reservation after HTTP starts and the POST is response-lost (12.400083ms)
+ℹ ["A:photo-saved","A:encode-start","A:source-read","A:temp-write","A:temp-written","A:temp-removed","A:cache-write","A:prepared","A:HTTP-POST","POST:response-lost","A:result-wait","after-interruption:{\"state\":\"processing\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"reserved\",\"finished\":false}]}","A:result-wait","A:result-returned","after-lookup:{\"state\":\"completed\",\"attempts\":1,\"remaining\":0,\"operation\":1,\"history\":[{\"outcome\":\"succeeded\",\"finished\":true}]}","requests:[{\"method\":\"POST\",\"operationId\":\"e4defbd1-ad26-4ca3-a81e-0687ea762b6e\",\"idempotencyKey\":\"e4defbd1-ad26-4ca3-a81e-0687ea762b6e\"},{\"method\":\"GET\",\"operationId\":\"e4defbd1-ad26-4ca3-a81e-0687ea762b6e\"},{\"method\":\"GET\",\"operationId\":\"e4defbd1-ad26-4ca3-a81e-0687ea762b6e\"}]"]
+✔ fresh process never marks data clear complete while its old upload JPEG survives (212.4005ms)
+ℹ {"first":{"pid":90811,"asyncContext":false,"events":[{"step":"temp-written","bytes":14736},{"step":"delete-attempt","completed":null,"bytes":14736,"denied":true},{"step":"POST","operationId":"fa92d0c4-d05a-44aa-b449-6f5d666409da"},{"step":"delete-attempt","completed":0,"bytes":14736,"denied":true},{"step":"clear","result":"error","message":"数据已清除，照片清理待重试；请重启应用重试"},{"step":"clear:after","completed":0,"jpegBytes":14736,"photos":[],"meals":0}]},"second":{"pid":90812,"asyncContext":false,"events":[{"step":"reopened","completed":0,"jpegBytes":14736,"photos":[],"meals":0},{"step":"delete-attempt","completed":0,"bytes":14736,"denied":true},{"step":"resume-denied","result":"error","message":"数据已清除，照片清理待重试；请重启应用重试"},{"step":"resume-denied:after","completed":0,"jpegBytes":14736,"photos":[],"meals":0},{"step":"delete-attempt","completed":0,"bytes":14736,"denied":false},{"step":"delete-verified","completed":0,"bytes":null},{"step":"resume-retry","result":"success"},{"step":"resume-retry:after","completed":1,"jpegBytes":null,"photos":[],"meals":0}]}}
+✔ cold app_start resumes a persisted managed operation without new POST, consent or reservation (35.780916ms)
+✔ 托管识别准备期间取消，或图片超过上传上限时，不提交网关任务 (44.866333ms)
+ℹ tests 47
+ℹ suites 0
+ℹ pass 47
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3895.140292

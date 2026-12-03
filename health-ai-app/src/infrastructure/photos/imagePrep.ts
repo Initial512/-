@@ -4,7 +4,7 @@ import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat, type ImageRef, type ImageResult } from 'expo-image-manipulator';
 
 import { UPLOAD_JPEG_QUALITY, UPLOAD_MAX_EDGE_PX } from '../deepseek/config.ts';
-import { prepareCachedImage } from './preparedImageCache.ts';
+import { cleanupUploadJpeg, prepareCachedImage } from './preparedImageCache.ts';
 
 export interface PreparedImage {
   base64: string;
@@ -34,7 +34,7 @@ export async function saveJpeg(ref: ImageRef, compress: number, base64 = false):
     try {
       return { ...saved, base64: base64 ? await new File(saved.uri).base64() : undefined };
     } catch (error) {
-      await releaseAndroidPhoto(saved.fileId);
+      await removeUploadJpeg(saved.uri, saved.fileId);
       throw error;
     }
   }
@@ -55,19 +55,31 @@ export function prepareImageForUpload(fileUri: string): Promise<PreparedImage> {
   return prepareCachedImage(fileUri, () => renderForUpload(fileUri));
 }
 
+/** 从已经渲染的主图位图派生上传图，避免再次读取并解码主图 JPEG。 */
+export async function prepareRenderedImageForUpload(ref: ImageRef): Promise<PreparedImage> {
+  return readUpload(await renderJpeg(ref, UPLOAD_MAX_EDGE_PX, UPLOAD_JPEG_QUALITY, true));
+}
+
 async function renderForUpload(fileUri: string): Promise<PreparedImage> {
-  const saved = await renderJpeg(fileUri, UPLOAD_MAX_EDGE_PX, UPLOAD_JPEG_QUALITY, true);
+  return readUpload(await renderJpeg(fileUri, UPLOAD_MAX_EDGE_PX, UPLOAD_JPEG_QUALITY, true));
+}
+
+async function readUpload(saved: Awaited<ReturnType<typeof renderJpeg>>): Promise<PreparedImage> {
   try {
     if (!saved.base64) throw new Error('图片压缩未返回 base64');
     const sha256 = await new File(saved.uri).digest('SHA-256');
     return { base64: saved.base64, sha256, width: saved.width, height: saved.height };
   } finally {
-    if (saved.fileId) await releaseAndroidPhoto(saved.fileId);
-    else try {
-      const tmp = new File(saved.uri);
-      if (tmp.exists) tmp.delete();
-    } catch {
-      // 缓存清理失败不影响主流程，系统会回收缓存目录
-    }
+    await removeUploadJpeg(saved.uri, saved.fileId);
   }
+}
+
+function removeUploadJpeg(uri: string, fileId?: string): Promise<void> {
+  return cleanupUploadJpeg(uri, async () => {
+    if (fileId) await releaseAndroidPhoto(fileId, true);
+    else {
+      const tmp = new File(uri);
+      if (tmp.exists) tmp.delete();
+    }
+  });
 }

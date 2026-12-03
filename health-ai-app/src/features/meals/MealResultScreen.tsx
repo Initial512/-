@@ -1,4 +1,4 @@
-import type { FoodCorrection, StoredFoodCorrection } from '../../domain/meals/manualNutrition.ts';
+import type { StoredFoodCorrection } from '../../domain/meals/manualNutrition.ts';
 import { createRecognitionConsentIntent, type RecognitionConsentIntent } from '../../application/recognitionConsentIntent.ts';
 import type { IntakePortion } from '../../domain/meals/intakePortion.ts';
 import { carryoverWarnings } from '../../domain/meals/intakeCarryover.ts';
@@ -27,7 +27,6 @@ import { MealTypeChips, type MealType } from './MealTypeChips.tsx';
 import { useScrollTapGuard } from './scrollTapGuard.ts';
 import { DatePickerSheet } from '../records/DatePickerSheet.tsx';
 import { CorrectionSheet } from './CorrectionSheet.tsx';
-import { ManualFoodSheet } from './ManualFoodSheet.tsx';
 import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
@@ -36,7 +35,7 @@ import { MealFoodCard, type MealFood } from './MealFoodCard.tsx';
 import { MealDishesCard, MealPortionCard, RecognitionResultPhotos, RecognitionResultSummary, usePhotoPagerSelection, type PortionGroup } from './RecognitionResultContent.tsx';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onConfirmDeletePhoto, onCorrect, onOpenAppendJob, onChangePhotoIntake, onCorrectFood, managed = false, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail, retakePending, onResolveRetake }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onConfirmDeletePhoto, onCorrect, onOpenAppendJob, onChangePhotoIntake, managed = false, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail, retakePending, onResolveRetake }: {
   managed?: boolean;
   detailLoading?: boolean; detailError?: string | null; detailWarning?: string | null; onReloadDetail?: () => void;
   retakePending?: MealDetailView['retake'];
@@ -50,7 +49,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   presentation?: 'result' | 'detail';
   onOpenAppendJob?: (jobId: string) => void;
   onChangePhotoIntake?: (photoId: string | null, ratio: IntakePortion) => Promise<void>;
-  onCorrectFood?: (edit: FoodCorrection) => Promise<void>;
   edit?: {
     today: string; minDate: string; recordDates: readonly string[];
     saveDate: (date: string) => Promise<void>; saveType: (slot: MealType) => Promise<void>;
@@ -82,7 +80,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const [photoToDelete, setPhotoToDelete] = useState<string | null>(null);
   const [correctionVisible, setCorrectionVisible] = useState(false);
   const [correctionPhotoId, setCorrectionPhotoId] = useState<string | null>(null);
-  const [manualFood, setManualFood] = useState<{ foodId: string | null; existingId?: string; name: string; portion: string } | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({});
   const [appendSource, setAppendSource] = useState(false);
@@ -216,13 +213,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     // 与 cancelMeal(unapprovedOnly) 对齐前端可见的条件；任务数 / 请求记录只有后端能查，仍由后端兜底。
     && record.revision === 1 && !meal?.nutrition && !snapshotFoods.length && !unestimated.length;
   const changeBlock = replacement ? '请先确认或放弃待确认局部纠正，再添加照片或修改说明' : awaitingConsent ? '请先识别这张照片，再添加照片或修改说明' : jobInFlight ? '这一餐正在识别，完成后再添加照片或修改说明' : pendingAppend ? '请先确认或放弃待确认新增食物，再添加照片或修改说明' : null;
-  const canCorrectFood = !!onCorrectFood && !!record && !changeBlock && !running && !retakePending;
   const intakeBlocked = savingIntake || busy || running || !!changeBlock || !!retakePending;
-  const openManualFood = (food?: MealFood) => {
-    if (!canCorrectFood) return;
-    setManualFood(food ? { foodId: food.existingId ? null : food.id ?? null, existingId: food.existingId,
-      name: food.display_name, portion: food.portion_note ?? '' } : { foodId: null, name: '', portion: '' });
-  };
   // 重新拍摄只给单张照片、没有任何食物估算、也没有在途识别的记录；旧记录由调用方在新照片保存后处理。
   const canRetake = !retakePending && photoCount === 1 && !missing && !meal?.nutrition && !snapshotFoods.length && !unestimated.length && !jobInFlight;
   // 结果页只有识别出食物时才给「添加照片」；未识别时只留「重新拍摄」。
@@ -363,7 +354,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const canDeletePhoto = !jobInFlight && !!onConfirmDeletePhoto && selectedPhoto.id !== 'original';
   const showMenu = !waitingDetail && (presentation === 'result' || canEditMetadata || canDeletePhoto);
   const menuVisible = menu && showMenu;
-  const overlayOpen = !!(menuVisible || original || confirm || editor || correctionVisible || appendSource || manualFood);
+  const overlayOpen = !!(menuVisible || original || confirm || editor || correctionVisible || appendSource);
   const header = <View testID="meal-header" style={[s.top, presentation === 'detail' && { paddingTop: inset.top + 12, paddingBottom: 12, marginBottom: 0 }]}
     importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'}>
     <SurfaceIconButton icon="back" label="返回上一页" onPress={onBack} />
@@ -567,7 +558,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       foods={foodsByPhoto.get(correctionPhotoId) ?? (photoList.length === 1 ? foodsByPhoto.get(null) : undefined)}
       photoCount={photoList.length} selectedIndex={correctionIndex} onSelectPhoto={index => setCorrectionPhotoId(photoList[index]?.id ?? null)}
       availableIndices={availablePhotoIndices} onClose={() => setCorrectionVisible(false)} onSubmit={submitCorrection} /> : null}
-    {manualFood && onCorrectFood ? <ManualFoodSheet food={manualFood} onClose={() => setManualFood(null)} onSave={onCorrectFood} /> : null}
     {editor === 'date' && edit ? <DatePickerSheet visible={!busy && !editError} selected={originalDate} today={edit.today} minDate={edit.minDate} confirmPrefix="确认修改"
       recordDates={new Set(edit.recordDates)} onClose={closeEditor} onPick={(date) => { void saveEdit(date); }} /> : null}
     <Sheet visible={editor === 'date' && (busy || !!editError)} title="修改日期" closeDisabled={busy} onClose={() => { if (saved) closeEditor(); else setEditError(null); }}>
@@ -596,20 +586,12 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           setActionError(null);
           setConfirm('deletePhoto');
         }, { danger: true }) : null}
-        {presentation === 'result' ? <>
-          {canCorrectFood && !photoList.length && !foodsByPhoto.size
-            ? menuRow('补录漏识别食物', 'plus', () => openManualFood()) : null}
-          {menuRow('删除这条记录', 'trash', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
-        </> : null}
+        {presentation === 'result' ? menuRow('删除这条记录', 'trash', () => { setActionError(null); setConfirm('delete'); }, { danger: true }) : null}
       </View>
     </Sheet>
     <ConfirmDialog error={actionError} visible={confirm === 'delete' || confirm === 'deleteUnapproved'} title="删除这条饮食记录？" busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
-      onCancel={() => setConfirm(null)} onConfirm={doDelete}
-      paragraphs={confirm === 'deleteUnapproved' ? ['这张照片和本次排队任务会被删除，不会发送 AI 请求。删除后不能撤销。'] : [
-        `这一餐的 ${photoCount} 张照片、识别结果和食物明细会一起删除。${jobInFlight ? '' : '今日估算会重新计算。'}`,
-        jobInFlight && '这一餐正在识别。删除后，App 不再接收、也不使用结果。已发给 DeepSeek 的请求仍可能执行并收费。',
-        '删除后不能撤销。已经发给 DeepSeek 的照片，App 收不回来。',
-      ]} />
+      paragraphs={[confirm === 'delete' && jobInFlight && '这一餐正在识别。删除后，App 不再接收、也不使用结果。已发给 DeepSeek 的请求仍可能执行并收费。']}
+      onCancel={() => setConfirm(null)} onConfirm={doDelete} />
     <ConfirmDialog error={actionError} visible={confirm === 'deletePhoto'} title="删除这张餐食照片？"
       busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
       paragraphs={['将删除这张照片及其云端备份，联网后同步到同账号设备。餐食记录、识别结果和营养明细会保留。']}

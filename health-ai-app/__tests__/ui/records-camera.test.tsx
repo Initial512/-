@@ -12,6 +12,7 @@ import { CameraOverlay } from '../../src/app/overlays/CameraOverlay.tsx';
 import { useNavigation } from '../../src/app/useNavigation.ts';
 import { usePhotoCapture } from '../../src/app/usePhotoCapture.ts';
 import type { AppDeps } from '../../src/application/deps.ts';
+import type { QueuedUploadPhoto } from '../../src/application/queuedUpload.ts';
 import { runPendingJobs } from '../../src/application/jobRunner.ts';
 import * as recognitionTiming from '../../src/application/recognitionTiming.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
@@ -54,7 +55,7 @@ function Providers({ children }: React.PropsWithChildren) {
 
 function PhotoCaptureHarness({ deps, runQueue }: {
   deps: AppDeps;
-  runQueue: (deps: AppDeps, trigger: string, jobId?: string) => Promise<void>;
+  runQueue: (deps: AppDeps, trigger: string, jobId?: string, photo?: { mealId: string; photoId: string; relativePath: string }) => Promise<void>;
 }) {
   const { nav, navRef, dispatch, push } = useNavigation();
   const lifetime = useRef({ alive: true, lifecycle: 1 });
@@ -290,7 +291,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
     env.deps.files.compressControlledPhoto = controlled;
     const prepare = jest.spyOn(env.deps, 'prepareImage');
     const timing = jest.spyOn(recognitionTiming, 'startRecognitionTiming');
-    const runQueue = jest.fn(async (deps: AppDeps, trigger: string, jobId?: string) => {
+    const runQueue = jest.fn(async (deps: AppDeps, trigger: string, jobId?: string, _photo?: QueuedUploadPhoto) => {
       await runPendingJobs(deps, { trigger, targetJobId: jobId, acceptAppendFoods: true });
     });
     let view: Awaited<ReturnType<typeof render>> | undefined;
@@ -357,17 +358,19 @@ describe('MealCameraScreen permissions and review cancellation', () => {
       await waitFor(async () => {
         expect(await env.deps.db.getFirstAsync('SELECT state FROM ai_jobs')).toEqual({ state: 'completed' });
       });
-      const saved = await env.deps.db.getFirstAsync<{ relative_path: string; job_id: string; state: string }>(
-        `SELECT p.relative_path,j.id AS job_id,j.state FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id`);
+      const saved = await env.deps.db.getFirstAsync<{ relative_path: string; job_id: string; state: string; meal_id: string; photo_id: string }>(
+        `SELECT p.relative_path,j.id AS job_id,j.state,j.meal_id,j.photo_id FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id`);
       expect(saved).toMatchObject({ state: 'completed' });
       expect(controlled.mock.calls.map(([sourceUri]) => sourceUri)).toEqual([originalA, originalB]);
       expect(await readFile(env.deps.files.toUri(saved!.relative_path))).toEqual(await readFile(originalB));
       expect(prepare).toHaveBeenCalledTimes(1);
       expect(prepare).toHaveBeenCalledWith(env.deps.files.toUri(saved!.relative_path));
       expect(timing).toHaveBeenCalledTimes(1);
-      expect(timing).toHaveBeenCalledWith(env.deps.db, saved!.job_id, confirmedAtB);
+      expect(timing).toHaveBeenCalledWith(env.deps.db, saved!.job_id, confirmedAtB, 'camera');
       expect(runQueue).toHaveBeenCalledTimes(1);
-      expect(runQueue).toHaveBeenCalledWith(env.deps, 'manual', saved!.job_id);
+      expect(runQueue).toHaveBeenCalledWith(env.deps, 'manual', saved!.job_id, {
+        mealId: saved!.meal_id, photoId: saved!.photo_id, relativePath: saved!.relative_path,
+      });
       expect(env.calls[0]?.body).toMatchObject({ operation_id: saved!.job_id });
       expect(await env.deps.db.getAllAsync('SELECT id FROM meals')).toHaveLength(1);
       expect(await env.deps.db.getAllAsync('SELECT id FROM ai_jobs')).toHaveLength(1);

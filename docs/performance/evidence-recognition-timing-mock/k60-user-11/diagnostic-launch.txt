@@ -1,0 +1,6 @@
+Starting: Intent { cmp=com.aihealth.mvp.framediag/.MainActivity }
+Status: ok
+LaunchState: UNKNOWN (0)
+Activity: com.aihealth.mvp.framediag/.MainActivity
+WaitTime: 2236
+Complete

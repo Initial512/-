@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Easing, FlatList, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RECIPE_CATEGORIES, categoryLabel, filterRecipes, normalizeRecipeCategory, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
@@ -22,6 +22,7 @@ const recipeKeyExtractor = (recipe: Recipe | CatalogRow) => recipe.id;
 const DISH_SCALE = 0.86;
 const CANCEL_WIDTH = 56;
 const CHIPS_HEIGHT = 54;
+const CHIPS_SCROLL_THRESHOLD = 8;
 const SEARCH_BORDER_WIDTH = 1.5;
 const SEARCH_GLOW_SPREAD = 4;
 const SEARCH_GLOW_COLOR = 'rgba(65,127,232,0.12)';
@@ -199,35 +200,26 @@ const CategoryChips = memo(function CategoryChips({ category, initialBoxes, init
   </ScrollView>;
 });
 
-type FoldingChipsHandle = { setHidden: (hidden: boolean) => void };
-
-/** 浮在列表上方，收展只改变透明度和位移，列表始终占用同一块区域。 */
-function FoldingChips({ ref, wash, onHeight, children }: {
-  ref: Ref<FoldingChipsHandle>; wash: { top: number; height: number }; onHeight: (height: number) => void; children: ReactNode;
+/** 分类在搜索下方裁剪，列表的大小和偏移基准保持固定。 */
+function FoldingChips({ collapse, height, hidden, wash, onHeight, children }: {
+  collapse: Animated.Value; height: number; hidden: boolean; wash: { top: number; height: number };
+  onHeight: (height: number) => void; children: ReactNode;
 }) {
-  const { reduceMotion } = useMoonlight();
-  const [hidden, setHidden] = useState(false);
-  const [show] = useState(() => new Animated.Value(1));
-  const mounted = useRef(false);
-  useImperativeHandle(ref, () => ({ setHidden }), []);
-  useEffect(() => {
-    if (!mounted.current) { mounted.current = true; return; }
-    const toValue = hidden ? 0 : 1;
-    if (reduceMotion) { show.setValue(toValue); return; }
-    const animation = Animated.timing(show, { toValue, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: process.env.EXPO_OS !== 'web' });
-    animation.start();
-    return () => animation.stop();
-  }, [hidden, reduceMotion, show]);
-  const translateY = useMemo(() => show.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }), [show]);
-  return <Animated.View testID="recipe-categories" pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden}
-    importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
-    onLayout={e => { const height = e.nativeEvent.layout.height; if (height > 0) onHeight(height); }}
-    style={[s.fold, { opacity: show, transform: [{ translateY }] }]}>
-    {wash.height > 0 ? <View pointerEvents="none" style={[s.washSlot, { top: -wash.top, height: wash.height }]}>
-      <BackgroundWash />
-    </View> : null}
-    {children}
-  </Animated.View>;
+  const distance = useMemo(() => Animated.multiply(collapse, height), [collapse, height]);
+  const translateY = useMemo(() => Animated.multiply(distance, -1), [distance]);
+  return <View style={s.fold} pointerEvents="box-none">
+    <Animated.View testID="recipe-categories" pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+      onLayout={e => { const height = e.nativeEvent.layout.height; if (height > 0) onHeight(height); }}
+      style={{ overflow: 'hidden', transform: [{ translateY }] }}>
+      {/* 保持这一段背景与整页渐变对齐。 */}
+      {wash.height > 0 ? <Animated.View pointerEvents="none"
+        style={[s.washSlot, { top: -wash.top, height: wash.height, transform: [{ translateY: distance }] }]}>
+        <BackgroundWash />
+      </Animated.View> : null}
+      {children}
+    </Animated.View>
+  </View>;
 }
 
 const RecipeCard = memo(function RecipeCard({ item, cardWidth, dish, imageHeight, rowHeight, catalog, hidden, onOpenRecipe }: {
@@ -279,6 +271,7 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
 }) {
   const inset = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
+  const { reduceMotion } = useMoonlight();
   const [assistantReturned, setAssistantReturned] = useState(!showAssistant);
   if (!showAssistant && !assistantReturned) setAssistantReturned(true);
   const { saveFilters, savedFilters, saveScroll, savedScroll, saveChipScroll, savedChipScroll, saveChipLayout, savedChipLayout } = session;
@@ -290,8 +283,10 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     const layout = savedChipLayout();
     return layout && layout.fontScale === fontScale ? layout : null;
   });
-  const chips = useRef<FoldingChipsHandle | null>(null);
   const [chipsHeight, setChipsHeight] = useState(CHIPS_HEIGHT);
+  const [chipsHidden, setChipsHidden] = useState(false);
+  const [chipsCollapse] = useState(() => new Animated.Value(0));
+  const collapseFraction = useRef(0);
   const [wash, setWash] = useState({ top: 0, height: 0 });
   const list = useRef<ComponentRef<typeof FlatList<Recipe | CatalogRow>> | null>(null);
   const load = useCallback((force: boolean, signal: AbortSignal) => catalog!.list(query, category, force, signal), [catalog, query, category]);
@@ -314,6 +309,16 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
   const handleBoxesReady = useCallback((boxes: Record<string, Box>) => {
     saveChipLayout({ fontScale, boxes });
   }, [fontScale, saveChipLayout]);
+  const setChipsCollapse = useCallback((next: number) => {
+    const previous = collapseFraction.current;
+    if (next === previous) return;
+    collapseFraction.current = next;
+    chipsCollapse.setValue(next);
+    if ((previous === 1) !== (next === 1)) setChipsHidden(next === 1);
+  }, [chipsCollapse]);
+  useEffect(() => {
+    if (reduceMotion) setChipsCollapse(Math.round(collapseFraction.current));
+  }, [reduceMotion, setChipsCollapse]);
   const lastY = useRef(initialScroll);
   const onListScroll = useCallback((y: number, contentHeight: number, viewportHeight: number) => {
     // 回弹不算反向滚动，避免滚到底时分类栏意外出现。
@@ -328,18 +333,29 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
       }
     }
     saveScroll(offset);
+    if (offset === 0) {
+      lastY.current = 0;
+      setChipsCollapse(0);
+      return;
+    }
     const delta = offset - lastY.current;
-    if (offset === 0 || delta < -8) chips.current?.setHidden(false);
-    else if (delta > 8) chips.current?.setHidden(true);
-    if (offset === 0 || Math.abs(delta) > 8) lastY.current = offset;
-  }, [initialScroll, saveScroll]);
+    const progress = collapseFraction.current;
+    // 完全展开或收起时，累积微小反向位移，避免回弹和轻微抖动触发收展。
+    if ((reduceMotion || progress === 0 || progress === 1) && Math.abs(delta) <= CHIPS_SCROLL_THRESHOLD) {
+      if (progress === 0 ? delta < 0 : delta > 0) lastY.current = offset;
+      return;
+    }
+    lastY.current = offset;
+    const next = Math.max(0, Math.min(chipsHeight, progress * chipsHeight + delta)) / chipsHeight;
+    setChipsCollapse(reduceMotion ? (delta > 0 ? 1 : 0) : next);
+  }, [initialScroll, saveScroll, chipsHeight, reduceMotion, setChipsCollapse]);
   const toTop = useCallback(() => {
     restoringScroll.current = false;
     lastY.current = 0;
     saveScroll(0);
-    chips.current?.setHidden(false);
+    setChipsCollapse(0);
     list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [saveScroll]);
+  }, [saveScroll, setChipsCollapse]);
   const select = useCallback((next: RecipeCategory | null) => {
     const valid = normalizeRecipeCategory(next);
     setCategory(valid);
@@ -393,14 +409,14 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     {/* 只避让键盘与内容区重叠的部分，搜索和分类留在顶部。 */}
     <KeyboardAvoidingView behavior="padding" style={s.list}>
       <View testID="recipe-content" style={s.list}>
-        {/* 只有卡片区播放入场动画，搜索和分类保持原位。 */}
+        {/* 只有卡片区播放入场动画。 */}
         <FadeIn style={s.list}><FlatList ref={list} testID="recipe-list" key={columns} data={recipes} numColumns={columns} keyExtractor={recipeKeyExtractor} keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} style={s.list} columnWrapperStyle={s.row}
           // 底部留出 AI 按钮的位置：滚到底时最后一行完全露在按钮上方。
           contentContainerStyle={listContentStyle}
           getItemLayout={getRecipeItemLayout}
           onScrollBeginDrag={handleScrollBeginDrag}
-          onScroll={handleListScroll} scrollEventThrottle={64}
+          onScroll={handleListScroll} scrollEventThrottle={16}
           ListEmptyComponent={listEmpty}
           // 只保留视口上下各两屏的卡片：321 道菜，默认 21 屏会把大部分封面都留在内存里。
           windowSize={5} extraData={hiddenRecipeId}
@@ -410,7 +426,7 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
           <RecipeAssistantDock session={session} hasKey={hasKey} managed={managed} catalog={catalog} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />
         </AssistantSlot> : null}
       </View>
-      <FoldingChips ref={chips} wash={wash} onHeight={setChipsHeight}>
+      <FoldingChips collapse={chipsCollapse} height={chipsHeight} hidden={chipsHidden} wash={wash} onHeight={setChipsHeight}>
         <CategoryChips category={category} initialBoxes={cachedLayout?.boxes} initialScrollX={initialChipScroll}
           onSelect={select} onScrollX={saveChipScroll} onBoxesReady={handleBoxesReady} />
       </FoldingChips>

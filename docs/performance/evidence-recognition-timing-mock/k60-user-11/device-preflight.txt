@@ -1,0 +1,2 @@
+12-03 13:34:16.487 22154 27999 I QingshiFrameDiag: fixed-fixture-published user=11 name=Qingshi-K60-Fixed-Frame.jpg
+12-03 13:34:17.324 22154 27963 I ReactNativeJS: FRAME_DIAG_POLICY {"applicationId":"com.aihealth.mvp.framediag","mockOrigin":"http://127.0.0.1:39141","externalOriginRejectedBeforeFetch":true}

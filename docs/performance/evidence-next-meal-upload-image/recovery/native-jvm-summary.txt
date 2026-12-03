@@ -1,0 +1,4 @@
+expo.modules.phototemp.PhotoDirectoryJvmTest 13/13 passed
+expo.modules.phototemp.PhotoTempModuleQueueTest 1/1 passed
+expo.modules.phototemp.PhotoTempStoreJvmTest 19/19 passed
+Total 33/33 passed

@@ -14,7 +14,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from app.auth import Fault
 from app.config import Settings
-from app.observability import configure_logging
+from app.observability import configure_logging, log_recognition_timing
+from app.pg_notifications import QUEUE_READY, listen
 from app.queue import Queue
 from app.deepseek_provider import ProviderDisabled
 from app.gateway_provider import FakeProvider, ProviderFailure, build_request
@@ -88,16 +89,30 @@ class Worker:
                     system.encode("utf-8")
                 ).hexdigest()
             raw, failure = None, None
+            provider_disabled = False
             provider_started = monotonic_ns()
             try:
                 raw = self.provider.execute(kind, body)
             except ProviderDisabled:
-                return self.queue.abort_unsent(request_id, fence, self.id)
+                provider_disabled = True
             except ProviderFailure as error:
                 failure = error
             except Exception:
                 failure = ProviderFailure("unknown")
-            provider_latency_ms = (monotonic_ns() - provider_started) // 1_000_000
+            provider_returned = monotonic_ns()
+            provider_latency_ms = (provider_returned - provider_started) // 1_000_000
+            if kind == "recognition":
+                log_recognition_timing(
+                    logger,
+                    "provider",
+                    request_id,
+                    fence=fence,
+                    started_ns=provider_started,
+                    returned_ns=provider_returned,
+                    missing_reason="provider_disabled" if provider_disabled else None,
+                )
+            if provider_disabled:
+                return self.queue.abort_unsent(request_id, fence, self.id)
             if hook and failure is None:
                 hook("provider_returned")
             for attempt in range(3):
@@ -146,9 +161,12 @@ class Worker:
             thread.join(timeout=2)
 
 
-def run_worker(worker, stopped, *, monotonic=time.monotonic):
+def run_worker(worker, stopped, *, monotonic=time.monotonic, wake=None):
     next_cleanup = monotonic()
     while not stopped.is_set():
+        if wake is not None:
+            # Clear before probing so a commit between probe and wait is kept.
+            wake.clear()
         worked = False
         try:
             ready, expired_leases = worker.queue.work_flags()
@@ -177,16 +195,29 @@ def run_worker(worker, stopped, *, monotonic=time.monotonic):
                 logger.warning("worker_cleanup_database_unavailable")
             except Exception:
                 logger.warning("worker_cleanup_failed")
-        if not worked:
-            stopped.wait(POLL_INTERVAL_SECONDS)
+        if not worked and not stopped.is_set():
+            (wake if wake is not None else stopped).wait(POLL_INTERVAL_SECONDS)
 
 
 def run_workers(queue, provider, stopped, *, concurrency, monotonic=time.monotonic):
     workers = [Worker(queue, provider) for _ in range(concurrency)]
-    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+    wakes = (
+        [threading.Event() for _ in workers]
+        if queue.engine.dialect.name == "postgresql"
+        else [None] * concurrency
+    )
+
+    def wake_workers(_payload):
+        for wake in wakes:
+            wake.set()
+
+    with (
+        listen(queue.engine, QUEUE_READY, wake_workers),
+        ThreadPoolExecutor(max_workers=concurrency) as pool,
+    ):
         futures = [
-            pool.submit(run_worker, worker, stopped, monotonic=monotonic)
-            for worker in workers
+            pool.submit(run_worker, worker, stopped, monotonic=monotonic, wake=wake)
+            for worker, wake in zip(workers, wakes)
         ]
         for future in futures:
             future.result()

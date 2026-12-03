@@ -1,0 +1,39 @@
+diff --git a/health-ai-app/src/application/mealDetail.ts b/health-ai-app/src/application/mealDetail.ts
+index 8589bd07..20e9d7ba 100644
+--- a/health-ai-app/src/application/mealDetail.ts
++++ b/health-ai-app/src/application/mealDetail.ts
+@@ -40,7 +40,7 @@ export interface MealDetailReader {
+ }
+ 
+ /**
+- * 读取顺序必须与旧实现一致：先读主记录（失败直接抛出），成功后再读其余 8 项。
++ * 读取顺序必须与旧实现一致：先读主记录（失败直接抛出），成功后再读其余项。
+  * 单连接串行队列下这些读取实际按顺序执行；allSettled 的作用是单项失败只降级对应字段。
+  * 附加读取单项失败只降级对应字段，不改变其他字段与主记录。
+  */
+@@ -50,7 +50,6 @@ export function createMealDetailReader(deps: MealDetailDeps): MealDetailReader {
+       const record = await findMealRecord(createDatabaseScope(deps.db), mealId, appendJobId);
+       const results = await Promise.allSettled([
+         record ? loadDashboardMeal(createDatabaseScope(deps.db), record.statistics_date, mealId) : Promise.resolve(null),
+-        countMealPhotos(createDatabaseScope(deps.db), mealId),
+         listMealPhotos(createDatabaseScope(deps.db), mealId),
+         pendingAppend(createDatabaseScope(deps.db), mealId),
+         pendingReplace(createDatabaseScope(deps.db), mealId),
+@@ -58,12 +57,15 @@ export function createMealDetailReader(deps: MealDetailDeps): MealDetailReader {
+         loadHistoricalExcludedEvidence(createDatabaseScope(deps.db), mealId),
+         record ? pendingRetake(createDatabaseScope(deps.db), mealId) : Promise.resolve(null),
+       ] as const);
+-      const [mealResult, countResult, photosResult, appendResult, replaceResult, keyResult, evidenceResult, retakeResult] = results;
++      const [mealResult, photosResult, appendResult, replaceResult, keyResult, evidenceResult, retakeResult] = results;
++      const photoCount = photosResult.status === 'fulfilled'
++        ? photosResult.value.length
++        : await countMealPhotos(createDatabaseScope(deps.db), mealId).catch(() => 1);
+       return {
+         mealId,
+         record,
+         meal: mealResult.status === 'fulfilled' ? mealResult.value : null,
+-        photoCount: countResult.status === 'fulfilled' ? countResult.value : 1,
++        photoCount,
+         photos: photosResult.status === 'fulfilled' ? photosResult.value : [],
+         pendingAppend: appendResult.status === 'fulfilled' ? appendResult.value : null,
+         replacement: replaceResult.status === 'fulfilled' ? replaceResult.value : null,

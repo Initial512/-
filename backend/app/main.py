@@ -1,5 +1,6 @@
 import asyncio
 from collections import Counter
+from contextlib import asynccontextmanager
 import hashlib
 import json
 import logging
@@ -7,7 +8,7 @@ import re
 import secrets
 from threading import Lock
 from uuid import UUID, uuid4
-from fastapi import FastAPI, Request, Depends, Header
+from fastapi import FastAPI, Request, Depends, Header, Query, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -26,6 +27,9 @@ from app.mail import MockMailer, FileTestMailbox
 from app.provider import BUNDLE, CENTRAL_MEAL_V2, MockProvider, prompt_version
 from app.schemas import Recognition, Recipe, Status, Error, decode_jpeg
 from app.queue import Queue
+from app.pg_notifications import RECOGNITION_DONE, listen
+from app.recognition_read import RecognitionQueuePool, install_dialect_initialization
+from app.recognition_wait import MAX_WAIT_MS, RecognitionWait
 from app.readiness import Readiness
 from app.recipes import recipe_routes
 from app.health_sync import HealthSync
@@ -125,6 +129,9 @@ class RequestLimits:
 
         async def counted_receive():
             nonlocal size, disconnected, rejected_body
+            if state["body_complete"]:
+                # The body deadline does not apply to a later disconnect watch.
+                return await receive()
             try:
                 async with asyncio.timeout_at(deadline):
                     message = await receive()
@@ -297,20 +304,32 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         raise ValueError("API requires the api service role")
     url = make_url(cfg.database_url)
     # In-memory SQLite gets a single-connection pool that takes no size settings.
-    sizing = (
-        {"pool_size": cfg.db_pool_size, "max_overflow": cfg.db_max_overflow}
-        if issubclass(url.get_dialect().get_pool_class(url), QueuePool)
-        else {}
-    )
+    uses_queue_pool = issubclass(url.get_dialect().get_pool_class(url), QueuePool)
+    cancellable_checkout = uses_queue_pool and cfg.auth_mode == "account"
+    sizing = {}
+    if uses_queue_pool:
+        sizing = {"pool_size": cfg.db_pool_size, "max_overflow": cfg.db_max_overflow}
+    if cancellable_checkout:
+        sizing["poolclass"] = RecognitionQueuePool
     engine = create_engine(
         cfg.database_url,
         **sizing,
+        _initialize=not cancellable_checkout,
         pool_pre_ping=True,
         hide_parameters=True,
         connect_args={"connect_timeout": 3}
         if cfg.database_url.startswith("postgresql")
         else {},
     )
+    if cancellable_checkout:
+        install_dialect_initialization(engine)
+    recognition_wait = RecognitionWait(engine)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        with listen(engine, RECOGNITION_DONE, recognition_wait.wake):
+            yield
+
     app = FastAPI(
         title="轻食记 M1 offline contract",
         version="0.4.2",
@@ -318,6 +337,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         redoc_url=None if cfg.environment == "production" else "/redoc",
         openapi_url=None if cfg.environment == "production" else "/openapi.json",
         dependencies=[Depends(ensure_body_limit)],
+        lifespan=lifespan,
     )
     app.include_router(recipe_routes(cfg.recipe_catalog_dir))
     app.state.engine = engine
@@ -329,7 +349,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         mailer or (FileTestMailbox() if cfg.mock_mail_capture else MockMailer()),
         clock,
     )
-    gateway = Queue(engine, cfg, clock)
+    gateway = Queue(engine, cfg, clock, recognition_committed=recognition_wait.wake)
     accounts.ai_queue = gateway
     app.state.queue = gateway
     app.state.accounts = accounts
@@ -561,11 +581,41 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     def get(id: UUID, owner=Depends(auth)):
         return access(id, owner)
 
-    @app.get("/v1/ai/operations/{id}", response_model=Status, responses=responses)
-    def get_operation(id: UUID, owner=Depends(auth)):
-        if cfg.auth_mode != "account":
-            raise Fault(404, "not_found")
-        return gateway.access_operation(str(id), owner[5:])
+    @app.get(
+        "/v1/ai/operations/{id}",
+        response_model=Status,
+        responses=responses | {504: {"model": Error}},
+    )
+    async def get_operation(
+        id: UUID,
+        request: Request,
+        wait_ms: int = Query(0, ge=0, le=MAX_WAIT_MS),
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    ):
+        operation_id = str(id)
+        if not wait_ms or cfg.auth_mode != "account":
+            owner = await run_in_threadpool(auth, request, credentials)
+            if cfg.auth_mode != "account":
+                raise Fault(404, "not_found")
+            return await run_in_threadpool(
+                gateway.access_operation, operation_id, owner[5:]
+            )
+        if credentials is None:
+            raise Fault(401, "auth")
+        result = await recognition_wait.read(
+            request,
+            operation_id,
+            wait_ms,
+            lambda connection: accounts.current(credentials, connection=connection)[
+                0
+            ].id,
+            lambda user_id, connection: gateway.access_operation(
+                operation_id, user_id, recognition_only=True, connection=connection
+            ),
+        )
+        if result is None:
+            return Response(status_code=499)
+        return result
 
     @app.post("/v1/ai/requests/{id}/cancel", response_model=Status, responses=responses)
     def cancel(id: UUID, owner=Depends(auth)):

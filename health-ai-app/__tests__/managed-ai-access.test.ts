@@ -8,7 +8,7 @@ import { SyntheticAccountBackend } from '../src/application/accounts/mock.ts';
 import { classifyGatewayRejection, createVisionGateway } from '../src/application/accounts/visionGateway.ts';
 import { waitForPoll } from '../src/application/gatewayPolling.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { reportRecognitionTiming, startRecognitionTiming } from '../src/application/recognitionTiming.ts';
+import { markRecognitionProgressFrame, reportRecognitionTiming, startRecognitionTiming } from '../src/application/recognitionTiming.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
 import { askRecipeAssistant } from '../src/application/recipeAssistant.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
@@ -63,7 +63,8 @@ async function managedMeal(responses: ((method: string) => unknown)[]) {
   let firstRequest!: () => void;
   const started = new Promise<void>(resolve => { firstRequest = resolve; });
   let step = 0;
-  const visionGateway = createVisionGateway(() => identity, async (path, body, method) => {
+  const visionGateway = createVisionGateway(() => identity, async (path, body, method, _signal, onHttpStart) => {
+    if (method === 'POST') onHttpStart?.();
     firstRequest();
     log.push(`${method} ${path.startsWith('/v1/ai/operations/') ? 'lookup' : path}`);
     operations.push(method === 'POST' ? (body as { operation_id: string }).operation_id : path.split('/').at(-1)!);
@@ -160,6 +161,9 @@ test('first recognition lookup resumed near the deadline cannot apply a late res
   const m = await managedMeal([() => ({ state: 'queued' }), () => pending]);
   try {
     m.deps.pollingActivity = activity;
+    startRecognitionTiming(m.deps.db, m.job.id, performance.now());
+    markRecognitionProgressFrame(m.deps.db, m.job.id);
+    const entriesBefore = getLogEntries().length;
     const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
     await m.started;
     activity.setActive(false);
@@ -173,6 +177,11 @@ test('first recognition lookup resumed near the deadline cannot apply a late res
     finish({ state: 'succeeded', result: { content: VALID_RECOGNITION } });
     await turn();
     assert.equal((await m.row())?.state, 'processing');
+    const timing = getLogEntries().slice(entriesBefore).filter(entry => entry.event === 'recognition.timing')
+      .map(entry => JSON.parse(entry.detail!));
+    assert.deepEqual(timing.map(({ phase, outcome, reason, missingReason }) => ({ phase, outcome, reason, missingReason })), [
+      { phase: 'outcome', outcome: 'timeout', reason: 'poll_deadline', missingReason: null },
+    ]);
   } finally { m.env.cleanup(); }
 });
 
@@ -327,9 +336,9 @@ test('recognition timing records the slow-phase read that first observed success
     await turn();
     await advance(25_000);
     assert.equal((await run).completed, 1);
-    const before = getLogEntries().filter(entry => entry.event === 'recognition.timing').length;
+    const before = getLogEntries().filter(entry => entry.event === 'recognition.timing' && JSON.parse(entry.detail!).phase === 'legacy_summary').length;
     reportRecognitionTiming(m.deps.db, m.job.id);
-    const logs = getLogEntries().filter(entry => entry.event === 'recognition.timing');
+    const logs = getLogEntries().filter(entry => entry.event === 'recognition.timing' && JSON.parse(entry.detail!).phase === 'legacy_summary');
     assert.equal(logs.length, before + 1);
     const timing = JSON.parse(logs.at(-1)!.detail!) as Record<string, number | null>;
     // Success lands at 18s; the 2s slow cadence reads it at 19.25s (the 2–3s cadence read it at 20.25s).

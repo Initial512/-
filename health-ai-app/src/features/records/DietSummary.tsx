@@ -35,7 +35,7 @@ export function DietSummary({ data, hour }: { data: DashboardData; hour: number 
   const calories = nutrientBalance(data.total?.kcal, data.target?.kcal, 'kcal', !!data.incompleteCount);
   let offset = 0;
   return <Card style={s.card}>
-    <View style={s.total}><View style={{ flex: 1 }}><NumberText value={data.total?.kcal} grouped style={s.number}><Text style={s.unit}> kcal</Text></NumberText><Text style={s.note}>热量摄入</Text><Text style={s.target}>{data.target ? `参考目标 ${Math.round(data.target.kcal)} kcal` : '营养目标未设置'}</Text>
+    <View style={s.total}><View style={{ flex: 1 }}><NumberText value={data.total?.kcal} style={s.number}><Text style={s.unit}> kcal</Text></NumberText><Text style={s.note}>热量摄入</Text><Text style={s.target}>{data.target ? `参考目标 ${Math.round(data.target.kcal)} kcal` : '营养目标未设置'}</Text>
       {calories.over && calories.amount !== null && calories.amount >= 1 ? <View style={s.chip}><TrendChip delta={calories.amount} unit="kcal" decimals={0} tone="warn" note="超出目标" accessibilityLabel={`热量${calories.text}`} /></View> : null}</View>
       <View accessible accessibilityLabel={`宏量营养素供能占比，${sum ? macros.map((m,i) => `${m.label} ${Math.round(100 * energy[i]! / sum)}%`).join('，') : '暂无估算'}`}>
         <Svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}><Circle cx={RING_C} cy={RING_C} r={RING_R} stroke={colors.blue} strokeOpacity={0.12} strokeWidth={RING_STROKE} strokeLinecap="round" fill="none" />

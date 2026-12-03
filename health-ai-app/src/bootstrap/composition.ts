@@ -43,10 +43,10 @@ export async function createAppDeps(): Promise<AppDeps> {
     const session = accounts.accountSession;
     const identity = () => session.state.user?.status === 'active' && session.state.user.id === scoped.ownerUserId
       && session.state.phase === 'ready' && hasCurrentAgreements(session.state.user.agreements) ? scoped.ownerUserId : null;
-    return createVisionGateway(identity, async (path, body, method, signal) => {
+    return createVisionGateway(identity, async (path, body, method, signal, onHttpStart, onHttpStatus) => {
       if (!identity()) throw new AccountError(401, 'account_mismatch');
-      return session.authorized(path, body, method, undefined, scoped.ownerUserId, signal);
-    });
+      return session.authorized(path, body, method, onHttpStatus, scoped.ownerUserId, signal, onHttpStart);
+    }, true, { recognitionWait: true });
   })() : undefined;
   const db = scoped?.db ?? await openHealthDatabase();
   return {

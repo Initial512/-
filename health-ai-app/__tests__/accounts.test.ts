@@ -12,7 +12,7 @@ import { memorySecretStorage, openNodeDb, makeTempDir, nodeFileOps } from './hel
 const password = 'Synthetic-Password-1234';
 function fixture() {
   const storage = memorySecretStorage();
-  const api = new SyntheticAccountBackend(storage, randomUUID, async s => createHash('sha256').update(s).digest('hex'));
+  const api: AccountTransport = new SyntheticAccountBackend(storage, randomUUID, async s => createHash('sha256').update(s).digest('hex'));
   const session = new AccountSession(api, storage);
   const register = (email: string) => session.register(email, password);
   return { storage, api, session, register };

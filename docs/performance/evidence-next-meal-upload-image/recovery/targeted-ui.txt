@@ -1,0 +1,9 @@
+
+> health-ai-app@0.4.9 test:ui
+> jest --config jest.config.cjs --runInBand --runTestsByPath __tests__/ui/photo-tree-adapter.test.tsx __tests__/ui/photo-processing.test.tsx __tests__/ui/recognition-ui-to-queue.test.tsx __tests__/ui/records-camera.test.tsx --silent
+
+
+Test Suites: 4 passed, 4 total
+Tests:       60 passed, 60 total
+Snapshots:   0 total
+Time:        20.823 s, estimated 31 s

@@ -1,4 +1,3 @@
-import { estimateManualFood, readManualFood, type FoodCorrection, type PortionEstimate } from '../../domain/meals/manualNutrition.ts';
 import { INTAKE_PORTIONS, type IntakePortion } from '../../domain/meals/intakePortion.ts';
 import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
 import { insertActiveFoodRows, recognitionFoodValues } from './recognitionFoodValues.ts';
@@ -396,7 +395,7 @@ export async function markDeliveryUncertain(rawDb: SqlDatabaseSource, jobId: str
   });
 }
 
-/** Unexpected failure before transport invocation: release budget and the processing lease. */
+/** Confirmed unsent: release the budget and lease, and keep the job ID for manual retry. */
 export async function requeueUnsentJob(rawDb: SqlDatabaseSource, jobId: string, now: number): Promise<void> {
   const db = createDatabaseScope(rawDb);
   await db.transaction(async tx => {
@@ -1092,67 +1091,5 @@ export async function setPhotoIntake(rawDb: SqlDatabaseSource, mealId: string, p
       && !await tx.getFirstAsync(`SELECT id FROM meal_food_corrections WHERE ${corrections} LIMIT 1`, scope)) {
       throw new Error('食物记录已更新，请刷新后再试');
     }
-  });
-}
-
-function correctionOriginal(tx: SqlExecutor, mealId: string, foodId: string) {
-  return tx.getFirstAsync<{ display_name: string; meal_revision: number; status: string; grams: number | null;
-    kcal_est: number; kcal_low: number; kcal_high: number; protein_g: number; fat_g: number; carbs_g: number;
-    source_ref: string; source_version: string }>(
-    `SELECT f.*, CASE WHEN json_valid(j.result_json) AND f.candidate_index IS NOT NULL
-       THEN json_extract(j.result_json, '$.food_items[' || f.candidate_index || '].estimated_portion_g') END AS grams
-     FROM food_items f LEFT JOIN ai_jobs j ON j.id=f.source_job_id WHERE f.id=? AND f.meal_id=?`, [foodId, mealId]);
-}
-
-function originalNutrition(row: Awaited<ReturnType<typeof correctionOriginal>>, name: string | null): PortionEstimate | null {
-  if (!row || name !== row.display_name) return null;
-  return { grams: row.grams, source: row.source_ref, version: row.source_version,
-    nutrients: { kcal: row.kcal_est, low: row.kcal_low, high: row.kcal_high,
-      protein: row.protein_g, fat: row.fat_g, carbs: row.carbs_g } };
-}
-
-/** Keep the original AI snapshot. A different food requires its own nutrition evidence. */
-export async function saveFoodCorrection(rawDb: SqlDatabaseSource, mealId: string, id: string, correction: FoodCorrection, now: number): Promise<void> {
-  const db = createDatabaseScope(rawDb);
-  assertEditingAvailable();
-  const input = correction.name === null ? null : readManualFood(correction.name.trim(), correction.portion.trim());
-  const name = input?.name ?? null;
-  const portion = input?.portion ?? '';
-  if ((name !== null && (!name || name.length > 80)) || portion.length > 60 || (!correction.foodId && !correction.existingId && !name)) {
-    throw new Error('请填写有效的食物名称和份量');
-  }
-  await db.transaction(async tx => {
-    const meal = await tx.getFirstAsync<{ revision: number }>(`SELECT revision FROM meals m
-      WHERE m.id=? AND m.deleted_at IS NULL AND m.status!='cancelled'
-       AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=m.id AND j.state IN ('queued','processing','retry_wait'))`, [mealId]);
-    if (!meal) throw new Error('餐食正在识别或已变化，请刷新后再试');
-    if (correction.existingId) {
-      const current = await tx.getFirstAsync<{ display_name: string | null; portion_note: string; food_id: string | null }>(
-        `SELECT display_name,portion_note,food_id FROM meal_food_corrections
-         WHERE id=? AND meal_id=? AND (food_id IS NULL OR linked_revision=?)`,
-        [correction.existingId, mealId, meal.revision]);
-      if (!current?.display_name) throw new Error('食物记录已更新，请刷新后再试');
-      if (name === null && current.food_id === null) {
-        await tx.runAsync('DELETE FROM meal_food_corrections WHERE id=?', [correction.existingId]);
-        return;
-      }
-      if (name === current.display_name && portion === current.portion_note) return;
-      const row = current.food_id && name ? await correctionOriginal(tx, mealId, current.food_id) : null;
-      const original = originalNutrition(row, name);
-      const estimate = name && estimateManualFood(name, portion, original);
-      await tx.runAsync(`UPDATE meal_food_corrections SET display_name=?,portion_note=?,estimate_json=?,intake_ratio=1 WHERE id=?`,
-        [name, portion, estimate ? JSON.stringify(estimate) : null, correction.existingId]);
-      return;
-    }
-    const row = correction.foodId ? await correctionOriginal(tx, mealId, correction.foodId) : null;
-    if (correction.foodId) {
-      if (!row || row.meal_revision !== meal.revision || row.status !== 'active') throw new Error('食物记录已更新，请刷新后再试');
-      await tx.runAsync("UPDATE food_items SET status='deleted',updated_at=? WHERE id=?", [now, correction.foodId]);
-    }
-    const estimate = name && estimateManualFood(name, portion, originalNutrition(row, name));
-    await tx.runAsync(`INSERT INTO meal_food_corrections
-      (id,meal_id,food_id,display_name,portion_note,created_at,estimate_json,linked_revision) VALUES (?,?,?,?,?,?,?,?)`,
-    [id, mealId, correction.foodId, name, portion, now, estimate ? JSON.stringify(estimate) : null,
-      correction.foodId ? meal.revision : null]);
   });
 }

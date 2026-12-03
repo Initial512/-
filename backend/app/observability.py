@@ -1,6 +1,20 @@
 """Structured logging setup for API and Worker release entrypoints."""
 
+import json
 import logging
+
+
+def log_recognition_timing(logger, phase, request_id, **fields):
+    logger.info(
+        json.dumps(
+            {
+                "event": "recognition.timing",
+                "phase": phase,
+                "request_id": request_id,
+                **fields,
+            }
+        )
+    )
 
 
 def configure_logging():
