@@ -412,6 +412,138 @@ def assert_plain_reads(client, path, auth, rid):
 
 
 @pytest.mark.parametrize("cause", ["timeout", "disconnect"])
+@pytest.mark.parametrize("phase", ["pre_ping", "connect", "reconnect"])
+def test_wait_releases_pool_slot_before_driver_checkout_returns(
+    operation_env, monkeypatch, phase, cause
+):
+    app, client, auth, op, rid = operation_env
+    path = "/v1/ai/operations/" + op
+    engine, dialect = app.state.engine, app.state.engine.dialect
+    stale = None
+    if phase == "connect":
+        engine.dispose()
+        assert engine.pool.checkedin() == 0
+    elif phase == "reconnect":
+        with engine.connect() as connection:
+            stale = connection.connection.driver_connection
+        stale.close()
+
+    pool = engine.pool
+    release, closing = Event(), Event()
+    entered = Event()
+    late, checkouts, probes, invalidated = [], [], [], []
+    ping, connect, close = dialect.do_ping, dialect.connect, dialect.do_close
+
+    def gate_ping(raw):
+        probes.append(raw)
+        if phase == "pre_ping" and not entered.is_set():
+            late.append(raw)
+            entered.set()
+            assert release.wait(4)
+            healthy = ping(raw)
+            # A late failed probe must not invalidate the replacement connection.
+            return healthy if cause == "disconnect" else False
+        return ping(raw)
+
+    def gate_connect(*args, **kwargs):
+        if phase != "pre_ping" and not entered.is_set():
+            entered.set()
+            assert release.wait(4)
+            raw = connect(*args, **kwargs)
+            late.append(raw)
+            return raw
+        return connect(*args, **kwargs)
+
+    def close_late(raw):
+        close(raw)
+        if any(raw is abandoned for abandoned in late):
+            closing.set()
+
+    def observe_checkout(raw, *_args):
+        checkouts.append(raw)
+
+    def observe_invalidate(raw, *_args):
+        invalidated.append(raw)
+
+    monkeypatch.setattr(dialect, "do_ping", gate_ping)
+    monkeypatch.setattr(dialect, "connect", gate_connect)
+    monkeypatch.setattr(dialect, "do_close", close_late)
+    event.listen(pool, "checkout", observe_checkout)
+    event.listen(pool, "invalidate", observe_invalidate)
+
+    async def exercise():
+        request, incoming, sent = start_asgi_get(
+            app, path, auth, 340 if cause == "timeout" else 4000
+        )
+        try:
+            assert await asyncio.to_thread(entered.wait, 1), "driver gate did not start"
+            assert pool.checkedout() == 1
+            if phase == "reconnect":
+                assert invalidated == [stale]
+            if cause == "disconnect":
+                incoming.put_nowait({"type": "http.disconnect"})
+            await asyncio.wait_for(asyncio.shield(request), 0.8)
+            assert sent[0]["status"] == (504 if cause == "timeout" else 499)
+            if cause == "timeout":
+                assert (
+                    json.loads(sent[1]["body"])["error"]["code"]
+                    == "operation_wait_timeout"
+                )
+            exited = monotonic()
+            while pool.checkedout() and monotonic() - exited < 0.25:
+                await asyncio.sleep(0.005)
+            assert pool.checkedout() == 0, (
+                "HTTP exited but driver still owns the pool slot"
+            )
+            released_ms = (monotonic() - exited) * 1000
+            ordinary_started = monotonic()
+            await asyncio.wait_for(
+                asyncio.to_thread(assert_plain_reads, client, path, auth, rid), 0.5
+            )
+            ordinary_ms = (monotonic() - ordinary_started) * 1000
+            assert not release.is_set() and not closing.is_set()
+            healthy = checkouts[-1]
+            assert all(raw is healthy for raw in checkouts)
+            assert all(raw is not healthy for raw in late)
+            assert any(raw is healthy for raw in probes)
+            print(
+                f"{dialect.name} {phase} {cause}: HTTP {sent[0]['status']}, pool 1 -> 0 "
+                f"within {released_ms:.1f} ms of HTTP exit, plain GETs in {ordinary_ms:.1f} ms with gate held"
+            )
+            with engine.connect() as connection:
+                assert connection.connection.driver_connection is healthy
+                release.set()
+                assert await asyncio.to_thread(closing.wait, 1), (
+                    "late connection was not closed"
+                )
+                assert connection.exec_driver_sql("SELECT 1").scalar_one() == 1
+            await asyncio.to_thread(assert_plain_reads, client, path, auth, rid)
+            assert all(raw is healthy for raw in checkouts)
+            assert (pool.checkedout(), pool.checkedin(), pool.overflow()) == (0, 1, 0)
+            print(
+                f"{dialect.name} {phase} {cause}: late handle closed, pool out/in/overflow 0/1/0"
+            )
+        finally:
+            release.set()
+            await asyncio.wait_for(request, 3)
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        event.remove(pool, "checkout", observe_checkout)
+        event.remove(pool, "invalidate", observe_invalidate)
+    fake = FakeProvider()
+    assert Worker(app.state.queue, fake).run_one() and fake.calls == 1
+    final = client.get(path + "?wait_ms=700", headers=auth).json()
+    assert final["state"] == "succeeded" and final["request_id"] == rid
+    with Session(engine) as db:
+        assert db.scalar(select(func.count()).select_from(AIAttempt)) == 1
+        settled = db.get(AIReservation, rid)
+        assert (settled.state, settled.actual) == ("settled", 140)
+        assert db.scalar(select(func.count()).select_from(CostLedger)) == 6
+
+
+@pytest.mark.parametrize("cause", ["timeout", "disconnect"])
 def test_wait_cancels_running_database_statement(operation_env, cause):
     app, client, auth, op, rid = operation_env
     path = "/v1/ai/operations/" + op

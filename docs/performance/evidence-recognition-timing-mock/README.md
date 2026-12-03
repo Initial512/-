@@ -147,3 +147,4 @@ TIMING_PYTHON=python3 bash docs/performance/evidence-recognition-timing-mock/run
 - [Worker 入队唤醒的 PostgreSQL 时序、故障验证和复跑](worker-wake.md)
 - [通知与长 GET 的复核修复、修前后时序和复跑](review-notify-and-wait.md)
 - [长 GET 数据库取消与后台通知发送复核](review-db-cancel-notifications.md)
+- [长 GET 存活探测、首次建连和重连取消复核](review-checkout-cancel.md)
