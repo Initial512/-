@@ -459,18 +459,21 @@ test('a failed append explains when the user can retry saving', async () => {
   expect(screen.queryByRole('button', { name: '同意并识别' })).toBeNull();
 });
 
-test('historical summary names that day and mixed group retains known subtotal', async () => {
+test('historical summary offers album backfill in the empty state and retains the known subtotal for mixed groups', async () => {
   const date = '2026-10-25';
-  const onCamera = jest.fn();
+  const onLibrary = jest.fn();
   const known = { ...meal, id: 'known', nutrition: { kcal: 123, low: 100, high: 150, protein: 5, fat: 2, carbs: 20 }, incomplete: false };
   const result = await render(<Providers><RecordsScreen date={date} today={today} data={aggregateDashboard(date, [], null)} loading={false} error={false} recordDates={[]}
-    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()} onCamera={onCamera} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={onLibrary} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
   expect(screen.getByText('当日小结')).toBeTruthy();
   expect(screen.getByText('这一天还没有餐食记录，记录后可回顾各餐摄入。')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: '拍照记录' }));
-  expect(onCamera).toHaveBeenCalledWith(date);
+  expect(screen.getByText('这一天还没有记录')).toBeTruthy();
+  expect(screen.queryByText('可以从相册补记。')).toBeNull();
+  expect(screen.queryByRole('button', { name: '拍照记录' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '从相册补记' }));
+  expect(onLibrary).toHaveBeenCalledTimes(1);
   await result.rerender(<Providers><RecordsScreen date={date} today={today} data={aggregateDashboard(date, [meal, known], null)} loading={false} error={false} recordDates={[]}
-    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()} onCamera={onCamera} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={onLibrary} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
   expect(screen.getByText('已知 123 kcal · 1 条未计入')).toBeTruthy();
   expect(screen.getByText('当日小结')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '拍照记录' })).toBeNull();

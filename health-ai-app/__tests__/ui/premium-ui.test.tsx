@@ -103,7 +103,7 @@ test('饮食汇总卡供能环：线宽 9，分段之间留 3 的间隙；只有
   const arcs = () => ringNodes().filter(node => node.props.strokeOpacity !== 0.12);
   expect(track).toHaveLength(1);
   expect(arcs()).toHaveLength(3);
-  // 旧的 6 宽环已不存在（宏量小环 strokeWidth 5 不受影响）
+  // 旧的 6 宽环已不存在，宏量小环单独绘制。
   expect(screen.root!.queryAll(node => node.props.strokeWidth === 6 && node.props.r === 27)).toHaveLength(0);
   const C = 2 * Math.PI * 27;
   const lengths = [200, 450, 200].map(e => e / 850 * C);

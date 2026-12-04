@@ -70,7 +70,6 @@ function makePhotoStub(albumBackfill: Pending | null, onClose: () => void, onCon
     },
     actions: {
       pick: jest.fn(async () => {}),
-      openRecordsCamera: jest.fn(),
       save: jest.fn(async () => {}),
       capture: jest.fn(),
       pickFromCamera: jest.fn(),

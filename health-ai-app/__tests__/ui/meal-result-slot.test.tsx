@@ -502,13 +502,14 @@ test('correction chip displays a cleaned name but keeps the original editable hi
   await waitFor(() => expect(onCorrect).toHaveBeenCalledWith(raw, record.photo_id, expect.any(Object)));
 });
 
-test('result menu only offers delete; no replace or add photo entries', async () => {
-  const p = props({ presentation: 'result', record, onAppend: jest.fn(), edit: editProps() });
+test('result menu offers retry and whole-record deletion only', async () => {
+  const onConfirmDeletePhoto = jest.fn(async (_id: string) => {});
+  const p = props({ presentation: 'result', record, onAppend: jest.fn(), edit: editProps(), onConfirmDeletePhoto });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '删除这条记录' })).toBeTruthy());
-  // 菜单打开时页面内容对读屏隐藏，剩下可见的按钮只属于菜单。
-  for (const name of [/换这张/, '添加照片', '修改日期', '修改餐次']) expect(screen.queryByRole('button', { name })).toBeNull();
+  const buttons = within(screen.getByTestId('sheet-scroll-content')).getAllByRole('button');
+  expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(['重新识别', '删除这条记录']);
   await fireEvent.press(screen.getByRole('button', { name: '删除这条记录' }));
   expect(await screen.findByRole('header', { name: '删除这条饮食记录？' })).toBeTruthy();
   expect(screen.queryAllByText(/识别结果和食物明细会一起删除|删除后不能撤销|仍可能执行并收费/)).toHaveLength(0);
@@ -516,6 +517,7 @@ test('result menu only offers delete; no replace or add photo entries', async ()
   await fireEvent.press(screen.getByRole('button', { name: '保留' }));
   expect(screen.queryByRole('header', { name: '删除这条饮食记录？' })).toBeNull();
   expect(p.onConfirmDelete).not.toHaveBeenCalled();
+  expect(onConfirmDeletePhoto).not.toHaveBeenCalled();
 });
 
 test('result bottom add photo is a secondary button as wide as 完成记录', async () => {

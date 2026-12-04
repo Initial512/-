@@ -81,7 +81,7 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
   if (i.hasNutrition && i.jobState === 'failed_final') {
     return view('failed', '重新识别未完成', null, '已保留原估算', '重新识别未完成 · 已保留原估算', true);
   }
-  if (i.hasNutrition) return view('estimated', 'AI 已完成', null, '已估算摄入', '已估算', true);
+  if (i.hasNutrition) return view('estimated', 'AI 已识别', null, '已估算摄入', '已估算', true);
   if (i.recognition.quality === 'unreliable') return view('unreliable', 'AI 已完成', '无法可靠识别', '这张照片不足以估算 · 不计入今日估算', '无法可靠识别 · 不计入');
   if (i.recognition.quality !== 'reliable') return view('invalid', 'AI 已完成', '识别结果不可用', '识别结果无法读取 · 不计入今日估算', '识别结果不可用 · 不计入');
   if (i.recognition.unestimatedCount) return view('recognized_unestimated', 'AI 已完成', '已识别食物，营养未估算',

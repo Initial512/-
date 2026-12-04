@@ -61,9 +61,9 @@ export function MacroEnergyStrip({ nutrition }: { nutrition: Nutrients }) {
   </View>;
 }
 
-export function RecognitionResultPhotos({ photos, index, broken, onBroken, onSelect, onOpen, showHint = true }: {
+export function RecognitionResultPhotos({ photos, index, broken, onBroken, onSelect, onOpen }: {
   photos: Photo[]; index: number; broken: Record<string, boolean>;
-  onBroken: (id: string) => void; onSelect: (index: number) => void; onOpen: (index: number) => void; showHint?: boolean;
+  onBroken: (id: string) => void; onSelect: (index: number) => void; onOpen: (index: number) => void;
 }) {
   const { colors } = useMoonlight();
   const { height } = useWindowDimensions();
@@ -71,13 +71,13 @@ export function RecognitionResultPhotos({ photos, index, broken, onBroken, onSel
   const photo = photos[index];
   const usable = !!photo?.available && !!photo.uri && !broken[photo.id];
   const note = { color: colors.muted, fontSize: 13, lineHeight: 19 };
-  const hint = showHint ? <View pointerEvents="none" style={s.photoHint}>
+  const hint = <View pointerEvents="none" style={s.photoHint}>
     <View style={s.photoHintPill}>
       <Icon name="photo" color="#FFFFFF" size={14} />
       <Text style={s.photoHintText}>查看大图</Text>
       <Icon name="chevron" color="rgba(255,255,255,0.82)" size={13} />
     </View>
-  </View> : null;
+  </View>;
 
   if (photos.length <= 1) return <Pressable accessibilityRole="button" accessibilityLabel={usable ? '查看完整餐食照片' : '照片不可用'}
     disabled={!usable} onPress={() => onOpen(index)} style={[s.photo, { backgroundColor: qingshi.surfaceRaised, height: photoHeight }]}>
@@ -117,38 +117,48 @@ export function RecognitionResultSummary({ nutrition, headline, value, unit, eye
   status?: { ai: string; photo: string; counted: boolean }; title?: string;
 }) {
   const { colors } = useMoonlight();
+  const { fontScale } = useWindowDimensions();
+  const stackEnergy = fontScale > 1.3;
   const label = eyebrow ?? (nutrition ? '估算热量' : '识别状态');
+  const hasEstimate = headline === null && !!nutrition;
+
   return <Card style={s.panel}>
     <View style={s.heroBlock}>
-      <View style={s.eyebrowRow}>
-        <View style={s.energyLabel}>
-          {nutrition ? <Icon name="flame" color={qingshi.calorie} size={15} /> : null}
-          <Text style={s.eyebrowText}>{label}</Text>
+      {status ? <View accessible accessibilityLabel={`${status.photo}，${status.ai}`} style={s.statusRow}>
+        <View style={[s.statusBadge, { backgroundColor: status.counted ? '#EAF8F0' : qingshi.surfaceRaised }]}>
+          <View style={[s.statusDot, { backgroundColor: status.counted ? qingshi.sage : qingshi.blue }]} />
+          <Text style={[s.statusBadgeText, { color: status.counted ? '#1E7447' : colors.muted }]}>{status.ai}</Text>
         </View>
-        {status ? <View accessible accessibilityLabel={`${status.photo}，${status.ai}`} style={s.statusCluster}>
-          <View style={[s.statusBadge, { backgroundColor: status.counted ? '#EAF8F0' : qingshi.surfaceRaised }]}>
-            <View style={[s.statusDot, { backgroundColor: status.counted ? qingshi.sage : qingshi.blue }]} />
-            <Text style={[s.statusBadgeText, { color: status.counted ? '#1E7447' : colors.muted }]}>{status.ai}</Text>
-          </View>
-          <Text style={s.statusPhoto}>{status.photo}</Text>
-        </View> : dateText ? <View style={s.datePill}><Text style={s.dateText}>{dateText}</Text></View> : null}
-      </View>
+        <Text style={s.statusPhoto}>{status.photo}</Text>
+      </View> : null}
 
-      <View style={s.energyValue}>
-        {headline === null && nutrition ? <>
+      {title ? <View style={s.titleHeaderRow}>
+        <Text testID="meal-main-title" accessibilityRole="header" style={[s.mealTitle, { color: colors.ink }]}>{title}</Text>
+        {!status && dateText ? <View style={s.datePill}><Text style={s.dateText}>{dateText}</Text></View> : null}
+      </View> : !status && dateText ? <View style={[s.eyebrowRow, hasEstimate && { justifyContent: 'flex-end' }]}>
+        {!hasEstimate ? <Text style={s.eyebrowText}>{label}</Text> : null}
+        <View style={s.datePill}><Text style={s.dateText}>{dateText}</Text></View>
+      </View> : !hasEstimate ? <Text style={s.eyebrowText}>{label}</Text> : null}
+
+      {hasEstimate ? <View style={[s.energyBand, !!title && s.energyBandDivided, stackEnergy && s.energyBandStacked]}>
+        <View style={s.energyLabel}>
+          <View style={s.flameBadge}>
+            <Icon name="flame" color={qingshi.calorie} size={15} />
+          </View>
+          <Text style={s.energyLabelText}>{label}</Text>
+        </View>
+        <View style={s.energyValue}>
           {/* 单独测量不同字号，避免 Android 用小字的行高裁切数字。 */}
           <View accessible accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={value} style={s.heroReadout}>
             <Text style={s.approx}>约 </Text>
             <NumberText value={nutrition.kcal} style={[s.value, { color: colors.ink }]} />
           </View>
           <Text style={s.unit}>{unit}</Text>
-        </> : <Text accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={headline ?? value}
-          style={[headline === null ? s.value : s.unknown, { color: colors.ink }]}>
-          {headline ?? value}
-        </Text>}
-      </View>
-
-      {title ? <Text testID="meal-main-title" accessibilityRole="header" style={[s.mealTitle, { color: colors.ink }]}>{title}</Text> : null}
+        </View>
+      </View> : <Text accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={headline ?? value}
+        style={[headline === null ? s.value : s.unknown, { color: colors.ink, marginTop: title ? 4 : 2 }]}>
+        {headline ?? value}
+      </Text>}
     </View>
 
     {nutrition ? <View style={s.nutritionBlock}>
@@ -172,7 +182,6 @@ export function MealDishesCard({ dishes }: { dishes?: readonly string[] }) {
           </View>
           <Text accessibilityRole="header" style={[s.moduleTitle, { color: colors.ink }]}>菜品</Text>
         </View>
-        <Text style={s.moduleCount}>{items.length} 项</Text>
       </View>
       <View testID="meal-dishes-list" style={s.dishCloud}>
         {items.map((dish, index) => <View key={`${dish}-${index}`} style={s.dishChip}>
@@ -286,26 +295,32 @@ const s = StyleSheet.create({
   thumbStrip: { gap: 10 },
   thumbItem: { width: 58, height: 58, borderRadius: 14, overflow: 'hidden', borderWidth: 2, justifyContent: 'center', alignItems: 'center', backgroundColor: qingshi.surfaceRaised },
 
-  panel: { padding: 20, marginHorizontal: 20, marginTop: 14, borderRadius: 22, gap: 14 },
-  heroBlock: { gap: 6 },
+  panel: { padding: 20, marginHorizontal: 20, marginTop: 14, borderRadius: 24, gap: 14 },
+  heroBlock: { gap: 10 },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
-  energyLabel: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   eyebrowText: { color: qingshi.muted, fontSize: 13, lineHeight: 18, fontWeight: '600', letterSpacing: 0.2 },
-  statusCluster: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 9.5, paddingVertical: 3.5 },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
   statusBadgeText: { fontSize: 11.5, lineHeight: 16, fontWeight: '600' },
-  statusPhoto: { color: '#637085', fontSize: 11.5, lineHeight: 16, fontWeight: '500' },
-  datePill: { backgroundColor: '#F2F6FB', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  statusPhoto: { color: '#647287', fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  titleHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  mealTitle: { fontSize: 24, lineHeight: 32, fontWeight: '700', letterSpacing: -0.45, flexShrink: 1 },
+  datePill: { backgroundColor: '#F2F6FB', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   dateText: { color: qingshi.muted, fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
 
-  energyValue: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 4, marginTop: 2 },
+  energyBand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  energyBandDivided: { paddingTop: 13, marginTop: 2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#EDF2F7' },
+  energyBandStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+  energyLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flameBadge: { width: 28, height: 28, borderRadius: 10, backgroundColor: '#FFF2EF', alignItems: 'center', justifyContent: 'center' },
+  energyLabelText: { color: '#42526B', fontSize: 14, lineHeight: 20, fontWeight: '600', letterSpacing: 0.1 },
+  energyValue: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 3 },
   heroReadout: { flexDirection: 'row', alignItems: 'baseline' },
-  approx: { color: '#5F6B7E', fontSize: 19, lineHeight: 26, fontWeight: '600' },
-  value: { fontSize: 46, lineHeight: 52, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -1.4 },
-  unit: { color: '#5F6B7E', fontSize: 16, lineHeight: 22, fontWeight: '600', marginLeft: 2 },
-  unknown: { fontSize: 26, lineHeight: 34, fontWeight: '700', letterSpacing: -0.3 },
-  mealTitle: { fontSize: 22, lineHeight: 30, fontWeight: '700', letterSpacing: -0.35, marginTop: 6 },
+  approx: { color: '#647287', fontSize: 15.5, lineHeight: 22, fontWeight: '600' },
+  value: { fontSize: 40, lineHeight: 46, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -1.4 },
+  unit: { color: '#647287', fontSize: 14.5, lineHeight: 20, fontWeight: '600', marginLeft: 1 },
+  unknown: { fontSize: 24, lineHeight: 32, fontWeight: '700', letterSpacing: -0.3 },
 
   nutritionBlock: { gap: 10 },
   macroSection: { gap: 12 },
@@ -340,7 +355,6 @@ const s = StyleSheet.create({
   moduleTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   moduleIconBadge: { width: 26, height: 26, borderRadius: 9, backgroundColor: '#EDF4FD', alignItems: 'center', justifyContent: 'center' },
   moduleTitle: { fontSize: 15.5, lineHeight: 22, fontWeight: '700', letterSpacing: -0.2 },
-  moduleCount: { color: '#647287', fontSize: 12, lineHeight: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
   dishCloud: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   dishChip: {
     flexDirection: 'row',

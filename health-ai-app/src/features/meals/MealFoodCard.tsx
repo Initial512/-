@@ -72,10 +72,10 @@ export function MealPhotoIntake({ label, foods, onIntake, locked, embedded = tru
     && INTAKE_PORTIONS.some(option => option.value === firstRatio) ? firstRatio : null;
   return <View style={[s.portion, !embedded && s.portionStandalone]}>
     <View style={s.portionHeading}>
-      <Text style={embedded ? s.portionLabel : s.portionTitle}>摄入比例</Text>
+      <Text style={embedded ? s.portionLabel : s.portionTitle}>份量</Text>
       {ratio === null ? <View style={s.customBadge}><Text style={s.custom}>自定义</Text></View> : null}
     </View>
-    <View accessibilityRole="radiogroup" accessibilityLabel={`${label}摄入比例`} style={s.options}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={`${label}份量`} style={s.options}>
       {INTAKE_PORTIONS.map(option => {
         const selected = ratio === option.value;
         const text = option.value === 1 ? '整份' : option.label;

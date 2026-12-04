@@ -101,15 +101,15 @@ test.each([
   await render(<Providers><DietSummary data={dataFor(over)} hour={hour} /></Providers>);
   expect(screen.getByText(hint)).toBeTruthy();
   for (const text of screen.getAllByText('超出 10.0g')) expect(text).toHaveStyle({ color: colors.error });
-  const rings = screen.root?.queryAll(node => node.props.strokeOpacity === 0.12 && node.props.strokeWidth === 5);
+  const rings = screen.root?.queryAll(node => node.props.strokeOpacity === 0.12 && node.props.strokeWidth === 3);
   expect(rings).toHaveLength(3);
   for (const ring of rings ?? []) expect(ring.props.stroke).toEqual({ type: 0, payload: processColor(colors.error) });
 });
 
 
 function expectMacroRingColors(expected: string[]) {
-  const tracks = screen.root!.queryAll(node => node.props.strokeOpacity === 0.12 && node.props.strokeWidth === 5);
-  const arcs = screen.root!.queryAll(node => node.props.strokeWidth === 5 && node.props.stroke?.type === 1);
+  const tracks = screen.root!.queryAll(node => node.props.strokeOpacity === 0.12 && node.props.strokeWidth === 3);
+  const arcs = screen.root!.queryAll(node => node.props.strokeWidth === 3 && node.props.stroke?.type === 1);
   expect(tracks).toHaveLength(3);
   expect(arcs).toHaveLength(3);
   tracks.forEach((track, i) => expect(track.props.stroke).toEqual({ type: 0, payload: processColor(expected[i]!) }));

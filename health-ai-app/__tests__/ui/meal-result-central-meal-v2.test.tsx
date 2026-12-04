@@ -181,7 +181,8 @@ test('英式早餐拼盘（不含 analysis 的 v2 原始 JSON）：新版解析�
 
   // 1. 顶部照片、识别状态、热量、主餐标题和三项营养保持现状
   expect(screen.getByLabelText('本机餐食照片')).toBeTruthy();
-  expect(screen.getByText('AI 已完成')).toBeTruthy();
+  expect(screen.getByText('AI 已识别')).toBeTruthy();
+  expect(screen.getByLabelText('照片已保存，AI 已识别')).toBeTruthy();
   expect(screen.getByText('照片已保存')).toBeTruthy();
   expect(screen.getByRole('header', { name: '约 700' })).toBeTruthy();
   expect(screen.getByTestId('meal-main-title')).toHaveTextContent('英式早餐拼盘');
@@ -194,6 +195,7 @@ test('英式早餐拼盘（不含 analysis 的 v2 原始 JSON）：新版解析�
   expect(screen.queryByRole('header', { name: 'AI 分析' })).toBeNull();
   const dishesCard = screen.getByTestId('meal-dishes-card');
   expect(within(dishesCard).getByRole('header', { name: '菜品' })).toBeTruthy();
+  expect(within(dishesCard).queryByText('3 项')).toBeNull();
   const dishesList = within(dishesCard).getByTestId('meal-dishes-list');
   expect(dishesList.children).toHaveLength(3);
   for (const dish of BREAKFAST_PLATTER.dishes) expect(within(dishesList).getByText(dish)).toBeTruthy();
@@ -229,17 +231,37 @@ test('英式早餐拼盘（不含 analysis 的 v2 原始 JSON）：新版解析�
   expect(screen.getByRole('button', { name: '早餐' }).props.accessibilityState.selected).toBe(false);
 });
 
-test('牛肉面单菜（不含 analysis 的 v2 原始 JSON，dishes: []）：隐藏整张「菜品」卡', async () => {
+test.each([
+  { presentation: 'result', pageTitle: '识别结果', energyLabel: '估算热量' },
+  { presentation: 'detail', pageTitle: '餐食详情', energyLabel: '本餐热量' },
+] as const)('$pageTitle：单菜菜名先于热量，保留份量控件并隐藏空菜品卡', async ({ presentation, pageTitle, energyLabel }) => {
   expect('analysis' in BEEF_NOODLES).toBe(false);
-  const props = buildCentralProps(BEEF_NOODLES);
+  const props = buildCentralProps(BEEF_NOODLES, { presentation });
   expect(recognitionFromRow(props.record)?.central_meal).toEqual({ dishes: [] });
 
   await render(<Providers><MealResultScreen {...props} /></Providers>);
-  expect(screen.getByRole('header', { name: '约 560' })).toBeTruthy();
-  expect(screen.getByTestId('meal-main-title')).toHaveTextContent('牛肉面');
+  const page = screen.getByRole('header', { name: pageTitle });
+  const title = screen.getByRole('header', { name: '牛肉面' });
+  const calories = screen.getByRole('header', { name: '约 560' });
+  const headers = screen.getAllByRole('header');
+  expect(headers.slice(0, 3)).toEqual([page, title, calories]);
+  expect(screen.getByTestId('meal-main-title')).toBe(title);
+  expect(screen.getByText(energyLabel)).toBeTruthy();
+  expect(screen.getByText('份量')).toBeTruthy();
+  expect(screen.getByRole('radio', { name: '照片 1 整份', checked: true })).toBeTruthy();
   expect(screen.queryByTestId('meal-dishes-card')).toBeNull();
   expect(screen.queryByRole('header', { name: '菜品' })).toBeNull();
   expect(screen.queryByRole('header', { name: '食物列表' })).toBeNull();
+});
+
+test.each(['processing', 'failed_final'] as const)('餐食详情在重新识别任务为 %s 时保留日期与原估算', async jobState => {
+  const props = buildCentralProps(BEEF_NOODLES, { presentation: 'detail' });
+  await render(<Providers><MealResultScreen {...props}
+    meal={{ ...props.meal!, jobState }} record={{ ...props.record!, job_state: jobState }} /></Providers>);
+
+  expect(screen.getByText('12月3日 09:15')).toBeTruthy();
+  expect(screen.getByRole('header', { name: '约 560' })).toBeTruthy();
+  expect(screen.getAllByText('本餐热量')).toHaveLength(1);
 });
 
 test('历史带 analysis 的 v2 原始 JSON：新版解析器丢弃 analysis，页面仅展示三个菜品标签', async () => {

@@ -4,14 +4,14 @@ import * as Haptics from 'expo-haptics';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
 import { addDays, formatDayLabel } from '../../domain/time/display.ts';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { ConfirmDialog, EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
+import { ConfirmDialog, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
 import { useOptionalBackInterceptor } from '../../ui/navigation/BackContext.tsx';
 import { MealPhotoPlaceholder } from '../../ui/qingshi/MealPhotoPlaceholder.tsx';
 import { MealThumbnail } from '../../ui/qingshi/MealThumbnail.tsx';
 import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 import { DietSummary } from './DietSummary.tsx';
 import { insightTitle } from '../ai/insightPresentation.ts';
-import { colors as qingshi, Card, shadow } from '../../ui/qingshi/index.tsx';
+import { colors as qingshi, Card, radius, shadow } from '../../ui/qingshi/index.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { DatePickerSheet } from './DatePickerSheet.tsx';
 import { buildRecordRows, pendingRows } from './recordsModel.ts';
@@ -25,10 +25,9 @@ import { ContentFade, ImageShimmer, MealListSkeleton, SegmentedControl } from '.
  */
 const IN_FLIGHT = new Set(['queued', 'processing', 'retry_wait']);
 
-export function RecordsScreen({ date, today, summaryHour, data, loading, error, recordDates, hasKey, keyPaused, managed, toUri, onSelectDate, onOpenMeal, onLibrary, onCamera, onBack, onReload, onDeleteMeals }: {
+export function RecordsScreen({ date, today, summaryHour, data, loading, error, recordDates, hasKey, keyPaused, managed, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onDeleteMeals }: {
   date: string; today: string; summaryHour?: number | null; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean; managed?: boolean;
   toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void;
-  onCamera?: (date: string) => void;
   /** 逐条删除选中的记录，返回没删掉的记录 id。 */
   onDeleteMeals?: (ids: string[]) => Promise<string[]>;
 }) {
@@ -104,9 +103,10 @@ export function RecordsScreen({ date, today, summaryHour, data, loading, error, 
     </View>
     {initialLoading ? <MealListSkeleton rows={3} label="正在读取记录" /> : null}
     {error ? <View style={{ gap: 12 }}><Text accessibilityRole="alert" style={body}>本机记录读取失败。</Text><PillButton label="重新读取" onPress={onReload} /></View> : null}
-    {!initialLoading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录"
-      body={onCamera ? '可以拍照记录，或从相册补记。' : '可以回首页拍照，或从相册补记。'}
-      action={date && onCamera ? <PillButton variant="text" label="拍照记录" hint={`记录到${formatDayLabel(date)}`} icon="camera" onPress={() => onCamera(date)} /> : null} /> : null}
+    {!initialLoading && !error && !rows.length ? <View style={s.emptyDay}>
+      <View style={s.emptyDayIcon}><Icon name="records" size={21} color={colors.muted} /></View>
+      <Text style={s.emptyDayLabel}>这一天还没有记录</Text>
+    </View> : null}
     {!initialLoading && !error && rows.length ? <ContentFade style={{ gap: 12 }}>
       {PERIODS.map(period => {
         const group = groups[period];
@@ -200,6 +200,10 @@ const PERIODS = ['早餐', '午餐', '晚餐', '加餐'] as const;
 
 
 const s = StyleSheet.create({
+  emptyDay: { alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 16, backgroundColor: qingshi.surface,
+    borderRadius: radius.card, borderWidth: 1, borderColor: qingshi.border },
+  emptyDayIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: qingshi.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  emptyDayLabel: { color: qingshi.muted, fontSize: 15, lineHeight: 22, fontWeight: '600', textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   segments: { flexGrow: 1, flexBasis: 176, maxWidth: 280 },
   // 日期胶囊：一块白底（控件描边、不带阴影），两端是箭头，中间是日期。

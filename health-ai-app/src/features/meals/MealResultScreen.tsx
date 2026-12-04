@@ -76,7 +76,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const [original, setOriginal] = useState(false);
   const originalPager = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const [menu, setMenu] = useState(false);
-  const [confirm, setConfirm] = useState<'delete' | 'deleteUnapproved' | 'deletePhoto' | 'photoOnly' | null>(null);
+  const [confirm, setConfirm] = useState<'delete' | 'deleteUnapproved' | 'photoOnly' | null>(null);
   const [photoToDelete, setPhotoToDelete] = useState<string | null>(null);
   const [correctionVisible, setCorrectionVisible] = useState(false);
   const [correctionPhotoId, setCorrectionPhotoId] = useState<string | null>(null);
@@ -351,10 +351,12 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         : { icon: processing ? 'home' as const : 'check' as const, label: '完成记录', text: null, run: doComplete };
   if (detailLoading || detailError) return <View style={{ flex: 1, backgroundColor: colors.background, padding: 24, paddingTop: inset.top + 24, gap: 16 }}><PillButton label="返回上一页" onPress={onBack} />{detailLoading ? <ActivityIndicator accessibilityLabel="正在读取餐食详情" /> : <><Text accessibilityRole="alert" style={note}>{detailError}</Text><PillButton label="重新读取" onPress={() => onReloadDetail?.()} /></>}</View>;
   const canEditMetadata = presentation === 'detail' && !!edit && !missing;
-  const canDeletePhoto = !jobInFlight && !!onConfirmDeletePhoto && selectedPhoto.id !== 'original';
+  const deleteDetailPhoto = presentation === 'detail' ? onConfirmDeletePhoto : undefined;
+  const canDeletePhoto = !jobInFlight && !!deleteDetailPhoto && selectedPhoto.id !== 'original';
+  const photoDeleteVisible = !!deleteDetailPhoto && photoToDelete !== null;
   const showMenu = !waitingDetail && (presentation === 'result' || canEditMetadata || canDeletePhoto);
   const menuVisible = menu && showMenu;
-  const overlayOpen = !!(menuVisible || original || confirm || editor || correctionVisible || appendSource);
+  const overlayOpen = !!(menuVisible || original || confirm || photoDeleteVisible || editor || correctionVisible || appendSource);
   const header = <View testID="meal-header" style={[s.top, presentation === 'detail' && { paddingTop: inset.top + 12, paddingBottom: 12, marginBottom: 0 }]}
     importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'}>
     <SurfaceIconButton icon="back" label="返回上一页" onPress={onBack} />
@@ -424,7 +426,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     <ScrollView testID="meal-content" {...tapGuard.scrollProps} showsVerticalScrollIndicator={false} style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: presentation === 'detail' ? 0 : inset.top + 12, minHeight: presentation === 'detail' ? undefined : height, paddingBottom: inset.bottom + 24 }} keyboardShouldPersistTaps="handled">
       {presentation === 'result' ? header : null}
       {!compactDetail ? <RecognitionResultPhotos photos={photoList} index={currentIndex} broken={brokenPhotos}
-        showHint={presentation === 'result'}
         onBroken={id => setBrokenPhotos(prev => ({ ...prev, [id]: true }))} onSelect={setPhotoIndex}
         onOpen={index => { setPhotoIndex(index); setOriginal(true); }} /> : null}
       {detailWarning ? <View style={{ padding: 20 }}><Text accessibilityRole="alert" style={note}>{detailWarning}</Text><PillButton label="重新读取" onPress={() => onReloadDetail?.()} /></View> : null}
@@ -584,7 +585,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {canDeletePhoto ? menuRow('删除当前照片', 'trash', () => {
           setPhotoToDelete(selectedPhoto.id);
           setActionError(null);
-          setConfirm('deletePhoto');
         }, { danger: true }) : null}
         {presentation === 'result' ? menuRow('删除这条记录', 'trash', () => { setActionError(null); setConfirm('delete'); }, { danger: true }) : null}
       </View>
@@ -592,20 +592,20 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     <ConfirmDialog error={actionError} visible={confirm === 'delete' || confirm === 'deleteUnapproved'} title="删除这条饮食记录？" busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
       paragraphs={[confirm === 'delete' && jobInFlight && '这一餐正在识别。删除后，App 不再接收、也不使用结果。已发给 DeepSeek 的请求仍可能执行并收费。']}
       onCancel={() => setConfirm(null)} onConfirm={doDelete} />
-    <ConfirmDialog error={actionError} visible={confirm === 'deletePhoto'} title="删除这张餐食照片？"
+    {deleteDetailPhoto ? <ConfirmDialog error={actionError} visible={photoDeleteVisible} title="删除这张餐食照片？"
       busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
       paragraphs={['将删除这张照片及其云端备份，联网后同步到同账号设备。餐食记录、识别结果和营养明细会保留。']}
-      onCancel={() => setConfirm(null)} onConfirm={() => {
-        if (actionLock.current || !photoToDelete || !onConfirmDeletePhoto) return;
+      onCancel={() => setPhotoToDelete(null)} onConfirm={() => {
+        if (actionLock.current || !photoToDelete) return;
         actionLock.current = true;
         setBusy(true);
         setActionError(null);
-        void onConfirmDeletePhoto(photoToDelete).then(() => setConfirm(null),
+        void deleteDetailPhoto(photoToDelete).then(() => setPhotoToDelete(null),
           () => setActionError('照片删除未完成，请重试。')).finally(() => {
           actionLock.current = false;
           setBusy(false);
         });
-      }} />
+      }} /> : null}
     <Sheet visible={appendSource} title="添加照片" onClose={() => setAppendSource(false)}>
       <PillButton label="拍照添加" onPress={() => { setAppendSource(false); onAppend?.('camera'); }} />
       <PillButton label="从相册选择" onPress={() => { setAppendSource(false); onAppend?.('library'); }} />

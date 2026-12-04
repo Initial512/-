@@ -380,22 +380,25 @@ test('evidence-only result is saved and listed without calories or active food r
   expect(env.calls).toHaveLength(1);
 });
 
-test.each(['library', 'camera', 'backfill'] as const)('%s saves and enters the shared fullscreen recognition route', async source => {
+test.each(['library', 'camera', 'backfill', 'records-camera'] as const)('%s saves and enters the shared fullscreen recognition route', async source => {
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   env.setResponder(async () => { await pending; return okCompletion(VALID_RECOGNITION); });
   try {
-    if (source !== 'camera') await pickerPhoto();
+    if (source === 'library' || source === 'backfill') await pickerPhoto();
     const uri = await writeFakePhoto(env.srcDir, 'fullscreen-camera.jpg');
     await render(<App />);
     await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
-    if (source === 'backfill') {
+    if (source === 'backfill' || source === 'records-camera') {
       await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
+    }
+    if (source === 'backfill') {
       await fireEvent.press(await screen.findByRole('button', { name: '从相册补记' }));
       await fireEvent.press(await screen.findByRole('button', { name: /^10月25日/ }));
       await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
       await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月25日' }));
     } else {
+      if (source === 'records-camera') expect(await screen.findByText('这一天还没有记录')).toBeTruthy();
       await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
       const camera = jest.mocked(MealCameraScreen).mock.calls.at(-1)![0];
       await act(() => source === 'library' ? camera.onLibrary() : camera.onCapture({ uri, width: 10, height: 10 }));
@@ -435,6 +438,29 @@ test('rerun from meal menu uses the same fullscreen route and commits without a 
   } finally { release(); }
 });
 
+test('result menu deletes the whole record and its photo files after confirmation', async () => {
+  await pickerPhoto();
+  await startFromPlus();
+  await screen.findByRole('header', { name: '识别结果' });
+  const meal = await persisted();
+  const thumbnail = thumbRelativePath(meal.relative_path);
+  expect(await env.deps.files.exists(thumbnail)).toBe(true);
+
+  await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
+  expect(screen.queryByRole('button', { name: '删除当前照片' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '删除这条记录' }));
+  await screen.findByRole('header', { name: '删除这条饮食记录？' });
+  await fireEvent.press(screen.getByRole('button', { name: '删除' }));
+
+  await screen.findByRole('button', { name: '记录一餐' });
+  await waitFor(() => expect(snapshot()?.meals).toEqual([]));
+  expect(await env.deps.db.getFirstAsync('SELECT deleted_at FROM meals WHERE id=?', [meal.id]))
+    .toEqual({ deleted_at: env.clock.t });
+  expect(await env.deps.files.exists(meal.relative_path)).toBe(false);
+  expect(await env.deps.files.exists(thumbnail)).toBe(false);
+  expect(env.calls).toHaveLength(1);
+});
+
 test('saved five-photo detail maps thumbnails through SQLite and MealRoute, including legacy and missing thumbnail', async () => {
   await pickerPhoto();
   await startFromPlus();
@@ -456,6 +482,7 @@ test('saved five-photo detail maps thumbnails through SQLite and MealRoute, incl
   rows[0]!.relative_path = legacyPath;
   await env.deps.files.remove(thumbRelativePath(rows[1]!.relative_path));
   await act(() => home().onOpenMeal(original.id));
+  expect(await screen.findByText('查看大图')).toBeTruthy();
   for (let i = 0; i < 5; i++) {
     expect((await screen.findByLabelText(`第 ${i + 1} 张照片缩略图`)).props.source.uri)
       .toBe(env.deps.files.toUri(thumbRelativePath(rows[i]!.relative_path)));

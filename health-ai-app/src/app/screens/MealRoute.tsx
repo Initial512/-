@@ -44,6 +44,7 @@ interface MealRouteProps {
 export function MealRoute({ deps, route, today, online = null, nav, session, detail: mealDetail, queue, photo,
   refreshRecordsAfterMealChange, minSelectableDate }: MealRouteProps) {
   const { navRef, routeBackRef, dispatch, push, pop } = nav;
+  const presentation = route.presentation ?? 'detail';
   const account = useAccountEntry();
   const managed = isWebAccountPreview() || !!deps.recipeCatalog;
   const openAiAccess = () => { account?.open(); };
@@ -89,7 +90,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   };
   const browsingAppend = !route.appendJobId && !route.jobId && record?.idempotency_key?.startsWith(APPEND_PREFIX);
   const progress = !browsingAppend && (!!route.appendJobId || !!route.jobId || operation === 'running'
-    || state === 'processing' || (route.presentation === 'result' && state !== 'completed'));
+    || state === 'processing' || (presentation === 'result' && state !== 'completed'));
   const finished = state === 'completed' && record?.job_id === jobId && operation !== 'running';
   const showProgress = progress && !finished && !d?.retake;
   const busy = operation === 'running' || (state === 'processing' && (!deps.visionGateway || !record?.last_error_message)) || (!d && !detailError);
@@ -244,7 +245,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
       bumpDetailEpoch();
     }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
-    presentation={route.presentation ?? 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} historicalExcluded={d?.historicalExcluded} refreshingError={dashboard.kind === 'error'}
+    presentation={presentation} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} historicalExcluded={d?.historicalExcluded} refreshingError={dashboard.kind === 'error'}
     hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
     photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
     onOpenAppendJob={appendJobId => push({ name: 'meal', mealId: route.mealId, appendJobId })}
@@ -285,7 +286,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       return completing.current;
     }}
     managed={managed} onAiKey={openAiAccess} onRetake={() => photoActions.retake(route.mealId)}
-    onConfirmDeletePhoto={d?.photos.length ? async photoId => {
+    onConfirmDeletePhoto={presentation === 'detail' && d?.photos.length ? async photoId => {
       await removeMealPhoto(deps, route.mealId, photoId);
       bumpDetailEpoch();
       await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);

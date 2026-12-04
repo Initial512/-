@@ -396,8 +396,11 @@ test('vc66 首识别固定原 jobId：占位任务插入和删除后仍显示原
   await act(async () => home().onOpenMeal(original!.meal_id));
   expect(await screen.findByRole('header', { name: '餐食详情' })).toBeTruthy();
   expect(screen.getByText('本餐热量')).toBeTruthy();
-  expect(screen.queryByText('查看大图')).toBeNull();
+  expect(screen.getByText('查看大图')).toBeTruthy();
   expect(screen.getByLabelText('本机餐食照片').props.source.uri).toContain(original!.photo_id);
+  await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
+  expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe(env.deps.files.toUri(original!.relative_path));
+  await fireEvent.press(screen.getByRole('button', { name: '关闭完整照片' }));
   expect(screen.getAllByText('米饭').length).toBeGreaterThan(0);
   expect(requests.map(request => request.operationId)).toEqual([original!.id, original!.id]);
 });
@@ -796,10 +799,8 @@ test.each(waitScenarios)(
       if (scenario === 'ready') releaseResult();
       if (hardwareBack) {
         await fireEvent.press(await screen.findByRole('button', { name: '饮食' }));
-        await fireEvent.press(await screen.findByRole('button', { name: '拍照记录' }));
-      } else {
-        await fireEvent.press(await screen.findByRole('button', { name: '记录一餐' }));
       }
+      await fireEvent.press(await screen.findByRole('button', { name: '记录一餐' }));
       await act(() => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onCapture({ uri, width: 10, height: 10 }));
       await waitFor(() => expect(calls[1]).toEqual({ method: 'GET', id: operationId, wait: '4000' }));
       if (leavesScreen || scenario === 'reopen') {
