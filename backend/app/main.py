@@ -394,11 +394,11 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         owner = getattr(request.state, "resource_owner", None)
         return owner if owner is not None else authenticate("vision", credentials)[0]
 
-    def recipe_auth(
+    def write_auth(
         credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     ):
         # The session may change while reading the body after admission.
-        return authenticate("recipe", credentials)[0]
+        return authenticate("vision", credentials)
 
     @app.exception_handler(Fault)
     async def fault(request, exc):
@@ -448,14 +448,17 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
             "acked": row.acked,
         }
 
-    def create(body, kind, request, owner, image=None):
+    def create(body, kind, request, authenticated, image=None):
+        owner, principal = authenticated
         if cfg.auth_mode == "account":
+            user, session = principal
             return gateway.enqueue(
                 body,
                 kind,
-                owner[5:],
+                user.id,
                 request.headers.get("Idempotency-Key"),
                 image,
+                session_id=session.id,
             )
         if request.headers.get("Idempotency-Key") != str(body.operation_id):
             raise Fault(409, "idempotency_conflict")
@@ -518,7 +521,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     def recognition(
         body: Recognition,
         request: Request,
-        owner=Depends(auth),
+        authenticated=Depends(write_auth),
         idempotency_key: str = Header(alias="Idempotency-Key"),
     ):
         try:
@@ -528,7 +531,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                 raise ValueError("invalid JPEG or hash")
         except ValueError:
             raise Fault(422, "invalid_params") from None
-        return create(body, "recognition", request, owner, raw)
+        return create(body, "recognition", request, authenticated, raw)
 
     @app.post(
         "/v1/ai/recipe-recommendations",
@@ -539,14 +542,17 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     def recipe(
         body: Recipe,
         request: Request,
-        owner=Depends(recipe_auth),
+        authenticated=Depends(write_auth),
         idempotency_key: str = Header(alias="Idempotency-Key"),
     ):
-        return create(body, "recipe", request, owner)
+        return create(body, "recipe", request, authenticated)
 
-    def access(id, owner, action=None):
+    def access(id, owner, principal=None, *, action=None):
         if cfg.auth_mode == "account":
-            return gateway.access(str(id), owner[5:], action)
+            if action is None:
+                return gateway.access(str(id), owner[5:])
+            user, session = principal
+            return gateway.access(str(id), user.id, action, session_id=session.id)
         with Session(engine) as db:
             row = db.scalar(
                 select(AIRequest)
@@ -605,11 +611,11 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         return result
 
     @app.post("/v1/ai/requests/{id}/cancel", response_model=Status, responses=responses)
-    def cancel(id: UUID, owner=Depends(auth)):
-        return access(id, owner, "cancel")
+    def cancel(id: UUID, authenticated=Depends(write_auth)):
+        return access(id, *authenticated, action="cancel")
 
     @app.post("/v1/ai/requests/{id}/ack", response_model=Status, responses=responses)
-    def ack(id: UUID, owner=Depends(auth)):
-        return access(id, owner, "ack")
+    def ack(id: UUID, authenticated=Depends(write_auth)):
+        return access(id, *authenticated, action="ack")
 
     return app

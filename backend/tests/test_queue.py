@@ -1,7 +1,10 @@
 """Offline gateway tests; PG-only assertions run in the isolated ECS database."""
 
 import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from threading import Event
 from types import SimpleNamespace
 from uuid import uuid4
 import pytest
@@ -9,7 +12,15 @@ from sqlalchemy import event, select, func
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from fastapi.testclient import TestClient
-from test_auth import authenv, register_ai, login, headers, ai  # noqa: F401
+from test_auth import (
+    NEW_PASSWORD,
+    PASSWORD,
+    authenv,  # noqa: F401
+    register_ai,
+    login,
+    headers,
+    ai,
+)
 from test_api import payload
 from app.db import (
     AIRequest,
@@ -17,6 +28,7 @@ from app.db import (
     AIResult,
     AIPayload,
     AIReservation,
+    AuthSession,
     BudgetAccount,
     CostLedger,
     AIControl,
@@ -55,6 +67,14 @@ def submit(env, op=None):
     return r.json()["request_id"]
 
 
+def recognize(env, body):
+    return env.client.post(
+        "/v1/ai/recognitions",
+        json=body,
+        headers=headers(env.tokens) | {"Idempotency-Key": body["operation_id"]},
+    )
+
+
 def status(env, request_id, suffix=""):
     path = "/v1/ai/requests/" + request_id + suffix
     if suffix:
@@ -66,6 +86,140 @@ def reservation(env, request_id):
     with Session(env.engine) as db:
         row = db.get(AIReservation, request_id)
         return row.state, row.amount, row.actual
+
+
+def write_snapshot(env):
+    models = (AIRequest, AIReservation, BudgetAccount, CostLedger)
+    with Session(env.engine) as db:
+        return tuple(
+            db.execute(select(table).order_by(*table.primary_key)).all()
+            for table in (model.__table__ for model in models)
+        )
+
+
+@pytest.mark.parametrize("action", ["recognition", "recipe", "cancel", "ack"])
+@pytest.mark.parametrize(
+    "invalidation", ["logout", "refresh", "password", "expiry", "disabled", "owner"]
+)
+def test_ai_write_rejects_session_invalidated_after_route_auth(
+    env, monkeypatch, action, invalidation
+):
+    if action == "recognition":
+        post, args = recognize, (env, payload())
+    elif action == "recipe":
+        post, args = ai, (env.client, env.tokens)
+    else:
+        rid = submit(env)
+        if action == "ack":
+            assert Worker(env.queue, FakeProvider()).run_one()
+        task = status(env, rid).json()
+        assert task["state"] == ("succeeded" if action == "ack" else "queued")
+        assert not task["acked"]
+        post, args = status, (env, rid, "/" + action)
+
+    other_email = register_ai(env.auth) if invalidation == "owner" else None
+    before = write_snapshot(env)
+    accounts = env.app.state.accounts
+    current = accounts.current
+    method = "enqueue" if action in {"recognition", "recipe"} else "access"
+    write = getattr(env.queue, method)
+    checked_sessions = []
+    ready, resume = Event(), Event()
+
+    def observe_current(credentials, **kwargs):
+        principal = current(credentials, **kwargs)
+        if credentials.credentials == env.tokens["access_token"]:
+            checked_sessions.append(principal[1].id)
+        return principal
+
+    def pause_write(*args, **kwargs):
+        ready.set()
+        assert resume.wait(10)
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(accounts, "current", observe_current)
+    monkeypatch.setattr(env.queue, method, pause_write)
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(post, *args)
+        try:
+            assert ready.wait(10)
+            assert len(checked_sessions) == (1 if action == "ack" else 2)
+            assert len(set(checked_sessions)) == 1
+            assert env.engine.pool.checkedout() == 0
+            if invalidation == "logout":
+                assert env.client.post(
+                    "/v1/auth/logout", headers=headers(env.tokens)
+                ).status_code == 204
+            elif invalidation == "refresh":
+                assert env.client.post(
+                    "/v1/auth/refresh", json={"refresh_token": env.tokens["refresh_token"]}
+                ).status_code == 200
+            elif invalidation == "password":
+                assert env.client.post(
+                    "/v1/auth/password/change",
+                    headers=headers(env.tokens),
+                    json={"current_password": PASSWORD, "password": NEW_PASSWORD},
+                ).status_code == 204
+            elif invalidation == "expiry":
+                env.now[0] += env.tokens["expires_in"]
+            else:
+                with Session(env.engine) as db, db.begin():
+                    if invalidation == "disabled":
+                        db.get(User, env.user).status = "disabled"
+                    else:
+                        db.get(AuthSession, checked_sessions[0]).user_id = db.scalar(
+                            select(User.id).where(User.email == other_email)
+                        )
+        finally:
+            resume.set()
+        response = pending.result(timeout=10)
+
+    assert response.status_code == 401, response.text
+    assert response.json()["error"]["code"] == "auth"
+    assert write_snapshot(env) == before
+
+
+def test_enqueue_holds_auth_locks_and_rolls_back_at_expiry(env):
+    before = write_snapshot(env)
+    accounts = env.app.state.accounts
+    with Session(env.engine) as db:
+        session_id = db.scalar(
+            select(AuthSession.id).where(
+                AuthSession.access_hash == accounts.digest(env.tokens["access_token"])
+            )
+        )
+    assert session_id is not None
+
+    def expire_during_write(_conn, _cursor, statement, *_rest):
+        if not statement.startswith("INSERT INTO ai_requests"):
+            return
+        if env.engine.dialect.name == "sqlite":
+            with closing(
+                sqlite3.connect(env.engine.url.database, timeout=0)
+            ) as contender:
+                with pytest.raises(sqlite3.OperationalError) as locked:
+                    contender.execute("BEGIN IMMEDIATE")
+                assert locked.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
+        else:
+            for model, key in ((User, env.user), (AuthSession, session_id)):
+                with Session(env.engine) as contender:
+                    with pytest.raises(OperationalError) as locked:
+                        contender.scalar(
+                            select(model.id)
+                            .where(model.id == key)
+                            .with_for_update(nowait=True)
+                        )
+                    assert locked.value.orig.sqlstate == "55P03"
+        env.now[0] += env.tokens["expires_in"]
+
+    event.listen(env.engine, "before_cursor_execute", expire_during_write)
+    try:
+        response = ai(env.client, env.tokens)
+    finally:
+        event.remove(env.engine, "before_cursor_execute", expire_during_write)
+    assert response.status_code == 401, response.text
+    assert response.json()["error"]["code"] == "auth"
+    assert write_snapshot(env) == before
 
 
 def test_status_joins_optional_result(env):
@@ -100,8 +254,25 @@ def test_status_joins_optional_result(env):
     assert "auth_sessions" in statements[0] and "JOIN ai_results" in statements[1]
 
 
-def test_persistent_success_budget_and_ack(env):
-    rid = submit(env)
+@pytest.mark.parametrize("kind", ["recipe", "recognition"])
+def test_persistent_success_budget_and_ack(env, kind):
+    body = payload()
+
+    def enqueue():
+        if kind == "recognition":
+            return recognize(env, body)
+        return ai(env.client, env.tokens, body["operation_id"])
+
+    first = enqueue()
+    assert first.status_code == 202
+    rid = first.json()["request_id"]
+    queued = write_snapshot(env)
+    replay = enqueue()
+    assert replay.status_code == 202 and replay.json()["request_id"] == rid
+    assert write_snapshot(env) == queued
+    with Session(env.engine) as db:
+        assert db.scalars(select(AIReservation.request_id)).all() == [rid]
+        assert db.scalars(select(CostLedger.event)).all() == ["reserve", "reserve"]
     assert status(env, rid).json()["state"] == "queued"
     assert status(env, rid, "/ack").status_code == 409
     fake = FakeProvider()
@@ -112,23 +283,26 @@ def test_persistent_success_budget_and_ack(env):
     result = status(env, rid).json()
     assert result["state"] == "succeeded"
     assert result["result"]["usage"]["total_tokens"] == 120
+    settled = write_snapshot(env)
+    replay = enqueue()
+    assert replay.status_code == 202 and replay.json()["request_id"] == rid
+    assert write_snapshot(env) == settled
     assert reservation(env, rid)[0] == "settled"
     assert reservation(env, rid)[2] == 140
     for _ in range(2):
         assert status(env, rid, "/ack").json()["acked"]
     assert status(env, rid, "/cancel").json()["state"] == "succeeded"
     assert not Worker(env.queue, fake).run_one()
+    assert fake.calls == 1
     with Session(env.engine) as db:
         assert db.get(AIPayload, rid) is None
         assert db.get(AIResult, rid).raw_response["usage"]["total_tokens"] == 120
-        assert (
-            db.scalar(
-                select(func.count())
-                .select_from(CostLedger)
-                .where(CostLedger.request_id == rid)
-            )
-            == 6
-        )
+        events = db.scalars(
+            select(CostLedger.event)
+            .where(CostLedger.request_id == rid)
+            .order_by(CostLedger.event)
+        ).all()
+        assert events == ["release", "release", "reserve", "reserve", "settle", "settle"]
         for b in db.scalars(select(BudgetAccount)):
             assert b.spent_amount == 140 and b.reserved_amount == 0
 

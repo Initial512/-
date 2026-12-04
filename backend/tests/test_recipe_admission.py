@@ -203,7 +203,7 @@ def test_recipe_admission_is_scoped_to_verified_account(env, monkeypatch):  # no
 def test_recipe_slot_released_after_unhandled_exception(env, monkeypatch):  # noqa: F811
     op = str(uuid4())
 
-    def fail_enqueue(*_args):
+    def fail_enqueue(*_args, **_kwargs):
         raise RuntimeError("synthetic enqueue exception")
 
     before = accounting(env.engine)

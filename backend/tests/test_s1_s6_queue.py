@@ -891,8 +891,7 @@ def test_real_mode_refusals_never_write_payload(paid, refusal):  # noqa: F811
 
 
 def test_precheck_never_replaces_locked_recheck(env, monkeypatch):  # noqa: F811
-    """A stop that lands after the lock-free precheck passed is still refused
-    under the control lock, and the written payload rolls back."""
+    """The final gate sees a stop applied after the precheck and rolls back the payload."""
     q = env.queue
     original = q._admit
     calls = []
@@ -901,7 +900,11 @@ def test_precheck_never_replaces_locked_recheck(env, monkeypatch):  # noqa: F811
         out = original(db, kind, user_id, recent, locked=locked)
         calls.append(locked)
         if not locked:
-            stop_dispatch(env.engine)  # separate committed transaction
+            if env.engine.dialect.name == "sqlite":
+                # The SQLite writer lock serializes other connections.
+                db.get(AIControl, "global").dispatch_enabled = False
+            else:
+                stop_dispatch(env.engine)
         return out
 
     monkeypatch.setattr(q, "_admit", admit)
@@ -915,16 +918,18 @@ def test_precheck_never_replaces_locked_recheck(env, monkeypatch):  # noqa: F811
 
 
 def test_precheck_budget_race_still_refused_under_lock(env, monkeypatch):  # noqa: F811
-    """Budget exhausted between precheck and lock: the FOR UPDATE re-read
-    (populate_existing) sees the new limit; no reservation is made."""
+    """The locked budget check sees the new limit and declines the reservation."""
     q = env.queue
     original = q._admit
 
     def admit(db, kind, user_id, recent, *, locked):
         out = original(db, kind, user_id, recent, locked=locked)
         if not locked:
-            with Session(env.engine) as other, other.begin():
-                other.get(BudgetAccount, "user:" + user_id).limit_amount = 1
+            if env.engine.dialect.name == "sqlite":
+                db.get(BudgetAccount, "user:" + user_id).limit_amount = 1
+            else:
+                with Session(env.engine) as other, other.begin():
+                    other.get(BudgetAccount, "user:" + user_id).limit_amount = 1
         return out
 
     monkeypatch.setattr(q, "_admit", admit)

@@ -1,15 +1,12 @@
 """Persistent single-dispatch queue and integer synthetic microcredit ledger.
 
-Every mutation locks the singleton control row, then request, then budgets
-(by id), then send-limit counters. API creation/deletion may first lock their
-user row. Workers and every control holder never take a user row lock
-explicitly, but a transaction that UPDATEs an ``ai_requests`` row it already
-wrote (cancel_row, finish/account, cancel) makes PostgreSQL's FK re-check take
-``FOR KEY SHARE`` on that request's user while control is held. So both user
-paths that later take control (creation, account deletion) lock the user row
-``FOR NO KEY UPDATE``: it does not conflict with KEY SHARE, but still conflicts
-with itself (same-user creations serialize; deletion excludes creation) and
-with login/refresh ``FOR UPDATE``.
+Queue paths that take the singleton control lock acquire it before locking an
+existing request, then budgets (by id), then send-limit counters.
+Authenticated API writes lock the user and then the session before any queue
+locks, matching logout, refresh and password changes. Account deletion also
+locks its user first. User paths that may take control use ``FOR NO KEY UPDATE``
+on the user. This serializes the user's writes and allows a control holder
+to take ``FOR KEY SHARE`` for a foreign key re-check on ``ai_requests``.
 Provider execution happens outside these transactions. No unknown request retries.
 
 Lock modes (S1): only the worker's short read-only gates (claim,
@@ -24,7 +21,7 @@ cancel, ack) and everything that may write the row or change occupying state
 keep ``FOR UPDATE`` (FIFO with writers). A SHARE holder must never upgrade in
 the same transaction; ``control`` refuses that.
 
-Large content (S6): enqueue runs a lock-free early-reject precheck of every
+Large content (S6): enqueue runs an early-reject precheck of every
 admission rule (original error order), then seals and writes the payload, all
 after the idempotency check and before the global control/budget locks, which
 re-check everything. Refusals caught by the precheck write nothing. Dispatch
@@ -55,7 +52,7 @@ from decimal import Decimal
 from uuid import uuid4
 from typing import NamedTuple
 from pydantic import ValidationError
-from sqlalchemy import and_, case, delete, func, or_, select, update
+from sqlalchemy import and_, case, delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 from app.auth import Fault
 from app.pg_notifications import QUEUE_READY, RECOGNITION_DONE, notify
@@ -63,6 +60,7 @@ from app.auth_schemas import CURRENT_AGREEMENTS
 from app.db import (
     AccountAgreement,
     AIRequest,
+    AuthSession,
     User,
     AIControl,
     ProviderPrice,
@@ -232,7 +230,7 @@ class Queue:
         if held == "share" and not share:
             # SHARE -> UPDATE upgrades between two readers deadlock; never mix.
             raise RuntimeError("ai_control SHARE lock cannot be upgraded")
-        # populate_existing: a lock-free precheck may already have loaded this
+        # populate_existing: the precheck may already have loaded this
         # row; the locked read must refresh it, never trust the earlier copy.
         query = (
             select(AIControl)
@@ -314,7 +312,35 @@ class Queue:
             "error_code": row.error_code,
         }
 
-    def enqueue(self, body, kind, user_id, key, image=None):
+    def _lock_write_session(self, db, user_id, session_id):
+        if session_id is not None and self.engine.dialect.name == "sqlite":
+            # SQLite needs its writer lock before the first auth read.
+            db.execute(text("BEGIN IMMEDIATE"))
+        user = db.scalar(
+            select(User).where(User.id == user_id).with_for_update(key_share=True)
+        )
+        if user is None or user.status != "active":
+            if session_id is not None:
+                raise Fault(401, "auth")
+            raise Fault(403, "account_inactive")
+        if session_id is None:
+            # Trusted queue callers supply the user id directly.
+            return None
+        session = db.scalar(
+            select(AuthSession)
+            .where(AuthSession.id == session_id, AuthSession.user_id == user_id)
+            .with_for_update(read=True)
+        )
+        if (
+            session is None
+            or session.revoked
+            or session.rotated
+            or session.access_expires <= self.now()
+        ):
+            raise Fault(401, "auth")
+        return session
+
+    def enqueue(self, body, kind, user_id, key, image=None, *, session_id=None):
         # ``image``: the recognition JPEG the API decoded and checked against
         # ``body.image.sha256``. The digest below still covers the JSON body.
         payload = body.model_dump(mode="json")
@@ -325,15 +351,7 @@ class Queue:
         version = prompt_version(kind)
         digest = request_fingerprint(kind, version, payload)
         with Session(self.engine) as db, db.begin():
-            # FOR NO KEY UPDATE: still serializes this user's creations and still
-            # conflicts with account deletion (also NO KEY UPDATE), but not with
-            # the FK re-check (FOR KEY SHARE on users) that a control holder's
-            # second UPDATE of an ai_requests row takes (T0 P1-2 deadlock).
-            user = db.scalar(
-                select(User).where(User.id == user_id).with_for_update(key_share=True)
-            )
-            if not user or user.status != "active":
-                raise Fault(403, "account_inactive")
+            session = self._lock_write_session(db, user_id, session_id)
             row = db.scalar(
                 select(AIRequest).where(
                     AIRequest.user_id == user_id,
@@ -367,7 +385,7 @@ class Queue:
                     AIRequest.created_at >= self.now() - 60,
                 )
             )
-            # T0 P1-1: lock-free early reject, in the original error order, so
+            # T0 P1-1: early reject in the original error order so
             # stopped dispatch / policy / send slots / price / rate / budget
             # refusals never write (and roll back) the large payload. It may
             # only refuse; everything is re-checked under the locks below.
@@ -427,6 +445,9 @@ class Queue:
             row.state = "queued"
             db.flush()
             result = self.view(db, row)
+            # Queue lock waits may outlast the access token.
+            if session is not None and session.access_expires <= self.now():
+                raise Fault(401, "auth")
         notify(self.engine, QUEUE_READY)
         return result
 
@@ -1471,9 +1492,10 @@ class Queue:
             for at, step in latest.items()
         )
 
-    def access(self, request_id, user_id, action=None):
+    def access(self, request_id, user_id, action=None, *, session_id=None):
         with Session(self.engine) as db:
-            # GET joins the optional result; ACK locks only its own request.
+            # GET joins the optional result. ACK skips the global queue lock.
+            session = None
             result = _UNSET
             if action is None:
                 found = db.execute(
@@ -1483,6 +1505,8 @@ class Queue:
                 ).one_or_none()
                 row, result = found if found is not None else (None, None)
             else:
+                if session_id is not None:
+                    session = self._lock_write_session(db, user_id, session_id)
                 query = (
                     select(AIRequest)
                     .where(AIRequest.id == request_id, AIRequest.user_id == user_id)
@@ -1521,6 +1545,8 @@ class Queue:
                 db.flush()
             result = self.view(db, row, result, cache_result=action is None)
             if action is not None:
+                if session is not None and session.access_expires <= self.now():
+                    raise Fault(401, "auth")
                 db.commit()
                 self._emit_billing_anomalies(db.info.pop("_billing_anomalies", []))
             return result
