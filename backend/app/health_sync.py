@@ -53,6 +53,38 @@ SNAPSHOTS_PER_USER = 4
 CURSOR_SNAPSHOT_PREFIX = "v2:"
 
 
+class MealPhotoRemovalRejected(Exception):
+    pass
+
+
+def removes_last_meal_photo(meal_id, before, after, base):
+    current = photo_manifest(before)
+    live = {
+        photo_id
+        for photo_id, photo in current.items()
+        if photo.get("status") != "deleted"
+    }
+    if not live:
+        return False
+    incoming = photo_manifest(after)
+    if any(
+        photo_id in incoming and incoming[photo_id].get("status") != "deleted"
+        for photo_id in live
+    ):
+        return False
+    # Legacy standalone photo-only deletes still preserve their existing semantics.
+    return bool(
+        photo_nutrition_deletions(incoming, meal_id)
+        or photo_nutrition_deletions(current, meal_id)
+    ) or (
+        base is not None
+        and sum(
+            photo.get("status") != "deleted" for photo in photo_manifest(base).values()
+        )
+        > 1
+    )
+
+
 def cursor_snapshot_id(snapshot_id: UUID) -> str:
     return CURSOR_SNAPSHOT_PREFIX + snapshot_id.hex
 
@@ -680,10 +712,9 @@ class HealthSync:
         operation_id,
         *,
         reconcile_photo_cache=False,
+        base_payload=None,
     ):
         revision = (record.revision if record else 0) + 1
-        head.cursor += 1
-        confirmed_order = head.cursor if entity_type == "nutrition_plan" else None
         clear = {} if deleted else payload
         if entity_type == "meal":
             if deleted:
@@ -704,6 +735,17 @@ class HealthSync:
                     ):
                         raise Fault(422, "invalid_params")
                     clear = normalized
+                if removes_last_meal_photo(entity_id, before, clear, base_payload):
+                    raise MealPhotoRemovalRejected("last_meal_photo")
+                if before.get("photo_removal_blocked") is True:
+                    requested = photo_nutrition_deletions(
+                        photo_manifest(clear), entity_id
+                    )
+                    if requested - photo_nutrition_deletions(
+                        photo_manifest(before), entity_id
+                    ):
+                        raise MealPhotoRemovalRejected("photo_attribution_unknown")
+                    clear = {**clear, "photo_removal_blocked": True}
                 clear = apply_photo_deletions(db, user_id, entity_id, before, clear)
                 enriched = preserve_central_meal_sources(entity_id, before, clear)
                 if (
@@ -712,6 +754,8 @@ class HealthSync:
                 ):
                     raise Fault(422, "invalid_params")
                 clear = enriched
+        head.cursor += 1
+        confirmed_order = head.cursor if entity_type == "nutrition_plan" else None
         version = HealthRecordVersion(
             user_id=user_id,
             entity_type=entity_type,
@@ -890,6 +934,14 @@ class HealthSync:
             )
             if deleted is not None:
                 merged[key] = deleted
+                if any(
+                    isinstance(photo, dict)
+                    and photo.get("status") == "deleted"
+                    and photo.get("meal_id") == deleted.get("meal_id")
+                    and photo.get("nutrition_deleted") is True
+                    for photo in (c, i)
+                ):
+                    merged[key] = {**deleted, "nutrition_deleted": True}
             elif photos and b is not MISSING and (c is MISSING or i is MISSING):
                 merged[key] = {**b, "status": "deleted"}
             else:
@@ -912,6 +964,13 @@ class HealthSync:
                 current.get(key, MISSING),
                 incoming.get(key, MISSING),
             )
+            if (
+                entity_type == "meal"
+                and key == "photo_removal_blocked"
+                and (c is True or i is True)
+            ):
+                merged[key] = True
+                continue
             value = merge_value(b, c, i)
             if value is CONFLICT:
                 if entity_type == "meal" and key in MEAL_ITEM_FIELDS:
@@ -939,7 +998,8 @@ class HealthSync:
                 db, user_id, operation, current_revision, head.generation, reason
             )
             if (
-                operation.entity_type == "meal"
+                reason not in {"last_meal_photo", "photo_attribution_unknown"}
+                and operation.entity_type == "meal"
                 and record
                 and not record.deleted
                 and not operation.deleted
@@ -1004,18 +1064,22 @@ class HealthSync:
                             and photo_id not in current_photos
                         ],
                     }
-                    version = self.append(
-                        db,
-                        head,
-                        user_id,
-                        "meal",
-                        operation.entity_id,
-                        record,
-                        False,
-                        reduced,
-                        record.schema_version,
-                        str(operation.operation_id),
-                    )
+                    try:
+                        version = self.append(
+                            db,
+                            head,
+                            user_id,
+                            "meal",
+                            operation.entity_id,
+                            record,
+                            False,
+                            reduced,
+                            record.schema_version,
+                            str(operation.operation_id),
+                            base_payload=base_payload,
+                        )
+                    except MealPhotoRemovalRejected:
+                        return "conflict", current_revision, None
                     return "conflict", version.revision, version
             return "conflict", current_revision, None
 
@@ -1052,6 +1116,7 @@ class HealthSync:
 
         payload = operation.payload
         deleted = operation.deleted
+        base_payload = None
         if operation.base_revision != current_revision:
             if operation.deleted:
                 payload = {}
@@ -1081,19 +1146,23 @@ class HealthSync:
                 )
                 if not ok or len(canonical(payload).encode()) > MAX_PAYLOAD_BYTES:
                     return conflict("incompatible_changes", base_payload)
-        version = self.append(
-            db,
-            head,
-            user_id,
-            operation.entity_type,
-            operation.entity_id,
-            record,
-            deleted,
-            payload,
-            operation.schema_version,
-            str(operation.operation_id),
-            reconcile_photo_cache=operation.base_revision == current_revision,
-        )
+        try:
+            version = self.append(
+                db,
+                head,
+                user_id,
+                operation.entity_type,
+                operation.entity_id,
+                record,
+                deleted,
+                payload,
+                operation.schema_version,
+                str(operation.operation_id),
+                reconcile_photo_cache=operation.base_revision == current_revision,
+                base_payload=base_payload,
+            )
+        except MealPhotoRemovalRejected as rejected:
+            return conflict(str(rejected))
         return "accepted", version.revision, version
 
     def push(self, who, body: SyncPush):

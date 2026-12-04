@@ -549,7 +549,7 @@ export interface JobSuccessInput {
 
 export type CommitOutcome = 'committed' | 'discarded';
 
-/** 晚到结果保护：任务必须仍为 processing 且餐食未被删除，否则丢弃 */
+/** 晚到结果保护：任务必须仍为 processing，且餐食与照片仍有效。 */
 export async function completeJob(rawDb: SqlDatabaseSource, i: JobSuccessInput): Promise<CommitOutcome> {
   const db = createDatabaseScope(rawDb);
   const recognition = parseFoodRecognition(i.resultJson);
@@ -559,12 +559,23 @@ export async function completeJob(rawDb: SqlDatabaseSource, i: JobSuccessInput):
   }
   let outcome: CommitOutcome = 'discarded';
   await db.transaction(async (txn) => {
-    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; meal_revision: number; prompt_version: string; idempotency_key: string; result_json: string | null; deleted_at: number | null; last_error_class: string | null }>(
-      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.prompt_version, j.idempotency_key, j.result_json, m.deleted_at, j.last_error_class
-       FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
-      [i.jobId],
+    const row = await txn.getFirstAsync<{
+      state: JobState; meal_id: string; meal_revision: number; photo_id: string; photo_status: string;
+      prompt_version: string; idempotency_key: string; result_json: string | null; deleted_at: number | null; last_error_class: string | null;
+    }>(
+      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.photo_id, p.status AS photo_status,
+        j.prompt_version, j.idempotency_key, j.result_json, m.deleted_at, j.last_error_class
+       FROM ai_jobs j JOIN meals m ON m.id=j.meal_id JOIN meal_photos p ON p.id=j.photo_id AND p.meal_id=j.meal_id
+       WHERE j.id=?`, [i.jobId],
     );
     if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
+    if (row.photo_status === 'deleted') {
+      // The request succeeded, but a concurrent deletion retired its photo.
+      await txn.runAsync("UPDATE job_request_attempts SET outcome='succeeded',finished_at=? WHERE job_id=? AND outcome='reserved'", [i.now, i.jobId]);
+      await txn.runAsync("UPDATE ai_jobs SET state='cancelled',locked_at=NULL,next_attempt_at=NULL,updated_at=? WHERE id=?", [i.now, i.jobId]);
+      await syncMealStatusFromJobs(txn, i.now, [row.meal_id]);
+      return;
+    }
     const isAppend = row.idempotency_key.startsWith(APPEND_PREFIX);
     const isReplace = row.idempotency_key.startsWith(REPLACE_PREFIX);
     const review = replaceReview(row.result_json);
@@ -573,11 +584,6 @@ export async function completeJob(rawDb: SqlDatabaseSource, i: JobSuccessInput):
       return;
     }
     const hasNutrition = !recognition.value.unreliable_image && recognition.value.food_items.length > 0;
-    let originPhotoId: string | null = null;
-    if (hasNutrition && !isAppend && !isReplace) {
-      const originJob = await txn.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [i.jobId]);
-      originPhotoId = originJob?.photo_id ?? null;
-    }
     const result = { ...jsonObject(row.result_json), ...jsonObject(i.resultJson) };
     if (isAppend && hasNutrition) result.append_review = { ...objectField(result.append_review), status: 'pending', baseRevision: row.meal_revision };
     if (isReplace) result.replace_review = review;
@@ -643,7 +649,7 @@ export async function completeJob(rawDb: SqlDatabaseSource, i: JobSuccessInput):
       await txn.runAsync(`UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND status!='deleted'`, [i.now, row.meal_id]);
       await insertActiveFoodRows(txn, recognition.value.food_items.map((food, index) => [`${i.jobId}:${index}`, row.meal_id, nextRevision, food.display_name,
         ...recognitionFoodValues(food, `deepseek:${i.model ?? 'vision'}`, row.prompt_version, recognition.value.uncertainty_notes),
-        i.now, originPhotoId, i.jobId, index, 1]));
+        i.now, row.photo_id, i.jobId, index, 1]));
     }
     await txn.runAsync(`UPDATE meals SET status = 'completed', revision = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
       [nextRevision, i.now, row.meal_id]);

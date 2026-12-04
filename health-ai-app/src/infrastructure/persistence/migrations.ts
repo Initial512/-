@@ -659,6 +659,15 @@ CREATE INDEX idx_sync_conflicts_unread ON sync_conflicts(notice_generation,id)
     sql: `ALTER TABLE meal_photos ADD COLUMN nutrition_deleted INTEGER NOT NULL DEFAULT 0
       CHECK (nutrition_deleted=0 OR (nutrition_deleted=1 AND status='deleted'));`,
   },
+  {
+    version: 25,
+    // NULL is a legacy restore for which sync never sent an attribution decision.
+    sql: `
+ALTER TABLE meals ADD COLUMN photo_removal_blocked INTEGER DEFAULT 0 CHECK (photo_removal_blocked IN (0,1));
+UPDATE meals SET photo_removal_blocked=NULL WHERE deleted_at IS NULL
+  AND id IN (SELECT meal_id FROM ai_jobs WHERE model='cloud_sync');
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

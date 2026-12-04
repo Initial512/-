@@ -357,14 +357,14 @@ export async function removeMealPhoto({ db, files, now }: Pick<Options, 'db' | '
     let path: string | undefined;
     await scopedDb.transaction(async tx => {
       const photo = await tx.getFirstAsync<Photo>(live + available + ' AND p.meal_id=? AND p.id=?', [mealId, photoId]);
-      const meal = await tx.getFirstAsync<{ revision: number; user_description: string | null }>(
-        "SELECT revision,user_description FROM meals WHERE id=? AND deleted_at IS NULL AND status!='cancelled'", [mealId]);
+      const meal = await tx.getFirstAsync<{ revision: number; user_description: string | null; photo_removal_blocked: number | null }>(
+        "SELECT revision,user_description,photo_removal_blocked FROM meals WHERE id=? AND deleted_at IS NULL AND status!='cancelled'", [mealId]);
       if (!photo || !meal) throw new MealPhotoRemovalError('照片正在使用或已删除，请返回查看最新状态。');
       const otherPhoto = await tx.getFirstAsync(`SELECT 1 FROM meal_photos p
         WHERE p.meal_id=? AND p.id!=? AND p.status!='deleted' AND ${officialPhoto('p')} LIMIT 1`, [mealId, photoId]);
       if (!otherPhoto) throw new MealPhotoRemovalError('这餐只剩一张照片。可到饮食页长按删除记录。');
 
-      await assertPhotoNutritionAttribution(tx, mealId, meal.revision, meal.user_description);
+      await assertPhotoNutritionAttribution(tx, mealId, meal.revision, meal.user_description, meal.photo_removal_blocked);
       const deletedAt = now();
       await retirePhotoNutrition(tx, mealId, meal.revision, photoId, deletedAt);
       await clearRemovedPhotoResult(tx, mealId, photoId);

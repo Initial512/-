@@ -1,16 +1,23 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { CloudSyncController, HEALTH_SYNC_CONSENT_VERSION } from '../src/application/cloudSync.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { createMealEditing } from '../src/application/mealEditing.ts';
 import { removeMealPhoto } from '../src/application/mealPhotoCloud.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { listMealPhotos } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
-import { applyRemoteRecord, initializeSyncState, serializeDirtyOutbox, serializeEntity } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { applyRemoteRecord, initializeSyncState, serializeDirtyOutbox, serializeEntity, withRemoteApplyGuard, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { authorizeJobs, setPhotoTaskDescription } from '../src/infrastructure/persistence/mealRepository.ts';
 import { recognizeLatestPhoto } from './helpers/explicitRecognition.ts';
 import { makeEnv, okCompletion, openNodeDb, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 const vegetables = '炒杂蔬';
+const recognition = JSON.parse(VALID_RECOGNITION);
+const vegetablesRecognition = JSON.stringify({
+  ...recognition, food_items: [{ ...recognition.food_items[0], display_name: vegetables, kcal: 80, protein_g: 8, fat_g: 4, carbs_g: 3 }],
+});
+
 async function twoPhotos(context: TestContext) {
   const env = await makeEnv();
   context.after(env.cleanup);
@@ -22,10 +29,7 @@ async function twoPhotos(context: TestContext) {
     ...input, clientOpId: 'first', sourceUri: await writeFakePhoto(env.srcDir, 'first.jpg'),
   });
   assert.equal((await recognizeLatestPhoto(env.deps, { targetJobId: jobId })).completed, 1);
-  const recognition = JSON.parse(VALID_RECOGNITION);
-  env.setResponder(async () => okCompletion(JSON.stringify({
-    ...recognition, food_items: [{ ...recognition.food_items[0], display_name: vegetables, kcal: 80, protein_g: 8, fat_g: 4, carbs_g: 3 }],
-  })));
+  env.setResponder(async () => okCompletion(vegetablesRecognition));
   env.clock.t++;
   const appended = await appendMealPhoto(env.deps, {
     ...input, mealId, clientOpId: 'second', sourceUri: await writeFakePhoto(env.srcDir, 'second.jpg', 3000),
@@ -136,4 +140,174 @@ test('photo tombstone and nutrition survive outbox transfer and a newer stale me
   assert.deepEqual(latest?.names, [vegetables]);
   assert.equal(latest?.nutrition?.kcal, 80);
   assert.deepEqual((await listMealPhotos(peer.db, mealId)).map(photo => photo.id), [remaining.id]);
+});
+
+for (const status of ['conflict', 'duplicate']) test(`last-photo rejection (${status}) restores the winning meal on the other SQLite device`, async context => {
+  const { deps, mealId, first, remaining } = await twoPhotos(context);
+  const peer = await openNodeDb(':memory:');
+  context.after(peer.close);
+  const peerDeps = { ...deps, db: peer.db };
+  const serverRecord = async (revision: number): Promise<SyncRecord> => ({
+    entity_type: 'meal', entity_id: mealId, revision, deleted: false,
+    payload: (await serializeEntity(deps.db, 'meal', mealId)).payload,
+  });
+  await initializeSyncState(peer.db, { ownerUserId: 'owner', datasetId: 'peer', deviceId: 'other-device' }, deps.now());
+  await peer.db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=? WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  const base = await serverRecord(1);
+  await peer.db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+    assert.equal(await applyRemoteRecord(tx, base, deps.now()), true);
+  }));
+  const editing = createMealEditing(peerDeps);
+  assert.equal((await editing.readRecordView(mealId)).meal?.nutrition?.kcal, 275);
+
+  await removeMealPhoto(deps, mealId, first.id);
+  const authoritative = await serverRecord(2);
+  await removeMealPhoto(peerDeps, mealId, remaining.id);
+  assert.equal((await editing.readRecordView(mealId)).meal?.nutrition?.kcal, 195);
+
+  const pushes: Record<string, unknown>[] = [];
+  const controller = new CloudSyncController({ db: peer.db, ownerUserId: 'owner', datasetId: 'peer', ownerCurrent: () => true,
+    now: deps.now, newId: randomUUID, deferAutomaticStart: true,
+    authorized: async (path, body) => {
+      const request = body as { operations: Record<string, unknown>[]; cursor: number };
+      if (path === '/v1/sync/pull') return { generation: 1, changes: [], next_cursor: request.cursor, has_more: false };
+      assert.equal(path, '/v1/sync/push');
+      pushes.push(...request.operations);
+      return { generation: 1, results: request.operations.map(op => ({
+        operation_id: op.operation_id, entity_type: 'meal', entity_id: mealId, status, revision: 2, record: authoritative,
+      })) };
+    },
+  });
+  try {
+    await controller.runNow();
+    assert.equal(pushes.length, 1);
+    assert.equal(pushes[0]!.base_revision, 1);
+    const result = await editing.readRecordView(mealId);
+    assert.equal(result.meal?.nutrition?.kcal, 80);
+    assert.deepEqual((await listMealPhotos(peer.db, mealId)).map(photo => photo.id), [remaining.id]);
+    assert.equal(await peer.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE entity_id=?', [mealId]), null);
+    const restored = await peer.db.getFirstAsync<{ nutrition_deleted: number; status: string }>(
+      'SELECT nutrition_deleted,status FROM meal_photos WHERE id=?', [remaining.id]);
+    assert.deepEqual({ ...restored }, { nutrition_deleted: 0, status: 'missing' });
+  } finally { await controller.close(); }
+});
+
+test('a delayed append result cannot write nutrition after a peer has deleted that photo', { timeout: 6000 }, async context => {
+  const env = await makeEnv();
+  context.after(env.cleanup);
+  env.enableAi();
+  const { deps } = env;
+  const { db, now } = deps;
+  await initializeSyncState(db, { ownerUserId: 'owner', datasetId: 'dataset', deviceId: 'device' }, now());
+  await db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=? WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  const input = { captureSource: 'library' as const, width: 10, height: 10 };
+  const { mealId, jobId, photoId } = await submitPhoto(deps, {
+    ...input, clientOpId: 'original', sourceUri: await writeFakePhoto(env.srcDir, 'original.jpg'),
+  });
+  assert.equal((await recognizeLatestPhoto(deps, { targetJobId: jobId })).completed, 1);
+  env.clock.t++;
+  const appended = await appendMealPhoto(deps, {
+    ...input, clientOpId: 'pending', mealId, sourceUri: await writeFakePhoto(env.srcDir, 'pending.jpg', 3000),
+  });
+  const addedPhoto = (await listMealPhotos(db, mealId)).find(photo => photo.id !== photoId)!;
+  const peer = await openNodeDb(':memory:');
+  context.after(peer.close);
+  const makeRecord = async (source: typeof db, revision: number): Promise<SyncRecord> => ({
+    entity_type: 'meal', entity_id: mealId, revision, deleted: false,
+    payload: (await serializeEntity(source, 'meal', mealId)).payload,
+  });
+  const saved = await makeRecord(db, 1);
+  await peer.db.transaction(async tx => { assert.equal(await applyRemoteRecord(tx, saved, now()), true); });
+
+  const requested = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  env.setResponder(async () => {
+    requested.resolve();
+    await release.promise;
+    return okCompletion(vegetablesRecognition);
+  });
+  const run = recognizeLatestPhoto(deps, { targetJobId: appended.jobId, acceptAppendFoods: true });
+  try {
+    await requested.promise;
+    assert.equal((await db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [appended.jobId]))?.state, 'processing');
+    await removeMealPhoto({ ...deps, db: peer.db }, mealId, addedPhoto.id);
+    const deleted = await makeRecord(peer.db, 2);
+    const controller = new CloudSyncController({ db, ownerUserId: 'owner', datasetId: 'dataset', ownerCurrent: () => true,
+      now, newId: randomUUID, deferAutomaticStart: true,
+      authorized: async (path, body) => {
+        const request = body as { operations: Record<string, unknown>[]; cursor: number };
+        if (path === '/v1/sync/pull') return { generation: 1, changes: [], next_cursor: request.cursor, has_more: false };
+        assert.equal(path, '/v1/sync/push');
+        return { generation: 1, results: request.operations.map(op => ({
+          operation_id: op.operation_id, entity_type: 'meal', entity_id: mealId, status: 'accepted', revision: 2, record: deleted,
+        })) };
+      },
+    });
+    try { await controller.runNow(); } finally { await controller.close(); }
+    assert.deepEqual((await listMealPhotos(db, mealId)).map(photo => photo.id), [photoId]);
+    const editing = createMealEditing(deps);
+    const before = await editing.readRecordView(mealId);
+    assert.equal(before.meal?.nutrition?.kcal, 195);
+
+    release.resolve();
+    const result = await run;
+    const after = await editing.readRecordView(mealId);
+    assert.equal(after.meal?.nutrition?.kcal, 195);
+    assert.deepEqual(after.meal?.names, ['米饭']);
+    assert.equal(after.record?.revision, before.record?.revision);
+    assert.equal(result.completed, 0);
+    assert.equal((await db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [appended.jobId]))?.state, 'cancelled');
+    assert.equal(await db.getFirstAsync('SELECT 1 FROM food_items WHERE meal_id=? AND source_photo_id=?', [mealId, addedPhoto.id]), null);
+  } finally {
+    release.resolve();
+    await run;
+  }
+});
+
+for (const oldSnapshot of [false, true]) test(`restoring a meal cannot bypass an unknown cross-photo note (legacy snapshot: ${oldSnapshot})`, async context => {
+  const { deps, mealId, first, remaining, appendJobId, read } = await twoPhotos(context);
+  const privateNote = '本机测试说明，内容不应上传';
+  await deps.db.runAsync(`UPDATE ai_jobs SET result_json=json_set(result_json,'$.carried_excluded_items',json(?)) WHERE id=?`,
+    [JSON.stringify([{ display_name: '照片说明', exclusion_reason: privateNote }]), appendJobId]);
+  const writes = (db: typeof deps.db) => db.getFirstAsync<{ n: number }>('SELECT total_changes() n');
+  const before = await writes(deps.db);
+  await assert.rejects(removeMealPhoto(deps, mealId, first.id), /carried_excluded_items/);
+  assert.deepEqual(await writes(deps.db), before);
+
+  await serializeDirtyOutbox(deps.db, deps.now());
+  const outbox = (await deps.db.getFirstAsync<{ payload_json: string }>('SELECT payload_json FROM sync_outbox WHERE entity_id=?', [mealId]))!;
+  const payload = JSON.parse(outbox.payload_json);
+  const restoredPayload = { ...payload };
+  if (oldSnapshot) delete restoredPayload.photo_removal_blocked;
+  const peer = await openNodeDb(':memory:');
+  context.after(peer.close);
+  const peerDeps = { ...deps, db: peer.db };
+  await initializeSyncState(peer.db, { ownerUserId: 'owner', datasetId: 'peer', deviceId: 'restore-device' }, deps.now());
+  await peer.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
+  const controller = new CloudSyncController({ db: peer.db, ownerUserId: 'owner', datasetId: 'peer', ownerCurrent: () => true,
+    now: deps.now, newId: randomUUID, deferAutomaticStart: true,
+    authorized: async (path, body) => {
+      if (path === '/v1/sync/consent') return {};
+      if (path === '/v1/sync/bootstrap') return {
+        snapshot_id: randomUUID(), generation: 1, cursor: 1, next_offset: null,
+        records: [{ entity_type: 'meal', entity_id: mealId, revision: 1, deleted: false, payload: restoredPayload }],
+      };
+      assert.equal(path, '/v1/sync/pull');
+      return { generation: 1, changes: [], next_cursor: (body as { cursor: number }).cursor, has_more: false };
+    },
+  });
+  try { await controller.runNow(); } finally { await controller.close(); }
+
+  const peerRead = () => createMealEditing(peerDeps).readRecordView(mealId);
+  const restored = await peerRead();
+  assert.equal(restored.meal?.nutrition?.kcal, 275);
+  const beforePeerAttempt = await writes(peer.db);
+  await assert.rejects(removeMealPhoto(peerDeps, mealId, first.id), oldSnapshot ? /云端旧记录/ : /归属不明/);
+  assert.deepEqual(await writes(peer.db), beforePeerAttempt);
+  assert.deepEqual((await listMealPhotos(peer.db, mealId)).map(photo => photo.id), [first.id, remaining.id]);
+  assert.deepEqual(await peerRead(), restored);
+  assert.equal((await read()).meal?.nutrition?.kcal, 275);
+  assert.equal(payload.photo_removal_blocked, true);
+  assert.doesNotMatch(outbox.payload_json, /carried_excluded_items|task_description|result_json/);
+  assert.equal(outbox.payload_json.includes(privateNote), false);
 });
