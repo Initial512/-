@@ -6,7 +6,7 @@ import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { replaceReview, validReplaceTarget, discardReplacement, applyReplacement } from './replacePhotoRepository.ts';
-import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
+import { deletedPhotoNutrition, officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { MEAL_STATUS_DRIFT, syncMealStatusFromJobs } from './mealStatusSync.ts';
 import { activeResultJson, foodCorrectionsJson, snapshotFoodsJson } from './sqlFragments.ts';
 import { clearMealTaskText } from './mealTaskPrivacy.ts';
@@ -850,7 +850,7 @@ const MEAL_LIST_SELECT = (includeFoodSources = false) => `SELECT m.id AS meal_id
 export async function listActiveMeals(db: SqlDatabaseSource, limit = 50): Promise<MealListRow[]> {
   return createDatabaseScope(db).getAllAsync<MealListRow>(
     `${MEAL_LIST_SELECT()}
-       JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND (latest.state!='cancelled' OR latest.id='cloud-sync-'||latest.meal_id) AND NOT ${retiredReplaceJob('latest')} ORDER BY (latest.id='cloud-sync-'||latest.meal_id),latest.created_at DESC,latest.id DESC LIMIT 1)
+       JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND (latest.state!='cancelled' OR latest.id='cloud-sync-'||latest.meal_id) AND NOT ${retiredReplaceJob('latest')} ORDER BY (${deletedPhotoNutrition('latest')}), (latest.id='cloud-sync-'||latest.meal_id),latest.created_at DESC,latest.id DESC LIMIT 1)
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL
       ORDER BY m.captured_at_utc DESC
@@ -867,7 +867,7 @@ export async function findMealRecord(db: SqlDatabaseSource, mealId: string, jobI
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL AND m.id = ? AND NOT ${retiredReplaceJob('j')}
         ${jobId ? 'AND j.id=?' : "AND (j.state!='cancelled' OR j.id='cloud-sync-'||m.id)"}
-      ORDER BY (j.id='cloud-sync-'||m.id), j.created_at DESC, j.id DESC
+      ORDER BY (${deletedPhotoNutrition('j')}), (j.id='cloud-sync-'||m.id), j.created_at DESC, j.id DESC
       LIMIT 1`,
     jobId ? [mealId, jobId] : [mealId],
   );

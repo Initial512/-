@@ -1641,7 +1641,7 @@ test('已有 v21 库升级后保留业务数据及历史冲突，历史日志保
     const controller = new CloudSyncController({ ...identity, db: opened.db, ownerCurrent: () => true,
       newId: () => 'unused', authorized: async () => { throw new Error('unexpected request'); } });
     try {
-      assert.equal(await migrate(opened.db), 23);
+      assert.equal(await migrate(opened.db), 24);
       assert.equal((await controller.getStatus()).conflictNotice, undefined);
       assert.equal((await opened.db.getFirstAsync<{ weight_kg: number }>('SELECT weight_kg FROM weight_entries'))?.weight_kg, 70);
       const prior = await opened.db.getAllAsync<{ resolved_at: number | null }>('SELECT resolved_at FROM sync_conflicts ORDER BY id');

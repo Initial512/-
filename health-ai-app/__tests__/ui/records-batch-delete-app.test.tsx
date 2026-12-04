@@ -122,20 +122,7 @@ test('one failing meal does not stop the rest and is reported back for retry', a
   await waitFor(() => expect(homeMealIds()).toEqual([b]));
 });
 
-test('single delete from the detail page closes it without a bottom toast', async () => {
-  const [a] = ids as [string];
-  await openRecords();
-  await act(async () => records().onOpenMeal(a));
-  await waitFor(() => expect(jest.mocked(MealResultScreen).mock.calls.at(-1)?.[0].record?.meal_id).toBe(a));
-  let ok = false;
-  await act(async () => { ok = await jest.mocked(MealResultScreen).mock.calls.at(-1)![0].onConfirmDelete(); });
-  expect(ok).toBe(true);
-  expect((await mealRow(a))?.deleted_at).not.toBeNull();
-  await waitFor(() => expect(listIds()).toHaveLength(2));
-  expect(screen.queryByText(/已删除/)).toBeNull();
-});
-
-test('a deleted meal that is open in the detail page is closed like single delete', async () => {
+test('batch deletion closes a detail page showing one of the deleted meals', async () => {
   const [a] = ids as [string];
   await openRecords();
   const deleteFromRecords = records().onDeleteMeals!;

@@ -1,6 +1,6 @@
 import { scaleNutrients, type StoredFoodCorrection } from '../../domain/meals/manualNutrition.ts';
 import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
-import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
+import { deletedPhotoNutrition, officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { activeResultJson, foodCorrectionsJson } from './sqlFragments.ts';
 import { aggregateDashboard, addNutrients, validNutrients, zeroNutrients,
   type DashboardData, type DashboardMeal, type Nutrients, type NutritionTarget,
@@ -23,7 +23,7 @@ interface FoodRow {
 }
 
 const latestJobState = `(SELECT j.state FROM ai_jobs j WHERE j.meal_id=m.id AND j.state!='cancelled'
-  AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC,j.id LIMIT 1)`;
+  AND NOT ${retiredReplaceJob('j')} AND NOT ${deletedPhotoNutrition('j')} ORDER BY j.created_at DESC,j.id LIMIT 1)`;
 
 export function readDashboardJobStates(db: SqlDatabaseSource, date: string) {
   return createDatabaseScope(db).getAllAsync<{ id: string; status: string; jobState: string | null }>(

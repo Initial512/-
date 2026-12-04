@@ -653,6 +653,12 @@ CREATE INDEX idx_sync_conflicts_unread ON sync_conflicts(notice_generation,id)
     // A retained local JPEG can differ from the server's version of its photo ID.
     sql: `ALTER TABLE meal_photos ADD COLUMN remote_photo_json TEXT;`,
   },
+  {
+    version: 24,
+    // Older clients could delete a photo while keeping its recorded nutrition.
+    sql: `ALTER TABLE meal_photos ADD COLUMN nutrition_deleted INTEGER NOT NULL DEFAULT 0
+      CHECK (nutrition_deleted=0 OR (nutrition_deleted=1 AND status='deleted'));`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

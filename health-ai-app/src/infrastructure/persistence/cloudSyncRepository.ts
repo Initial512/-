@@ -6,6 +6,8 @@ import { CHANGED_INITIAL_MANIFEST_V2, INITIAL_MANIFEST_V2, INVALID_OPERATION_ID,
 import { readDashboardTarget } from './dashboardRepository.ts';
 import { PlanningError, readCurrentPlanning } from './healthRepository.ts';
 import { officialPhoto } from './jobFilters.ts';
+import { retirePhotoNutrition } from './mealPhotoRemovalRepository.ts';
+import { syncMealStatusFromJobs } from './mealStatusSync.ts';
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor, type SqlValue } from './sqlDatabase.ts';
 import { snapshotFoodsJson } from './sqlFragments.ts';
 
@@ -93,6 +95,7 @@ function mealPayload(meal: Row | null, photos: Row[], foods: Row[], corrections:
         id: photo.id, meal_id: photo.meal_id, sha256: descriptor.sha256, byte_size: descriptor.byte_size,
         width: descriptor.width, height: descriptor.height, capture_source: descriptor.capture_source,
         status: photo.status === 'deleted' ? 'deleted' : descriptor.status, created_at: descriptor.created_at,
+        ...(photo.nutrition_deleted === 1 ? { nutrition_deleted: true } : {}),
       };
     }),
     foods: foods.map(food => ({
@@ -451,7 +454,8 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
   await tx.runAsync('DELETE FROM food_items WHERE meal_id=?', [id]);
   const localPhotos = await tx.getAllAsync<Row>('SELECT * FROM meal_photos WHERE meal_id=?', [id]);
   const localById = new Map(localPhotos.map(photo => [String(photo.id), photo]));
-  const photos = rows(payload.photos);
+  const removedNutrition = new Set(localPhotos.filter(photo => photo.nutrition_deleted === 1).map(photo => String(photo.id)));
+  const photos: Record<string, unknown>[] = rows(payload.photos);
   const replacedPhotoJobs = new Set<string>();
   for (const value of photos) {
     const photoId = requiredString(value.id, 'photo.id');
@@ -459,7 +463,14 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     const local = localById.get(photoId);
     const remoteStatus = requiredString(value.status, 'photo.status');
     const sha = requiredString(value.sha256, 'photo.sha256');
-    if (local?.status === 'deleted' && !restoring) continue;
+    const deleteNutrition = remoteStatus === 'deleted' && value.nutrition_deleted === true;
+    if (deleteNutrition) removedNutrition.add(photoId);
+    if (local?.status === 'deleted' && (!restoring || local.nutrition_deleted === 1)) {
+      if (deleteNutrition && local.nutrition_deleted !== 1) {
+        await tx.runAsync('UPDATE meal_photos SET nutrition_deleted=1 WHERE id=? AND meal_id=?', [photoId, id]);
+      }
+      continue;
+    }
     if (local && syncedPhotoDescriptor(local).sha256 !== sha) {
       // A photo ID can survive a JPEG change. Existing tasks still describe the old bytes.
       const jobs = await tx.getAllAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=? AND photo_id=?', [id, photoId]);
@@ -491,11 +502,12 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     }
     const nextStatus = remoteStatus === 'deleted' ? 'deleted' : 'missing';
     const path = typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.jpg`;
-    await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sha256=excluded.sha256,byte_size=excluded.byte_size,width=excluded.width,
-      height=excluded.height,capture_source=excluded.capture_source,status=excluded.status,created_at=excluded.created_at,remote_photo_json=NULL`,
+    await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at,nutrition_deleted)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sha256=excluded.sha256,byte_size=excluded.byte_size,width=excluded.width,
+      height=excluded.height,capture_source=excluded.capture_source,status=excluded.status,created_at=excluded.created_at,
+      remote_photo_json=NULL,nutrition_deleted=excluded.nutrition_deleted`,
     [photoId, id, path, descriptor.sha256, descriptor.byte_size, descriptor.width, descriptor.height,
-      descriptor.capture_source, nextStatus, descriptor.created_at]);
+      descriptor.capture_source, nextStatus, descriptor.created_at, deleteNutrition ? 1 : 0]);
     if (restoring && nextStatus === 'missing') {
       await tx.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
     }
@@ -574,6 +586,9 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
       optionalString(correction.portion_note) ?? '', requiredNumber(correction.created_at, 'correction.created_at'),
       correction.estimate == null ? null : json(correction.estimate), optionalNumber(correction.intake_ratio) ?? 1, optionalNumber(correction.linked_revision)]);
   }
+  // A stale or conflicted snapshot can still contain foods from a photo already removed.
+  for (const photoId of removedNutrition) await retirePhotoNutrition(tx, id, revision, photoId, now);
+  if (removedNutrition.size) await syncMealStatusFromJobs(tx, now, [id]);
 }
 
 async function applyDeleted(tx: SqlExecutor, entityType: SyncEntityType, id: string, now: number): Promise<void> {

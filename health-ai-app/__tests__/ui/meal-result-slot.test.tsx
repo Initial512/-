@@ -49,7 +49,7 @@ function props(overrides: Partial<ComponentProps<typeof MealResultScreen>> = {})
   return { meal, record: null, presentation: 'result', refreshingError: false, hasKey: true, pauseReason: null,
     running: false, photoUri: 'file:///test.jpg', photoCount: 1, consentMatches: true,
     onBack: jest.fn(), onComplete: jest.fn(async () => {}), onRetry: jest.fn(async () => {}), onRetake: jest.fn(),
-    onAiKey: jest.fn(), onConfirmDelete: jest.fn(async () => true), onCorrect: jest.fn(async () => {}), ...overrides };
+    onAiKey: jest.fn(), onCorrect: jest.fn(async () => {}), ...overrides };
 }
 test.each(['result', 'detail'] as const)('%s lays out the large calorie value separately from its prefix', async presentation => {
   const p = props({ presentation, meal: { ...meal, nutrition: { ...meal.nutrition!, kcal: 360 } } });
@@ -326,7 +326,7 @@ test('pending append starts directly without a fee dialog', async () => {
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
 
-test.each([1, 2])('detail menu has only date, type and photo deletion with %s photos', async photoCount => {
+test.each([1, 2])('detail menu offers photo deletion only when there is more than one photo (%s)', async photoCount => {
   const photos = Array.from({ length: photoCount }, (_, index) => ({ id: `photo-${index + 1}`, uri: `file:///photo-${index + 1}.jpg`, available: true }));
   const onConfirmDeletePhoto = jest.fn(async (_id: string) => {});
   const p = props({ presentation: 'detail', record, photos, photoCount, edit: editProps(), onAppend: jest.fn(), onConfirmDeletePhoto });
@@ -336,13 +336,15 @@ test.each([1, 2])('detail menu has only date, type and photo deletion with %s ph
   }
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
   const buttons = within(screen.getByTestId('sheet-scroll-content')).getAllByRole('button');
-  expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(['修改日期', '修改餐次', '删除当前照片']);
-  await fireEvent.press(screen.getByRole('button', { name: '删除当前照片' }));
-  expect(await screen.findByText('删除这张餐食照片？')).toBeTruthy();
-  expect(onConfirmDeletePhoto).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: /^删除$/ }));
-  expect(onConfirmDeletePhoto).toHaveBeenCalledWith(`photo-${photoCount}`);
-  expect(p.onConfirmDelete).not.toHaveBeenCalled();
+  expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(
+    photoCount > 1 ? ['修改日期', '修改餐次', '删除当前照片'] : ['修改日期', '修改餐次']);
+  if (photoCount > 1) {
+    await fireEvent.press(screen.getByRole('button', { name: '删除当前照片' }));
+    expect(await screen.findByText('删除这张餐食照片？')).toBeTruthy();
+    expect(onConfirmDeletePhoto).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: /^删除$/ }));
+    expect(onConfirmDeletePhoto).toHaveBeenCalledWith('photo-2');
+  }
   expect(p.onRetake).not.toHaveBeenCalled();
 });
 
@@ -502,21 +504,15 @@ test('correction chip displays a cleaned name but keeps the original editable hi
   await waitFor(() => expect(onCorrect).toHaveBeenCalledWith(raw, record.photo_id, expect.any(Object)));
 });
 
-test('result menu offers retry and whole-record deletion only', async () => {
+test('result menu keeps retry without any deletion action', async () => {
   const onConfirmDeletePhoto = jest.fn(async (_id: string) => {});
   const p = props({ presentation: 'result', record, onAppend: jest.fn(), edit: editProps(), onConfirmDeletePhoto });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: '删除这条记录' })).toBeTruthy());
-  const buttons = within(screen.getByTestId('sheet-scroll-content')).getAllByRole('button');
-  expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(['重新识别', '删除这条记录']);
-  await fireEvent.press(screen.getByRole('button', { name: '删除这条记录' }));
-  expect(await screen.findByRole('header', { name: '删除这条饮食记录？' })).toBeTruthy();
-  expect(screen.queryAllByText(/识别结果和食物明细会一起删除|删除后不能撤销|仍可能执行并收费/)).toHaveLength(0);
-  expect(screen.getByRole('button', { name: '删除' })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: '保留' }));
-  expect(screen.queryByRole('header', { name: '删除这条饮食记录？' })).toBeNull();
-  expect(p.onConfirmDelete).not.toHaveBeenCalled();
+  const menu = within(await screen.findByTestId('sheet-scroll-content'));
+  expect(menu.getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['重新识别']);
+  await fireEvent.press(menu.getByRole('button', { name: '重新识别' }));
+  await waitFor(() => expect(p.onRetry).toHaveBeenCalledTimes(1));
   expect(onConfirmDeletePhoto).not.toHaveBeenCalled();
 });
 

@@ -30,6 +30,7 @@ from app.meal_photos import (
     apply_photo_deletions,
     install_photo_routes,
     photo_manifest,
+    photo_nutrition_deletions,
     purge_photos,
 )
 from app.sync_schemas import (
@@ -962,19 +963,45 @@ class HealthSync:
                     deleted_ids.update(
                         photo_manifest(base_payload).keys() - incoming.keys()
                     )
-                if any(
+                current_photos = photo_manifest(current)
+                nutrition_deleted = photo_nutrition_deletions(
+                    incoming, operation.entity_id
+                )
+                new_nutrition_deletions = nutrition_deleted - photo_nutrition_deletions(
+                    current_photos, operation.entity_id
+                )
+                if new_nutrition_deletions or any(
                     photo_id in deleted_ids and item.get("status") != "deleted"
-                    for photo_id, item in photo_manifest(current).items()
+                    for photo_id, item in current_photos.items()
                 ):
+                    def reduce_photo(item):
+                        if not isinstance(item, dict) or not isinstance(
+                            photo_id := item.get("id"), str
+                        ):
+                            return item
+                        if photo_id in nutrition_deleted:
+                            return {
+                                **item,
+                                "status": "deleted",
+                                "nutrition_deleted": True,
+                            }
+                        if photo_id in deleted_ids:
+                            return {**item, "status": "deleted"}
+                        return item
+
+                    items = current.get("photos")
                     reduced = {
                         **current,
-                        "photos": [
-                            {**item, "status": "deleted"}
-                            if isinstance(item, dict)
-                            and isinstance(item.get("id"), str)
-                            and item["id"] in deleted_ids
-                            else item
-                            for item in current["photos"]
+                        "photos": (
+                            [reduce_photo(item) for item in items]
+                            if isinstance(items, list)
+                            else []
+                        )
+                        + [
+                            incoming[photo_id]
+                            for photo_id in incoming
+                            if photo_id in new_nutrition_deletions
+                            and photo_id not in current_photos
                         ],
                     }
                     version = self.append(

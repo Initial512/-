@@ -953,6 +953,85 @@ def test_photo_deletion_survives_unrelated_meal_conflict(sync):  # noqa: F811
     assert call(sync, "download", {**body, "offset": 0}).status_code == 404
 
 
+def test_photo_nutrition_deletion_survives_conflict_and_stale_write(sync):  # noqa: F811
+    assert consent(sync).status_code == 200
+    meal_id, removed_id, other_id = (str(uuid4()) for _ in range(3))
+    first, second, historical = (str(uuid4()) for _ in range(3))
+    photos = [
+        {"id": photo_id, "meal_id": meal_id, "status": "local_saved"}
+        for photo_id in (removed_id, other_id)
+    ]
+    foods = [
+        {
+            "id": food_id,
+            "meal_id": meal_id,
+            "meal_revision": revision,
+            "source_photo_id": photo_id,
+            "status": status,
+            "kcal_est": kcal,
+        }
+        for food_id, revision, photo_id, status, kcal in (
+            (first, 2, removed_id, "active", 195),
+            (second, 2, other_id, "active", 80),
+            (historical, 1, removed_id, "deleted", 195),
+        )
+    ]
+    corrections = [
+        {
+            "id": str(uuid4()),
+            "meal_id": meal_id,
+            "food_id": food_id,
+            "linked_revision": 2,
+        }
+        for food_id in (historical, second, None)
+    ]
+    initial = {
+        "meal": {"id": meal_id, "revision": 2, "meal_type": "早餐"},
+        "photos": photos,
+        "foods": foods,
+        "corrections": corrections,
+    }
+
+    def write(revision, payload):
+        return push(sync, operation("meal", meal_id, revision, payload)).json()[
+            "results"
+        ][0]
+
+    assert write(0, initial)["status"] == "accepted"
+    newer = {**initial, "meal": {**initial["meal"], "meal_type": "午餐"}}
+    assert write(1, newer)["status"] == "accepted"
+    deletion = {
+        **initial,
+        "meal": {**initial["meal"], "meal_type": "晚餐"},
+        "photos": [
+            {**photos[0], "status": "deleted", "nutrition_deleted": True},
+            photos[1],
+        ],
+        "foods": [{**foods[0], "status": "deleted"}, *foods[1:]],
+        "corrections": corrections[1:],
+    }
+    conflict = write(1, deletion)
+    assert conflict["status"] == "conflict"
+    assert conflict["record"]["payload"]["meal"]["meal_type"] == "午餐"
+
+    def assert_removed(payload):
+        assert payload["photos"] == deletion["photos"]
+        assert (
+            sum(
+                food["kcal_est"]
+                for food in payload["foods"]
+                if food["status"] == "active"
+            )
+            == 80
+        )
+        assert payload["corrections"] == corrections[1:]
+
+    assert_removed(conflict["record"]["payload"])
+    # An older client can write the stale foods and omit the new photo flag.
+    assert write(conflict["record"]["revision"], newer)["status"] == "accepted"
+    assert_removed(pull(sync).json()["changes"][-1]["payload"])
+
+
 def test_final_chunk_retry_publishes_once(sync):  # noqa: F811
     data = jpeg(large=True)
     body, _, _ = fixture_photo(sync, data)

@@ -24,3 +24,9 @@ export function retiredReplaceJob(alias: string): string {
 export function officialPhoto(alias: string): string {
   return `NOT EXISTS (SELECT 1 FROM ai_jobs replacement WHERE replacement.photo_id=${alias}.id AND ${retiredReplaceJob('replacement')})`;
 }
+
+/** Jobs for a photo removed together with its nutrition are historical. */
+export function deletedPhotoNutrition(jobAlias: string): string {
+  return `EXISTS (SELECT 1 FROM meal_photos p
+    WHERE p.id=${jobAlias}.photo_id AND p.meal_id=${jobAlias}.meal_id AND p.nutrition_deleted=1)`;
+}

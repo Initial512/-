@@ -298,10 +298,74 @@ def photo_manifest(payload):
     }
 
 
+def photo_nutrition_deletions(manifest, meal_id):
+    return {
+        photo_id
+        for photo_id, photo in manifest.items()
+        if photo.get("meal_id") == meal_id
+        and photo.get("status") == "deleted"
+        and photo.get("nutrition_deleted") is True
+    }
+
+
+def retire_deleted_photo_nutrition(payload, meal_id, photo_ids):
+    meal = payload.get("meal")
+    foods = payload.get("foods")
+    if (
+        not isinstance(meal, dict)
+        or meal.get("id") != meal_id
+        or not isinstance(foods, list)
+    ):
+        return payload
+    revision = meal.get("revision")
+    if type(revision) is not int:
+        return payload
+    owned_foods = {
+        food["id"]: food.get("meal_revision")
+        for food in foods
+        if isinstance(food, dict)
+        and isinstance(food.get("id"), str)
+        and food.get("meal_id") == meal_id
+        and isinstance(food.get("source_photo_id"), str)
+        and food["source_photo_id"] in photo_ids
+    }
+    payload = {
+        **payload,
+        "foods": [
+            {**food, "status": "deleted"}
+            if isinstance(food, dict)
+            and food.get("meal_id") == meal_id
+            and isinstance(food.get("id"), str)
+            and owned_foods.get(food["id"]) == revision
+            else food
+            for food in foods
+        ],
+    }
+    if isinstance(corrections := payload.get("corrections"), list):
+        payload["corrections"] = [
+            correction
+            for correction in corrections
+            if not (
+                isinstance(correction, dict)
+                and correction.get("meal_id") == meal_id
+                and isinstance(food_id := correction.get("food_id"), str)
+                and food_id in owned_foods
+                and (
+                    correction.get("linked_revision") == revision
+                    or owned_foods[food_id] == revision
+                )
+            )
+        ]
+    return payload
+
+
 def apply_photo_deletions(db, user_id, meal_id, before, after):
     previous, current = photo_manifest(before), photo_manifest(after)
     if not previous and not current:
         return after
+    nutrition_deleted = photo_nutrition_deletions(
+        previous, meal_id
+    ) | photo_nutrition_deletions(current, meal_id)
     tombstones = {
         row.photo_id: row
         for row in db.scalars(
@@ -315,6 +379,7 @@ def apply_photo_deletions(db, user_id, meal_id, before, after):
         for photo_id, item in current.items()
         if item.get("status") == "deleted"
     }
+    deleted_ids.update(nutrition_deleted)
     if deleted_ids:
         upload_manifest_cache(db.bind).discard_user(user_id, meal_id)
     for photo_id in deleted_ids:
@@ -347,10 +412,17 @@ def apply_photo_deletions(db, user_id, meal_id, before, after):
         )
         items = after.get("photos", [])
         items = items if isinstance(items, list) else []
+
+        def deleted_descriptor(item):
+            descriptor = {**item, "status": "deleted"}
+            if item["id"] in nutrition_deleted:
+                descriptor["nutrition_deleted"] = True
+            return descriptor
+
         after = {
             **after,
             "photos": [
-                {**item, "status": "deleted"}
+                deleted_descriptor(item)
                 if isinstance(item, dict)
                 and isinstance(item.get("id"), str)
                 and item["id"] in deleted_ids
@@ -358,12 +430,16 @@ def apply_photo_deletions(db, user_id, meal_id, before, after):
                 for item in items
             ]
             + [
-                {**previous[photo_id], "status": "deleted"}
+                deleted_descriptor(previous[photo_id])
                 for photo_id in previous
                 if photo_id in deleted_ids and photo_id not in current
             ],
         }
-    return after
+    return (
+        retire_deleted_photo_nutrition(after, meal_id, nutrition_deleted)
+        if nutrition_deleted
+        else after
+    )
 
 
 def install_photo_routes(router, sync, principal):

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
 import { openNodeDb, makeEnv, makeTempDir, writeFakePhoto, VALID_RECOGNITION, okCompletion } from './helpers/nodeAdapters.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
+import { removeMealPhoto } from '../src/application/mealPhotoCloud.ts';
 import { authorizeJobs, findMealRecord } from '../src/infrastructure/persistence/mealRepository.ts';
 import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { listMealPhotos } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
@@ -101,6 +102,32 @@ test('F-05 pre-v6 record without provenance fails before creating a paid job or 
       assert.equal((await listMealPhotos(upgraded.db, 'legacy-v5')).length, beforePhotos.length);
       assert.equal((await upgraded.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) n FROM ai_jobs WHERE meal_id='legacy-v5'"))?.n, 0);
       assert.equal((await upgraded.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) n FROM food_items WHERE meal_id='legacy-v5' AND status='active'"))?.n, 1);
+    } finally { upgraded.close(); }
+  } finally { env.cleanup(); temp.cleanup(); }
+});
+
+test('legacy SQLite food without a photo source blocks deletion before any write', async () => {
+  const env = await makeEnv();
+  const temp = makeTempDir('photo-removal-v5-');
+  try {
+    const path = join(temp.dir, 'health_data.sqlite');
+    seedV5(path);
+    const raw = new DatabaseSync(path);
+    try {
+      raw.exec(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,capture_source,status,created_at)
+        VALUES('photo-v5-second','legacy-v5','photos/legacy-v5-second.jpg',printf('%064d',1),256,'library','missing',1)`);
+    } finally { raw.close(); }
+    const upgraded = await openMigrated(temp.dir);
+    try {
+      const deps = { ...env.deps, db: upgraded.db };
+      const original = 'photos/legacy-v5.jpg';
+      await deps.files.copyIn(await writeFakePhoto(env.srcDir, 'v5.jpg', 256), original);
+      const writes = () => upgraded.db.getFirstAsync<{ n: number }>('SELECT total_changes() n');
+      const before = await writes();
+      await assert.rejects(removeMealPhoto(deps, 'legacy-v5', 'photo-v5'), /food_items\.source_photo_id/);
+      assert.deepEqual(await writes(), before);
+      assert.equal((await listMealPhotos(upgraded.db, 'legacy-v5')).length, 2);
+      assert.ok(await deps.files.exists(original));
     } finally { upgraded.close(); }
   } finally { env.cleanup(); temp.cleanup(); }
 });

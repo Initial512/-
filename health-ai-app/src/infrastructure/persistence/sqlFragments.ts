@@ -1,5 +1,6 @@
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
 import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
+import { deletedPhotoNutrition } from './jobFilters.ts';
 /**
  * 列表 / 详情 / 首页共用的取数片段。抽成函数只为消除三份手抄 SQL 的分叉；
  * 保持共用的结果选择规则；查询计划调整见下方说明。
@@ -30,6 +31,7 @@ export function activeResultJson(mealAlias: string): string {
                 THEN json_remove(old.result_json,'$.raw_response')
               ELSE old.result_json END
               FROM ai_jobs old WHERE old.meal_id=${mealAlias}.id AND CASE WHEN old.state='completed' THEN 1 ELSE 0 END AND old.result_json IS NOT NULL
+              AND NOT ${deletedPhotoNutrition('old')}
               AND (old.idempotency_key NOT LIKE '${REPLACE_PREFIX}%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.replace_review.status')='accepted')
               AND (old.idempotency_key NOT LIKE '${APPEND_PREFIX}%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.append_review.status')='accepted')
               ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=old.meal_id AND f.meal_revision=(SELECT rm.revision FROM meals rm WHERE rm.id=old.meal_id) AND f.status='active')
