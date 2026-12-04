@@ -126,19 +126,19 @@ def test_wait_yields_connection_and_replies_when_worker_commits(operation_env):
 
 def test_operation_wait_leaves_same_egress_body_slot_available(monkeypatch, request):
     monkeypatch.setenv("PEER_BODY_CONCURRENCY", "1")
-    env = request.getfixturevalue("env")
-    client = env.client
-    auth = headers(env.tokens)
+    queue_env = request.getfixturevalue("env")
+    client = queue_env.client
+    auth = headers(queue_env.tokens)
     pending_read = Event()
 
     def observe(_conn, _cursor, statement, *_rest):
         if "ai_requests.operation_id = " in statement:
             pending_read.set()
 
-    event.listen(env.engine, "after_cursor_execute", observe)
+    event.listen(queue_env.engine, "after_cursor_execute", observe)
     try:
         with client, ThreadPoolExecutor(max_workers=1) as thread:
-            accepted, body = post_recognition(client, env.tokens)
+            accepted, body = post_recognition(client, queue_env.tokens)
             assert accepted.status_code == 202
             path = "/v1/ai/operations/" + body["operation_id"]
             waiting = thread.submit(client.get, path + "?wait_ms=5000", headers=auth)
@@ -146,17 +146,17 @@ def test_operation_wait_leaves_same_egress_body_slot_available(monkeypatch, requ
             assert client.get("/health/live").status_code == 200
             assert client.get("/health/ready").status_code == 200
             assert client.get("/v1/me", headers=auth).status_code == 200
-            another, _ = post_recognition(client, env.tokens)
+            another, _ = post_recognition(client, queue_env.tokens)
             assert another.status_code == 202
             assert not waiting.done()
-            worker = Worker(env.queue, FakeProvider())
+            worker = Worker(queue_env.queue, FakeProvider())
             assert worker.run_one() and worker.run_one()
             result = waiting.result(timeout=1)
             assert result.status_code == 200
             assert result.json()["state"] == "succeeded"
             assert result.json()["request_id"] == accepted.json()["request_id"]
     finally:
-        event.remove(env.engine, "after_cursor_execute", observe)
+        event.remove(queue_env.engine, "after_cursor_execute", observe)
 
 
 @pytest.mark.parametrize(
@@ -169,8 +169,8 @@ def test_bodyless_gets_stay_available_during_same_egress_upload(
     monkeypatch, request, get_headers, initial_empty
 ):
     monkeypatch.setenv("PEER_BODY_CONCURRENCY", "1")
-    env = request.getfixturevalue("env")
-    accepted, original = post_recognition(env.client, env.tokens)
+    queue_env = request.getfixturevalue("env")
+    accepted, original = post_recognition(queue_env.client, queue_env.tokens)
     assert accepted.status_code == 202
     operation = "/v1/ai/operations/" + original["operation_id"]
     request_id = accepted.json()["request_id"]
@@ -196,11 +196,11 @@ def test_bodyless_gets_stay_available_during_same_egress_upload(
             checking_end.set()
             await release.wait()
 
-        transport = httpx.ASGITransport(app=env.app, client=("192.0.2.8", 50000))
+        transport = httpx.ASGITransport(app=queue_env.app, client=("192.0.2.8", 50000))
         async with httpx.AsyncClient(
             transport=transport,
             base_url="http://testserver",
-            headers=headers(env.tokens),
+            headers=headers(queue_env.tokens),
         ) as client:
             upload_request = client.build_request(
                 "POST",
