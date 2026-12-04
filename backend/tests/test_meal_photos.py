@@ -986,6 +986,7 @@ def test_photo_nutrition_deletion_survives_conflict_and_stale_write(sync):  # no
         for food_id in (historical, second, None)
     ]
     initial = {
+        "photo_removal_blocked": False,
         "meal": {"id": meal_id, "revision": 2, "meal_type": "早餐"},
         "photos": photos,
         "foods": foods,
@@ -1039,6 +1040,7 @@ def two_photo_meal():
         for _ in range(2)
     ]
     return {
+        "photo_removal_blocked": False,
         "meal": {"id": meal_id, "revision": 1, "meal_type": "早餐"},
         "photos": photos,
         "foods": [
@@ -1086,6 +1088,52 @@ def active_meal_kcal(payload):
     return sum(
         food["kcal_est"] for food in payload["foods"] if food["status"] == "active"
     )
+
+
+@pytest.mark.parametrize("stale_base", [False, True])
+def test_add_then_remove_in_one_sync_keeps_the_new_photo(sync, stale_base):  # noqa: F811
+    assert consent(sync).status_code == 200
+    initial = two_photo_meal()
+    meal_id = initial["meal"]["id"]
+    added_photo, added_food = initial["photos"][1], initial["foods"][1]
+    initial = {**initial, "photos": initial["photos"][:1], "foods": initial["foods"][:1]}
+    assert push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0]["status"] == "accepted"
+    if stale_base:
+        current = {**initial, "meal": {**initial["meal"], "meal_type": "午餐"}}
+        assert push(sync, operation("meal", meal_id, 1, current)).json()["results"][0]["status"] == "accepted"
+    replacement = {
+        **initial,
+        "photos": [
+            {**initial["photos"][0], "status": "deleted", "nutrition_deleted": True},
+            added_photo,
+        ],
+        "foods": [{**initial["foods"][0], "status": "deleted"}, added_food],
+    }
+    result = push(sync, operation("meal", meal_id, 1, replacement)).json()["results"][0]
+    assert result["status"] == "accepted"
+    assert result["record"]["payload"]["photos"] == replacement["photos"]
+    assert active_meal_kcal(result["record"]["payload"]) == 80
+
+
+@pytest.mark.parametrize("conflicting_edits", [False, True])
+def test_retired_replacement_candidate_does_not_count_as_the_last_photo(sync, conflicting_edits):  # noqa: F811
+    assert consent(sync).status_code == 200
+    assert consent(sync, device="device-b").status_code == 200
+    initial = two_photo_meal()
+    meal_id = initial["meal"]["id"]
+    initial["photos"].append({
+        "id": str(uuid4()), "meal_id": meal_id, "status": "local_saved", "official": False,
+    })
+    first = remove_photo_from_payload(initial, 0, meal_type="午餐" if conflicting_edits else None)
+    last = remove_photo_from_payload(initial, 1, meal_type="晚餐" if conflicting_edits else None)
+    assert push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0]["status"] == "accepted"
+    saved = push(sync, operation("meal", meal_id, 1, first)).json()["results"][0]
+    assert saved["status"] == "accepted"
+    rejected = push(sync, operation("meal", meal_id, 1, last), device="device-b").json()["results"][0]
+    assert rejected["status"] == "conflict"
+    assert rejected["record"] == saved["record"]
+    assert rejected["record"]["payload"]["photos"][1]["status"] == "local_saved"
+    assert active_meal_kcal(rejected["record"]["payload"]) == 80
 
 
 @pytest.mark.parametrize("conflicting_edits", [False, True])
@@ -1157,6 +1205,46 @@ def test_legacy_photo_only_write_cannot_erase_merged_nutrition_removal(
     ] == [(True, 80), (True, 80)]
     assert final["photos"] == merged["photos"]
     assert final["meal"]["meal_type"] == "午餐"
+
+
+@pytest.mark.parametrize("legacy_cloud", [False, True])
+@pytest.mark.parametrize("conflicting_edits", [False, True])
+def test_stale_photo_removal_stops_on_unknown_cloud_attribution(
+    sync, legacy_cloud, conflicting_edits  # noqa: F811
+):
+    assert consent(sync).status_code == 200
+    initial = two_photo_meal()
+    initial.pop("photo_removal_blocked")
+    initial["meal"]["user_description"] = "旧版整餐说明"
+    if not legacy_cloud:
+        initial["photo_removal_blocked"] = True
+    meal_id = initial["meal"]["id"]
+    assert push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0]["status"] == "accepted"
+    edited = {**initial, "meal": {**initial["meal"], "meal_type": "午餐"}}
+    current = push(sync, operation("meal", meal_id, 1, edited)).json()["results"][0]
+    assert current["status"] == "accepted"
+    if not legacy_cloud:
+        assert current["record"]["payload"]["photo_removal_blocked"] is True
+
+    stale = remove_photo_from_payload(
+        initial, 0, meal_type="晚餐" if conflicting_edits else None
+    )
+    stale.pop("photo_removal_blocked", None)
+    rejected = push(sync, operation("meal", meal_id, 1, stale)).json()["results"][0]
+    assert rejected["status"] == "conflict"
+    assert rejected["record"] == current["record"]
+    payload = rejected["record"]["payload"]
+    assert [photo["status"] for photo in payload["photos"]] == ["local_saved", "local_saved"]
+    assert payload["foods"] == current["record"]["payload"]["foods"]
+    assert active_meal_kcal(payload) == 275
+
+    retry = {
+        **stale,
+        "meal": {**stale["meal"], "meal_type": "午餐"},
+    }
+    rejected_again = push(sync, operation("meal", meal_id, 2, retry)).json()["results"][0]
+    assert rejected_again["status"] == "conflict"
+    assert rejected_again["record"] == current["record"]
 
 
 def test_meal_photo_attribution_guard_survives_legacy_writeback(sync):  # noqa: F811

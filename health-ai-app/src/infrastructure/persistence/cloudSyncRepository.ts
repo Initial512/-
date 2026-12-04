@@ -99,6 +99,7 @@ function mealPayload(
         id: photo.id, meal_id: photo.meal_id, sha256: descriptor.sha256, byte_size: descriptor.byte_size,
         width: descriptor.width, height: descriptor.height, capture_source: descriptor.capture_source,
         status: photo.status === 'deleted' ? 'deleted' : descriptor.status, created_at: descriptor.created_at,
+        ...(photo.official === 0 ? { official: false } : {}),
         ...(photo.nutrition_deleted === 1 ? { nutrition_deleted: true } : {}),
       };
     }),
@@ -134,7 +135,8 @@ export async function serializeEntity(tx: SqlExecutor, entityType: SyncEntityTyp
     const meal = await tx.getFirstAsync<Row>('SELECT * FROM meals WHERE id=?', [entityId]);
     if (!meal || meal.deleted_at !== null) return { deleted: true, payload: { schema_version: 1 } };
     const [photos, foods, corrections, sources, attributionIssues] = await Promise.all([
-      tx.getAllAsync<Row>('SELECT * FROM meal_photos WHERE meal_id=? ORDER BY created_at,id', [entityId]),
+      tx.getAllAsync<Row>(`SELECT p.*,CASE WHEN ${officialPhoto('p')} THEN 1 ELSE 0 END AS official
+        FROM meal_photos p WHERE meal_id=? ORDER BY created_at,id`, [entityId]),
       tx.getAllAsync<Row>('SELECT * FROM food_items WHERE meal_id=? ORDER BY meal_revision,id', [entityId]),
       tx.getAllAsync<Row>('SELECT * FROM meal_food_corrections WHERE meal_id=? ORDER BY created_at,id', [entityId]),
       tx.getAllAsync<Row>(`SELECT ${MEAL_SOURCE_COLUMNS} FROM ai_jobs
@@ -232,7 +234,8 @@ async function serializeMealChunk(tx: SqlExecutor, chunk: DirtyOutboxRow[]): Pro
   const marks = ids.map(() => '?').join(',');
   const [meals, photoRows, foodRows, correctionRows, sourceRows, attributionIssues] = await Promise.all([
     tx.getAllAsync<Row>(`SELECT * FROM meals WHERE id IN (${marks})`, ids),
-    tx.getAllAsync<Row>(`SELECT * FROM meal_photos WHERE meal_id IN (${marks}) ORDER BY meal_id,created_at,id`, ids),
+    tx.getAllAsync<Row>(`SELECT p.*,CASE WHEN ${officialPhoto('p')} THEN 1 ELSE 0 END AS official
+      FROM meal_photos p WHERE meal_id IN (${marks}) ORDER BY meal_id,created_at,id`, ids),
     tx.getAllAsync<Row>(`SELECT * FROM food_items WHERE meal_id IN (${marks}) ORDER BY meal_id,meal_revision,id`, ids),
     tx.getAllAsync<Row>(`SELECT * FROM meal_food_corrections WHERE meal_id IN (${marks}) ORDER BY meal_id,created_at,id`, ids),
     tx.getAllAsync<Row>(`SELECT ${MEAL_SOURCE_COLUMNS} FROM ai_jobs
@@ -510,15 +513,17 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
       }
       continue;
     }
-    const nextStatus = remoteStatus === 'deleted' ? 'deleted' : 'missing';
     const path = typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.jpg`;
+    const retainedFiles = restoreRejectedPhoto && await tx.getFirstAsync(
+      'SELECT 1 FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
+    const nextStatus = remoteStatus === 'deleted' ? 'deleted' : retainedFiles ? 'local_saved' : 'missing';
     await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at,nutrition_deleted)
       VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sha256=excluded.sha256,byte_size=excluded.byte_size,width=excluded.width,
       height=excluded.height,capture_source=excluded.capture_source,status=excluded.status,created_at=excluded.created_at,
       remote_photo_json=NULL,nutrition_deleted=excluded.nutrition_deleted`,
     [photoId, id, path, descriptor.sha256, descriptor.byte_size, descriptor.width, descriptor.height,
       descriptor.capture_source, nextStatus, descriptor.created_at, deleteNutrition ? 1 : 0]);
-    if ((restoring || restoreRejectedPhoto) && nextStatus === 'missing') {
+    if ((restoring || restoreRejectedPhoto) && nextStatus !== 'deleted') {
       await tx.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
     }
   }

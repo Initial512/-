@@ -63,6 +63,47 @@ test('v1..v13 均追加升级且重复迁移不复制触发器或数据', async 
     }
   } finally { tmp.cleanup(); }
 });
+test('v24→v25 保留本机餐食、旧云端归属缺省和已有待同步操作', async () => {
+  const tmp = makeTempDir('sync-photo-attribution-v24-');
+  const path = join(tmp.dir, 'legacy.sqlite');
+  try {
+    const raw = new DatabaseSync(path);
+    raw.exec('PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at INTEGER NOT NULL)');
+    for (const migration of MIGRATIONS.filter(item => item.version <= 24)) {
+      raw.exec('BEGIN IMMEDIATE'); raw.exec(migration.sql);
+      raw.prepare('INSERT INTO schema_migrations VALUES(?,1)').run(migration.version); raw.exec('COMMIT');
+    }
+    raw.exec(`INSERT INTO sync_state(id,owner_user_id,dataset_id,device_id,applying_remote,updated_at)
+      VALUES(1,'owner-a','dataset-a','device-a',1,1);
+      INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,status,revision,created_at,updated_at)
+      VALUES('local-meal','local-op',1,480,'2026-01-01','completed',1,1,1),
+        ('cloud-meal','cloud-op',1,480,'2026-01-01','completed',1,1,1);
+      INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,capture_source,status,created_at)
+      VALUES('local-photo','local-meal','photos/local.jpg',printf('%064d',0),1,'camera','local_saved',1),
+        ('cloud-photo','cloud-meal','photos/cloud.jpg',printf('%064d',0),1,'camera','local_saved',1);
+      INSERT INTO ai_jobs(id,idempotency_key,kind,meal_id,photo_id,state,model,prompt_version,created_at,updated_at)
+      VALUES('local-job','local-job','recognize_photo','local-meal','local-photo','completed',NULL,'test',1,1),
+        ('cloud-job','cloud-job','recognize_photo','cloud-meal','cloud-photo','completed','cloud_sync','test',1,1);
+      INSERT INTO sync_outbox(operation_id,entity_type,entity_id,payload_json,state,attempts,created_at,updated_at)
+      VALUES('01234567-1234-4321-8123-890123456789','meal','local-meal','{"kept":true}','pending',2,1,1);
+      UPDATE sync_state SET applying_remote=0 WHERE id=1;`);
+    const pendingBefore = raw.prepare('SELECT * FROM sync_outbox').all();
+    raw.close();
+
+    const opened = await openNodeDb(path);
+    try {
+      assert.equal((await opened.db.getFirstAsync<{ v: number }>('SELECT MAX(version) v FROM schema_migrations'))?.v, 25);
+      assert.deepEqual((await opened.db.getAllAsync<{ id: string; photo_removal_blocked: number | null }>(
+        'SELECT id,photo_removal_blocked FROM meals ORDER BY id')).map(row => ({ ...row })), [
+        { id: 'cloud-meal', photo_removal_blocked: null }, { id: 'local-meal', photo_removal_blocked: 0 },
+      ]);
+      assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_outbox'), pendingBefore);
+      assert.equal(await migrateAgain(opened.db), 25);
+      assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_outbox'), pendingBefore);
+    } finally { opened.close(); }
+  } finally { tmp.cleanup(); }
+});
+
 async function migrateAgain(db: Parameters<typeof serializeDirtyOutbox>[0]) {
   const { migrate } = await import('../src/infrastructure/persistence/migrations.ts');
   return migrate(db);

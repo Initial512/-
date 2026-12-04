@@ -58,19 +58,15 @@ class MealPhotoRemovalRejected(Exception):
 
 
 def removes_last_meal_photo(meal_id, before, after, base):
+    def official(photo):
+        return photo.get("status") != "deleted" and photo.get("official") is not False
+
     current = photo_manifest(before)
-    live = {
-        photo_id
-        for photo_id, photo in current.items()
-        if photo.get("status") != "deleted"
-    }
-    if not live:
+    if not any(official(photo) for photo in current.values()):
         return False
     incoming = photo_manifest(after)
-    if any(
-        photo_id in incoming and incoming[photo_id].get("status") != "deleted"
-        for photo_id in live
-    ):
+    # Judge the final merged snapshot, including a photo added by this operation.
+    if any(official(photo) for photo in incoming.values()):
         return False
     # Legacy standalone photo-only deletes still preserve their existing semantics.
     return bool(
@@ -78,10 +74,7 @@ def removes_last_meal_photo(meal_id, before, after, base):
         or photo_nutrition_deletions(current, meal_id)
     ) or (
         base is not None
-        and sum(
-            photo.get("status") != "deleted" for photo in photo_manifest(base).values()
-        )
-        > 1
+        and sum(official(photo) for photo in photo_manifest(base).values()) > 1
     )
 
 
@@ -737,7 +730,13 @@ class HealthSync:
                     clear = normalized
                 if removes_last_meal_photo(entity_id, before, clear, base_payload):
                     raise MealPhotoRemovalRejected("last_meal_photo")
-                if before.get("photo_removal_blocked") is True:
+                blocked = before.get("photo_removal_blocked")
+                incoming_block = clear.get("photo_removal_blocked")
+                if record is not None and (
+                    blocked is True
+                    or incoming_block is True
+                    or (blocked is None and incoming_block is not False)
+                ):
                     requested = photo_nutrition_deletions(
                         photo_manifest(clear), entity_id
                     )
@@ -745,7 +744,8 @@ class HealthSync:
                         photo_manifest(before), entity_id
                     ):
                         raise MealPhotoRemovalRejected("photo_attribution_unknown")
-                    clear = {**clear, "photo_removal_blocked": True}
+                    if blocked is True:
+                        clear = {**clear, "photo_removal_blocked": True}
                 clear = apply_photo_deletions(db, user_id, entity_id, before, clear)
                 enriched = preserve_central_meal_sources(entity_id, before, clear)
                 if (

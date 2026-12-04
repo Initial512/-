@@ -19,7 +19,7 @@ test('批量删除：引用照片只扫一次，部分失败不影响其余，�
     let scans = 0;
     const getAllAsync = env.deps.db.getAllAsync.bind(env.deps.db);
     const db = { ...env.deps.db, getAllAsync: <T>(sql: string, params?: SqlValue[]) => {
-      if (/SELECT relative_path FROM meal_photos WHERE status != 'deleted'/.test(sql)) scans += 1;
+      if (/SELECT relative_path FROM meal_photos p WHERE p.status != 'deleted'/.test(sql)) scans += 1;
       return getAllAsync<T>(sql, params);
     } };
     const result = await deleteMeals({ ...env.deps, db }, [ids[0]!, ids[1]!, ids[2]!]);

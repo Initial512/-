@@ -15,6 +15,7 @@ import { listMealPhotos } from '../src/infrastructure/persistence/appendPhotoRep
 import { pendingReplace } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
+import { serializeEntity } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { VALID_RECOGNITION, makeEnv, okCompletion, startupRecovery, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 /** 已移除的「换这张」在旧版本写下的数据形状：候选照片 + replace_photo:v1: 任务（无 mode），可能已获授权。 */
@@ -84,6 +85,16 @@ test('legacy pending replace job no longer blocks append, correction or retake o
     await runPendingJobs(env.deps);
     const added = await appendMealPhoto(env.deps, { ...input, sourceUri: await writeFakePhoto(env.srcDir, 'add.jpg'), mealId, clientOpId: 'append-after-upgrade' });
     assert.equal(added.created, true);
+  } finally { env.cleanup(); }
+});
+
+test('legacy replacement candidate is explicitly non-official in the sync snapshot', async () => {
+  const { env, mealId, original } = await setupLegacy('completed');
+  try {
+    const { payload } = await serializeEntity(env.deps.db, 'meal', mealId);
+    const photos = payload.photos as Record<string, unknown>[];
+    assert.equal(photos.find(photo => photo.id === original.photo_id)?.official, undefined);
+    assert.equal(photos.find(photo => photo.id === 'legacy-photo')?.official, false);
   } finally { env.cleanup(); }
 });
 

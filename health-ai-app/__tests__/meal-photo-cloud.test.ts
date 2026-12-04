@@ -298,7 +298,8 @@ test('备份确认迟到时，本机的单张照片删除不会被撤销', async
     finish();
     await work;
     assert.equal(await deps.db.getFirstAsync('SELECT 1 FROM meal_photo_backup WHERE photo_id=?', [saved.photo.id]), null);
-    assert.equal(await deps.files.exists(saved.photo.relative_path), false);
+    assert.equal(await deps.files.exists(saved.photo.relative_path), true);
+    assert.equal(await deps.files.exists(thumbRelativePath(saved.photo.relative_path)), true);
     assert.ok(await deps.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE entity_id=?', [saved.mealId]));
   } finally { await cloud.close(); env.cleanup(); }
 });

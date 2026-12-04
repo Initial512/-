@@ -133,10 +133,15 @@ export class MealPhotoCloud {
     const { files, now } = this.options;
     const db = this.cycleDb;
     this.assertOwner();
-    const deletions = await db.getAllAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photo_file_deletions LIMIT 25');
+    const deletions = await db.getAllAsync<{ relative_path: string }>(`SELECT d.relative_path FROM meal_photo_file_deletions d
+      WHERE NOT EXISTS (SELECT 1 FROM meal_photos p JOIN sync_outbox o ON o.entity_type='meal' AND o.entity_id=p.meal_id
+        WHERE p.relative_path=d.relative_path AND p.status='deleted' AND p.nutrition_deleted=1 AND o.state='pending') LIMIT 25`);
     if (deletions.length) await withPhotoScan(async () => {
       this.assertOwner();
       for (const { relative_path: path } of deletions) {
+        const pending = await db.getFirstAsync(`SELECT 1 FROM meal_photos p JOIN sync_outbox o ON o.entity_type='meal' AND o.entity_id=p.meal_id
+          WHERE p.relative_path=? AND p.status='deleted' AND p.nutrition_deleted=1 AND o.state='pending'`, [path]);
+        if (pending) continue;
         const referenced = await db.getFirstAsync("SELECT 1 FROM meal_photos WHERE relative_path=? AND status!='deleted'", [path]);
         if (!referenced) {
           const result = await removePhotoFilesWithResult(files, path);
@@ -355,6 +360,7 @@ export async function removeMealPhoto({ db, files, now }: Pick<Options, 'db' | '
   assertEditingAvailable();
   await withPhotoScan(async () => {
     let path: string | undefined;
+    let awaitSyncResult = false;
     await scopedDb.transaction(async tx => {
       const photo = await tx.getFirstAsync<Photo>(live + available + ' AND p.meal_id=? AND p.id=?', [mealId, photoId]);
       const meal = await tx.getFirstAsync<{ revision: number; user_description: string | null; photo_removal_blocked: number | null }>(
@@ -371,8 +377,11 @@ export async function removeMealPhoto({ db, files, now }: Pick<Options, 'db' | '
       await tx.runAsync("UPDATE meal_photos SET status='deleted',nutrition_deleted=1 WHERE meal_id=? AND id=?", [mealId, photoId]);
       await syncMealStatusFromJobs(tx, deletedAt, [mealId]);
       path = photo.relative_path;
+      awaitSyncResult = !!await tx.getFirstAsync(`SELECT 1 FROM sync_outbox
+        WHERE entity_type='meal' AND entity_id=? AND state='pending'`, [mealId]);
     });
-    if (path) {
+    // A rejected photo deletion must be able to restore the only local bytes.
+    if (path && !awaitSyncResult) {
       const result = await removePhotoFilesWithResult(files, path);
       if (result.main !== 'failed' && result.thumbnail !== 'failed') {
         await scopedDb.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
