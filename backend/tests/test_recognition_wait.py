@@ -162,8 +162,11 @@ def test_operation_wait_leaves_same_egress_body_slot_available(monkeypatch, requ
 @pytest.mark.parametrize(
     "get_headers", [{}, {"Content-Length": "0"}], ids=["implicit", "zero-length"]
 )
+@pytest.mark.parametrize(
+    "initial_empty", [False, True], ids=["first-event", "after-empty"]
+)
 def test_bodyless_gets_stay_available_during_same_egress_upload(
-    monkeypatch, request, get_headers
+    monkeypatch, request, get_headers, initial_empty
 ):
     monkeypatch.setenv("PEER_BODY_CONCURRENCY", "1")
     env = request.getfixturevalue("env")
@@ -176,13 +179,22 @@ def test_bodyless_gets_stay_available_during_same_egress_upload(
 
     async def run():
         reading = asyncio.Event()
+        checking_end = asyncio.Event()
         release = asyncio.Event()
 
         async def stream():
-            yield raw[:1]
+            if initial_empty:
+                yield b""
             reading.set()
             await release.wait()
+            yield raw[:1]
             yield raw[1:]
+
+        async def pending_end():
+            if initial_empty:
+                yield b""
+            checking_end.set()
+            await release.wait()
 
         transport = httpx.ASGITransport(app=env.app, client=("192.0.2.8", 50000))
         async with httpx.AsyncClient(
@@ -190,25 +202,34 @@ def test_bodyless_gets_stay_available_during_same_egress_upload(
             base_url="http://testserver",
             headers=headers(env.tokens),
         ) as client:
-            upload = asyncio.create_task(
-                client.post(
-                    "/v1/ai/recognitions",
-                    content=stream(),
-                    headers={
-                        "Content-Type": "application/json",
-                        "Idempotency-Key": body["operation_id"],
-                    },
-                )
+            upload_request = client.build_request(
+                "POST",
+                "/v1/ai/recognitions",
+                content=stream(),
+                headers={
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": body["operation_id"],
+                },
             )
+            # Withhold input for a stream whose length is absent from the ASGI scope.
+            del upload_request.headers["Transfer-Encoding"]
+            upload = asyncio.create_task(client.send(upload_request))
             try:
                 await asyncio.wait_for(reading.wait(), 2)
                 limited = await client.post(
                     "/v1/sync/pull",
                     json={"device_id": "body-limit-test", "cursor": 0, "limit": 1},
                 )
-                assert limited.status_code == 429
-                assert limited.headers["Retry-After"] == "5"
-                assert limited.json()["error"]["code"] == "rate_limited"
+                pending = client.build_request(
+                    "GET", operation, content=pending_end(), headers=get_headers
+                )
+                pending.headers.pop("Transfer-Encoding", None)
+                blocked = await asyncio.wait_for(client.send(pending), 1)
+                assert checking_end.is_set()
+                for rejected in (limited, blocked):
+                    assert rejected.status_code == 429
+                    assert rejected.headers["Retry-After"] == "5"
+                    assert rejected.json()["error"]["code"] == "rate_limited"
 
                 for path in (operation, "/health/live", "/health/ready", "/v1/me"):
                     response = await client.get(path, headers=get_headers)

@@ -151,13 +151,19 @@ class RequestLimits:
                     raise rejected_body
             try:
                 # Buffered events can be delivered without yielding to the loop.
-                if loop.time() >= deadline:
+                now = loop.time()
+                if now >= deadline:
                     raise TimeoutError
-                async with asyncio.timeout_at(deadline):
+                # At capacity, only buffered events can confirm an empty body.
+                async with asyncio.timeout_at(deadline if peer_admitted else now):
                     message = await receive()
             except TimeoutError:
+                rejected_body = (
+                    BodyRejected(408, "request_timeout")
+                    if peer_admitted
+                    else BodyRejected(429, "rate_limited")
+                )
                 release_peer()
-                rejected_body = BodyRejected(408, "request_timeout")
                 raise rejected_body from None
             except BaseException:
                 release_peer()
