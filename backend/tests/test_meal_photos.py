@@ -1115,6 +1115,43 @@ def test_add_then_remove_in_one_sync_keeps_the_new_photo(sync, stale_base):  # n
     assert active_meal_kcal(result["record"]["payload"]) == 80
 
 
+@pytest.mark.parametrize("merged", [False, True])
+def test_photo_nutrition_delete_success_merge_and_replay(sync, merged):  # noqa: F811
+    assert consent(sync).status_code == 200
+    initial = two_photo_meal()
+    meal_id = initial["meal"]["id"]
+    removed_id = initial["photos"][0]["id"]
+    remaining_id = initial["photos"][1]["id"]
+    created = push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0]
+    assert created["status"] == "accepted"
+    if merged:
+        competing = {**initial, "meal": {**initial["meal"], "meal_type": "午餐"}}
+        assert push(sync, operation("meal", meal_id, 1, competing)).json()["results"][0]["status"] == "accepted"
+
+    deletion = remove_photo_from_payload(initial, 0)
+    sent = operation("meal", meal_id, 1, deletion)
+    confirmed = push(sync, sent).json()["results"][0]
+    replayed = push(sync, sent).json()["results"][0]
+    assert confirmed["status"] == "accepted"
+    assert replayed["status"] == "duplicate"
+    assert replayed["record"] == confirmed["record"]
+    for result in (confirmed, replayed):
+        assert result["operation_id"] == sent["operation_id"]
+        assert result["entity_id"] == meal_id
+        payload = result["record"]["payload"]
+        target = next(photo for photo in payload["photos"] if photo["id"] == removed_id)
+        assert target["meal_id"] == meal_id
+        assert target["status"] == "deleted"
+        assert target["nutrition_deleted"] is True
+        assert next(photo for photo in payload["photos"] if photo["id"] == remaining_id)["status"] == "local_saved"
+        assert active_meal_kcal(payload) == 80
+        assert next(food for food in payload["foods"] if food["source_photo_id"] == removed_id)["status"] == "deleted"
+        if merged:
+            assert payload["meal"]["meal_type"] == "午餐"
+        else:
+            assert payload == deletion
+
+
 @pytest.mark.parametrize("conflict_fallback", [False, True])
 def test_last_official_photo_rejection_preserves_backup_and_bytes(sync, conflict_fallback):  # noqa: F811
     assert consent(sync).status_code == 200

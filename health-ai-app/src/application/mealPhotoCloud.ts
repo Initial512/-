@@ -45,6 +45,7 @@ const available = `AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=p.mea
 export class MealPhotoCloud {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private flight: Promise<void> | undefined;
+  private rerun = false;
   private closed = false;
   private readonly active = new Set<string>();
   private readonly downloads = new Map<string, Promise<boolean>>();
@@ -104,7 +105,11 @@ export class MealPhotoCloud {
   }
 
   start(delay = 0): void {
-    if (this.closed || this.flight) return;
+    if (this.closed) return;
+    if (this.flight) {
+      this.rerun = true;
+      return;
+    }
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -125,7 +130,10 @@ export class MealPhotoCloud {
     let next: number | undefined;
     this.flight = this.cycle().then(delay => { next = delay; }).catch(() => { next = 30_000; }).finally(() => {
       this.flight = undefined;
-      if (next !== undefined) this.start(next);
+      if (this.rerun) {
+        this.rerun = false;
+        this.start();
+      } else if (next !== undefined) this.start(next);
     });
     return this.flight;
   }

@@ -819,14 +819,7 @@ export class CloudSyncController {
                 [sent.entity_id],
               );
               for (const photo of confirmed) await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
-            } else if (linearSuperseded && Array.isArray(sent.payload.photos)) {
-              for (const item of sent.payload.photos) {
-                const photo = item && typeof item === 'object' ? item as Record<string, unknown> : null;
-                if (photo && typeof photo.id === 'string' && photo.status === 'deleted' && photo.nutrition_deleted === true) {
-                  await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
-                }
-              }
-            } else if (conflict && superseded && record && record.payload && Array.isArray(sent.payload.photos) && Array.isArray(record.payload.photos)) {
+            } else if (superseded && record && record.payload && Array.isArray(sent.payload.photos) && Array.isArray(record.payload.photos)) {
               const remotePhotos = new Map(record.payload.photos.flatMap(item => {
                 const photo = item && typeof item === 'object' ? item as Record<string, unknown> : null;
                 return photo && typeof photo.id === 'string' ? [[photo.id, photo] as const] : [];
