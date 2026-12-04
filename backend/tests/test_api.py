@@ -504,13 +504,17 @@ def call_asgi(app, path, length, messages, method="POST", token=TOKEN):
 
 
 def test_docs_returns_413_for_an_unread_oversized_body(client):
-    _, emitted = call_asgi(
+    received, emitted = call_asgi(
         client.app,
         "/docs",
         None,
-        [{"type": "http.request", "body": b" " * (7 * 1024 * 1024 + 1)}],
+        [
+            {"type": "http.request", "body": b" " * (7 * 1024 * 1024), "more_body": True},
+            {"type": "http.request", "body": b"x", "more_body": False},
+        ],
         method="GET",
     )
+    assert len(received) == 2
     assert emitted[0]["status"] == 413
     assert len(emitted) == 2
 
@@ -584,12 +588,18 @@ def test_reading_an_oversized_body_precedes_bodyless_mutation(client):
     assert not mutations
 
 
-def test_slow_authenticated_body_times_out_and_releases_slot():
+@pytest.mark.parametrize(
+    "method,path", [("POST", "/v1/ai/recognitions"), ("GET", "/docs")]
+)
+def test_slow_body_times_out_and_releases_slot(method, path):
     import asyncio
 
-    async def inner(_scope, receive, _send):
-        await receive()
-        pytest.fail("timed out request must not reach the handler")
+    async def inner(_scope, receive, send):
+        if method == "POST":
+            await receive()
+            pytest.fail("timed out request must not reach the handler")
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"{}"})
 
     def authenticate(_group, _credentials):
         return "account", object()
@@ -600,6 +610,7 @@ def test_slow_authenticated_body_times_out_and_releases_slot():
         photo_upload_concurrency=1,
         authenticate=authenticate,
         body_timeout=0.01,
+        peer_limit=1,
     )
 
     async def run():
@@ -614,14 +625,15 @@ def test_slow_authenticated_body_times_out_and_releases_slot():
         await app(
             {
                 "type": "http",
-                "method": "POST",
-                "path": "/v1/ai/recognitions",
+                "method": method,
+                "path": path,
                 "headers": [(b"authorization", b"Bearer synthetic")],
             },
             slow_receive,
             send,
         )
         assert emitted[0]["status"] == 408
+        assert json.loads(emitted[1]["body"])["error"]["code"] == "request_timeout"
 
     asyncio.run(run())
     asyncio.run(run())

@@ -122,6 +122,41 @@ def test_wait_yields_connection_and_replies_when_worker_commits(operation_env):
         assert set(db.scalars(select(BudgetAccount.spent_amount))) == {140}
 
 
+def test_operation_wait_leaves_same_egress_body_slot_available(monkeypatch, request):
+    monkeypatch.setenv("PEER_BODY_CONCURRENCY", "1")
+    env = request.getfixturevalue("env")
+    client = env.client
+    auth = headers(env.tokens)
+    pending_read = Event()
+
+    def observe(_conn, _cursor, statement, *_rest):
+        if "ai_requests.operation_id = " in statement:
+            pending_read.set()
+
+    event.listen(env.engine, "after_cursor_execute", observe)
+    try:
+        with client, ThreadPoolExecutor(max_workers=1) as thread:
+            accepted, body = post_recognition(client, env.tokens)
+            assert accepted.status_code == 202
+            path = "/v1/ai/operations/" + body["operation_id"]
+            waiting = thread.submit(client.get, path + "?wait_ms=5000", headers=auth)
+            assert pending_read.wait(2)
+            assert client.get("/health/live").status_code == 200
+            assert client.get("/health/ready").status_code == 200
+            assert client.get("/v1/me", headers=auth).status_code == 200
+            another, _ = post_recognition(client, env.tokens)
+            assert another.status_code == 202
+            assert not waiting.done()
+            worker = Worker(env.queue, FakeProvider())
+            assert worker.run_one() and worker.run_one()
+            result = waiting.result(timeout=1)
+            assert result.status_code == 200
+            assert result.json()["state"] == "succeeded"
+            assert result.json()["request_id"] == accepted.json()["request_id"]
+    finally:
+        event.remove(env.engine, "after_cursor_execute", observe)
+
+
 def test_wait_expires_then_plain_get_reads_same_operation(operation_env):
     app, client, auth, op, rid = operation_env
     path = "/v1/ai/operations/" + op

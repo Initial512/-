@@ -117,6 +117,9 @@ class RequestLimits:
         state["body_complete"] = False
         size, disconnected, oversized = 0, False, False
         rejected_body = None
+        peer = (scope.get("client") or ("unknown", 0))[0]
+        peer_bucket = (("peer", peer), self.peer_limit)
+        peer_admitted = False
         started = asyncio.get_running_loop().time()
         deadline = started + self.body_timeout
         path = scope["path"]
@@ -127,25 +130,46 @@ class RequestLimits:
             else self.max_body_bytes
         )
 
+        def release_peer():
+            nonlocal peer_admitted
+            if peer_admitted:
+                self.leave(peer_bucket)
+                peer_admitted = False
+
         async def counted_receive():
-            nonlocal size, disconnected, rejected_body
-            if state["body_complete"]:
-                # The body deadline does not apply to a later disconnect watch.
+            nonlocal size, disconnected, rejected_body, peer_admitted
+            if rejected_body:
+                raise rejected_body
+            if state["body_complete"] or disconnected:
+                # A later disconnect watch is outside the body deadline and quota.
                 return await receive()
+            if not peer_admitted:
+                # ASGI body messages can arrive with any method and no length header.
+                peer_admitted = self.admit(peer_bucket)
+                if not peer_admitted:
+                    rejected_body = BodyRejected(429, "rate_limited")
+                    raise rejected_body
             try:
                 async with asyncio.timeout_at(deadline):
                     message = await receive()
             except TimeoutError:
+                release_peer()
                 rejected_body = BodyRejected(408, "request_timeout")
                 raise rejected_body from None
+            except BaseException:
+                release_peer()
+                raise
             if message["type"] == "http.request":
                 size += len(message.get("body", b""))
                 state["body_complete"] = not message.get("more_body", False)
                 if size > max_body_bytes:
                     rejected_body = BodyRejected()
-                    raise rejected_body
-            elif message["type"] == "http.disconnect" and not state["body_complete"]:
+            elif message["type"] == "http.disconnect":
                 disconnected = True
+            if state["body_complete"] or disconnected or rejected_body:
+                release_peer()
+            if rejected_body:
+                raise rejected_body
             return message
 
         async def send_response(message):
@@ -229,12 +253,6 @@ class RequestLimits:
         if oversized:
             await reject(413, "payload_too_large")
             return
-        has_body = scope["method"] in {"POST", "PUT", "PATCH", "DELETE"}
-        peer = (scope.get("client") or ("unknown", 0))[0]
-        peer_buckets = ((("peer", peer), self.peer_limit),) if has_body else ()
-        if not self.admit(*peer_buckets):
-            await reject(429, "rate_limited")
-            return
         heavy_buckets = ()
         try:
             group = HEAVY_ROUTES.get(path) if scope["method"] == "POST" else None
@@ -287,7 +305,8 @@ class RequestLimits:
             if not disconnected:
                 raise
         finally:
-            self.leave(*heavy_buckets, *peer_buckets)
+            release_peer()
+            self.leave(*heavy_buckets)
 
 
 async def ensure_body_limit(request: Request):
