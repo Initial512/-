@@ -16,8 +16,5 @@ export function mealPhotoDeletionNeedsServerResult(mealId: string): string {
     OR EXISTS (SELECT 1 FROM sync_outbox o
       WHERE o.entity_type='meal' AND o.entity_id=${mealId} AND o.attempts>0)
     OR EXISTS (SELECT 1 FROM sync_state s
-      WHERE s.id=1 AND (
-        s.privacy_version IS NOT NULL OR s.consented_at IS NOT NULL
-        OR s.generation>0 OR s.cursor>0 OR s.bootstrap_complete!=0 OR s.bootstrap_snapshot_id IS NOT NULL
-      )))`;
+      WHERE s.id=1 AND (s.privacy_version IS NOT NULL OR s.consented_at IS NOT NULL)))`;
 }

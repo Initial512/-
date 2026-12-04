@@ -83,6 +83,16 @@ def preserve_unofficial_photos(before, after):
     return {**after, "photos": photos} if changed else after
 
 
+def has_meal_description(payload):
+    meal = payload.get("meal")
+    description = meal.get("user_description") if isinstance(meal, dict) else None
+    return (
+        bool(description.strip())
+        if isinstance(description, str)
+        else description is not None
+    )
+
+
 def removes_last_meal_photo(
     meal_id, before, after, base, historical_deleted=frozenset()
 ):
@@ -788,32 +798,38 @@ class HealthSync:
                     raise MealPhotoRemovalRejected("last_meal_photo")
                 blocked = before.get("photo_removal_blocked")
                 incoming_block = clear.get("photo_removal_blocked")
-                cloud_meal = before.get("meal")
-                cloud_description = (
-                    cloud_meal.get("user_description")
-                    if isinstance(cloud_meal, dict)
-                    else None
-                )
-                unknown_cloud_description = (
-                    bool(cloud_description.strip())
-                    if isinstance(cloud_description, str)
-                    else cloud_description is not None
-                )
-                if record is not None and (
+                unknown_attribution = (
                     blocked is True
                     or incoming_block is True
-                    or blocked is None
-                    or unknown_cloud_description
-                ):
-                    requested = photo_nutrition_deletions(
-                        photo_manifest(clear), entity_id
-                    )
-                    if requested - photo_nutrition_deletions(
-                        photo_manifest(before), entity_id
-                    ):
+                    or has_meal_description(before)
+                    or has_meal_description(clear)
+                )
+                if record is not None and (unknown_attribution or blocked is None):
+                    before_photos = photo_manifest(before)
+                    after_photos = photo_manifest(clear)
+                    requested_nutrition = photo_nutrition_deletions(
+                        after_photos, entity_id
+                    ) - photo_nutrition_deletions(before_photos, entity_id)
+                    if requested_nutrition:
                         raise MealPhotoRemovalRejected("photo_attribution_unknown")
-                    if blocked is True:
-                        clear = {**clear, "photo_removal_blocked": True}
+                    if unknown_attribution:
+                        before_deleted = {
+                            photo_id
+                            for photo_id, item in before_photos.items()
+                            if item.get("status") == "deleted"
+                        }
+                        after_deleted = {
+                            photo_id
+                            for photo_id, item in after_photos.items()
+                            if item.get("status") == "deleted"
+                        } | (before_photos.keys() - after_photos.keys())
+                        if (after_deleted - before_deleted) - historical_deleted:
+                            raise MealPhotoRemovalRejected("photo_attribution_unknown")
+                    if blocked is True and clear.get("photo_removal_blocked") is not True:
+                        guarded = {**clear, "photo_removal_blocked": True}
+                        if len(canonical(guarded).encode()) > MAX_PAYLOAD_BYTES:
+                            raise Fault(422, "invalid_params")
+                        clear = guarded
                 clear = apply_photo_deletions(db, user_id, entity_id, before, clear)
                 enriched = preserve_central_meal_sources(entity_id, before, clear)
                 if (

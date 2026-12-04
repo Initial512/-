@@ -227,25 +227,29 @@ export class MealPhotoCloud {
     if (!photo) return false;
     const matches = async (path: string) => await files.exists(path) &&
       await files.size(path) === photo.byte_size && await files.sha256(path) === photo.sha256;
-    if (photo.status === 'local_saved' && await matches(photo.relative_path)) {
-      if (!files.rebuildThumbnail || await files.exists(thumbRelativePath(photo.relative_path))) return false;
+    const hasThumb = async (path: string) => {
+      const thumb = thumbRelativePath(path);
+      return await files.exists(thumb) && await files.size(thumb) > 0;
+    };
+    const exists = await files.exists(photo.relative_path);
+    if (photo.status === 'local_saved' && exists) {
+      if (!files.rebuildThumbnail || await hasThumb(photo.relative_path)) return false;
+      if (!await matches(photo.relative_path)) return false;
       let rebuilt = false;
       await withLocalActivity(async () => {
         this.assertOwner();
         const current = await db.getFirstAsync<Photo>(live + ' AND p.id=? AND p.sha256=? AND p.relative_path=?',
           [photoId, photo.sha256, photo.relative_path]);
         if (!current || current.status !== 'local_saved' || !await matches(current.relative_path)) return;
-        if (await files.exists(thumbRelativePath(current.relative_path))) return;
+        if (await hasThumb(current.relative_path)) return;
         await files.rebuildThumbnail!(current.relative_path);
-        rebuilt = await files.exists(thumbRelativePath(current.relative_path));
+        rebuilt = await hasThumb(current.relative_path);
       }, true);
       if (rebuilt) for (const listener of this.listeners) listener();
       return rebuilt;
     }
     if (!files.writeVerified || !UUID.test(photoId) || !this.transferable(photo)) return false;
     const context = await this.context(db);
-    const exists = await files.exists(photo.relative_path);
-    if (exists && photo.status === 'local_saved') return false;
     const existingAny = exists || await files.exists(thumbRelativePath(photo.relative_path));
     // Preserve any unexpected pre-existing file. Publish to a separate scoped name.
     const scoped = `photos/cloud-sync/${photo.id}-${photo.sha256.slice(0, 16)}.jpg`;
@@ -409,13 +413,13 @@ export async function removeMealPhoto({ db, files, now }: Pick<Options, 'db' | '
       await assertPhotoNutritionAttribution(tx, mealId, meal.revision, meal.user_description, meal.photo_removal_blocked);
       const deletedAt = now();
       await retirePhotoNutrition(tx, mealId, meal.revision, photoId, deletedAt);
-      await clearRemovedPhotoResult(tx, mealId, photoId);
       await tx.runAsync("UPDATE meal_photos SET status='deleted',nutrition_deleted=1 WHERE meal_id=? AND id=?", [mealId, photoId]);
       await syncMealStatusFromJobs(tx, deletedAt, [mealId]);
       path = photo.relative_path;
       awaitSyncResult = !!await tx.getFirstAsync(`SELECT 1 FROM sync_outbox o
         WHERE o.entity_type='meal' AND o.entity_id=? AND o.state='pending'
           AND ${mealPhotoDeletionNeedsServerResult('o.entity_id')}`, [mealId]);
+      if (!awaitSyncResult) await clearRemovedPhotoResult(tx, mealId, photoId);
     });
     // A rejected photo deletion must be able to restore the only local bytes.
     if (path && !awaitSyncResult) {

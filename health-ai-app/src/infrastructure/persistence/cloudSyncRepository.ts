@@ -483,7 +483,7 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
       : local ? (local.official as number | null) : 1;
     const deleteNutrition = remoteStatus === 'deleted' && value.nutrition_deleted === true;
     if (deleteNutrition) removedNutrition.add(photoId);
-    const restoreRejectedPhoto = local?.nutrition_deleted === 1 && rejectedPhotoIds.has(photoId);
+    const restoreRejectedPhoto = local?.status === 'deleted' && rejectedPhotoIds.has(photoId);
     if (restoreRejectedPhoto) removedNutrition.delete(photoId);
     if (local && local.official !== official) {
       await tx.runAsync('UPDATE meal_photos SET official=? WHERE id=? AND meal_id=?', [official, photoId, id]);
@@ -644,7 +644,7 @@ export async function applyRemoteRecord(
   // Only an unchanged push receipt can undo its own photo tombstone. Older pulls
   // or a receipt for a superseded operation must not restore a locally deleted photo.
   if (rejectedMealAttempt && record.entity_type === 'meal' && !record.deleted) {
-    const rejected = rows(rejectedMealAttempt.photos).filter(photo => photo.status === 'deleted' && object(photo).nutrition_deleted === true);
+    const rejected = rows(rejectedMealAttempt.photos).filter(photo => photo.status === 'deleted');
     const kept = new Set(rows(record.payload?.photos).filter(photo => photo.status !== 'deleted').map(photo => photo.id));
     for (const photo of rejected) if (typeof photo.id === 'string' && kept.has(photo.id)) rejectedPhotoIds.add(photo.id);
   }

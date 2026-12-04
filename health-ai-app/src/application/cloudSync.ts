@@ -14,6 +14,7 @@ import {
   serializeDirtyOutbox, withRemoteApplyGuard,
   type OutboxRow, type PhotoFileMatches, type SyncChange, type SyncEntityType, type SyncRecord, type SyncState,
 } from '../infrastructure/persistence/cloudSyncRepository.ts';
+import { clearRemovedPhotoResult } from '../infrastructure/persistence/mealPhotoRemovalRepository.ts';
 import type { FileOps } from '../infrastructure/photos/photoStore.ts';
 
 export type CloudSyncPhase = 'consent_required' | 'disabled' | 'syncing' | 'idle' | 'offline' | 'backoff' | 'reset_pending' | 'error';
@@ -783,10 +784,11 @@ export class CloudSyncController {
             outboxByEntity.delete(key);
           }
           let noticeGeneration: number | null = null;
+          let linearSuperseded = false;
           if (record) {
             // A newer local afterimage descends from this accepted payload. Only then is advancing
             // its merge base safe; a server-merged or pulled record must not be treated as its base.
-            const linearSuperseded = !!superseded && !conflict && record.deleted === sent.deleted
+            linearSuperseded = !!superseded && !conflict && record.deleted === sent.deleted
               && (sent.deleted || canonical(record.payload) === canonical(sent.payload));
             if (linearSuperseded) {
               await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
@@ -808,6 +810,22 @@ export class CloudSyncController {
             await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
               ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
             [sent.entity_type, sent.entity_id, result.revision, this.now()]);
+          }
+          if (sent.entity_type === 'meal' && !sent.deleted) {
+            if (unchanged) {
+              const confirmed = await tx.getAllAsync<{ id: string }>(
+                "SELECT id FROM meal_photos WHERE meal_id=? AND status='deleted' AND nutrition_deleted=1",
+                [sent.entity_id],
+              );
+              for (const photo of confirmed) await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
+            } else if (linearSuperseded && Array.isArray(sent.payload.photos)) {
+              for (const item of sent.payload.photos) {
+                const photo = item && typeof item === 'object' ? item as Record<string, unknown> : null;
+                if (photo && typeof photo.id === 'string' && photo.status === 'deleted' && photo.nutrition_deleted === true) {
+                  await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
+                }
+              }
+            }
           }
           if (conflict) await tx.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,local_payload_json,remote_record_json,reason,created_at,resolved_at,notice_generation)
             VALUES(?,?,?,?,?,?,?,?,?)`, [sent.operation_id, sent.entity_type, sent.entity_id, sentJson, JSON.stringify(result.record), result.status,

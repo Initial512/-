@@ -1532,6 +1532,145 @@ def test_meal_conflict_preserves_photo_removal_blocked_guard(sync, with_removal)
     assert active_meal_kcal(second["record"]["payload"]) == 275
 
 
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "same_batch_conflict_server_blocked",
+        "same_batch_conflict_incoming_blocked",
+        "saved_blocked_then_legacy_direct",
+        "saved_blocked_then_legacy_stale",
+    ],
+)
+def test_legacy_photo_only_delete_stops_before_writing_or_purging_backup_when_attribution_blocked(
+    sync, scenario  # noqa: F811
+):
+    assert consent(sync).status_code == 200
+    assert consent(sync, device="device-b").status_code == 200
+    initial = two_photo_meal()
+    meal_id = initial["meal"]["id"]
+    first_photo = initial["photos"][0]
+    data = jpeg()
+    first_sha = hashlib.sha256(data).hexdigest()
+    first_photo.update(
+        sha256=first_sha,
+        byte_size=len(data),
+        capture_source="camera",
+    )
+    assert (
+        push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0][
+            "status"
+        ]
+        == "accepted"
+    )
+    env_photo = {
+        "device_id": "device-a",
+        "generation": 1,
+        "meal_id": meal_id,
+        "photo_id": first_photo["id"],
+        "sha256": first_sha,
+        "byte_size": len(data),
+    }
+    sync.photo_receipt = sync.client.get(
+        "/v1/sync/consent", headers=headers(sync.tokens)
+    ).json()["photo_receipt"]
+    assert upload(sync, env_photo, data).json()["complete"]
+
+    legacy_delete = remove_photo_from_payload(initial, 0, nutrition=False)
+    legacy_delete.pop("photo_removal_blocked", None)
+
+    if scenario == "same_batch_conflict_server_blocked":
+        # Same batch: op 1 edits meal_type + sets photo_removal_blocked=True;
+        # op 2 is an upgraded legacy photo-only delete (no nutrition_deleted, omitting photo_removal_blocked)
+        # with a conflicting meal_type.
+        edit_op = operation(
+            "meal",
+            meal_id,
+            1,
+            {
+                **initial,
+                "photo_removal_blocked": True,
+                "meal": {**initial["meal"], "meal_type": "午餐"},
+            },
+        )
+        delete_op = operation(
+            "meal",
+            meal_id,
+            1,
+            {
+                **legacy_delete,
+                "meal": {**legacy_delete["meal"], "meal_type": "晚餐"},
+            },
+        )
+        results = push(sync, [edit_op, delete_op]).json()["results"]
+        assert results[0]["status"] == "accepted"
+        rejected = results[1]
+        expected_meal_type = "午餐"
+    elif scenario == "same_batch_conflict_incoming_blocked":
+        # Same batch: op 1 edits meal_type; op 2 comes from an upgraded legacy client whose
+        # local unattributed result sets photo_removal_blocked=True alongside a legacy photo-only delete.
+        edit_op = operation(
+            "meal",
+            meal_id,
+            1,
+            {**initial, "meal": {**initial["meal"], "meal_type": "午餐"}},
+        )
+        delete_op = operation(
+            "meal",
+            meal_id,
+            1,
+            {
+                **legacy_delete,
+                "photo_removal_blocked": True,
+                "meal": {**legacy_delete["meal"], "meal_type": "晚餐"},
+            },
+        )
+        results = push(sync, [edit_op, delete_op]).json()["results"]
+        assert results[0]["status"] == "accepted"
+        rejected = results[1]
+        expected_meal_type = "午餐"
+    else:
+        # First persist photo_removal_blocked=True, then receive a legacy op omitting both
+        # photo_removal_blocked and nutrition_deleted.
+        guarded = push(
+            sync,
+            operation(
+                "meal",
+                meal_id,
+                1,
+                {
+                    **initial,
+                    "photo_removal_blocked": True,
+                    "meal": {**initial["meal"], "meal_type": "午餐"},
+                },
+            ),
+        ).json()["results"][0]
+        assert guarded["status"] == "accepted"
+        base_rev = 2 if scenario == "saved_blocked_then_legacy_direct" else 1
+        rejected = push(
+            sync,
+            operation("meal", meal_id, base_rev, legacy_delete),
+            device="device-b",
+        ).json()["results"][0]
+        expected_meal_type = "午餐"
+
+    assert rejected["status"] == "conflict"
+    payload = rejected["record"]["payload"]
+    assert payload["meal"]["meal_type"] == expected_meal_type
+    assert payload.get("photo_removal_blocked") is True
+    assert [photo["status"] for photo in payload["photos"]] == [
+        "local_saved",
+        "local_saved",
+    ]
+    assert payload["foods"] == initial["foods"]
+    assert active_meal_kcal(payload) == 275
+    restored = call(sync, "download", {**env_photo, "offset": 0})
+    assert restored.status_code == 200
+    restored_bytes = base64.b64decode(restored.json()["data"])
+    assert restored_bytes == data
+    assert hashlib.sha256(restored_bytes).hexdigest() == first_sha
+    assert counts(sync) == (1, 1)
+
+
 def test_final_chunk_retry_publishes_once(sync):  # noqa: F811
     data = jpeg(large=True)
     body, _, _ = fixture_photo(sync, data)
