@@ -312,13 +312,14 @@ class Queue:
             "error_code": row.error_code,
         }
 
-    def _lock_write_session(self, db, user_id, session_id):
-        if session_id is not None and self.engine.dialect.name == "sqlite":
-            # SQLite needs its writer lock before the first auth read.
-            db.execute(text("BEGIN IMMEDIATE"))
-        user = db.scalar(
-            select(User).where(User.id == user_id).with_for_update(key_share=True)
-        )
+    def _active_session(self, db, user_id, session_id, *, for_write):
+        account = select(User).where(User.id == user_id)
+        if for_write:
+            if session_id is not None and self.engine.dialect.name == "sqlite":
+                # SQLite needs its writer lock before the first auth read.
+                db.execute(text("BEGIN IMMEDIATE"))
+            account = account.with_for_update(key_share=True)
+        user = db.scalar(account)
         if user is None or user.status != "active":
             if session_id is not None:
                 raise Fault(401, "auth")
@@ -326,11 +327,10 @@ class Queue:
         if session_id is None:
             # Trusted queue callers supply the user id directly.
             return None
-        session = db.scalar(
-            select(AuthSession)
-            .where(AuthSession.id == session_id, AuthSession.user_id == user_id)
-            .with_for_update(read=True)
+        lookup = select(AuthSession).where(
+            AuthSession.id == session_id, AuthSession.user_id == user_id
         )
+        session = db.scalar(lookup.with_for_update(read=True) if for_write else lookup)
         if (
             session is None
             or session.revoked
@@ -344,27 +344,41 @@ class Queue:
         # ``image``: the recognition JPEG the API decoded and checked against
         # ``body.image.sha256``. The digest below still covers the JSON body.
         payload = body.model_dump(mode="json")
-        if key != str(body.operation_id):
+        operation_id = str(body.operation_id)
+        if key != operation_id:
             raise Fault(409, "idempotency_conflict")
         if kind == "recipe" and body.catalog_version != BUNDLE["catalog_version"]:
             raise Fault(422, "invalid_params")
         version = prompt_version(kind)
         digest = request_fingerprint(kind, version, payload)
+        operation = select(AIRequest).where(
+            AIRequest.user_id == user_id, AIRequest.operation_id == operation_id
+        )
+
+        def replay(db, row):
+            expected = digest
+            if kind == row.kind == "recognition" and row.prompt_version != version:
+                # An admitted operation keeps its original contract and fingerprint.
+                expected = request_fingerprint(kind, row.prompt_version, payload)
+            if row.payload_hash != expected:
+                raise Fault(409, "idempotency_conflict")
+            return self.view(db, row)
+
+        if session_id is not None and self.engine.dialect.name == "sqlite":
+            with Session(self.engine) as db:
+                # Use one deferred read snapshot for the task, session and result.
+                db.execute(text("BEGIN"))
+                row = db.scalar(operation)
+                if row is not None:
+                    self._active_session(db, user_id, session_id, for_write=False)
+                    return replay(db, row)
+
         with Session(self.engine) as db, db.begin():
-            session = self._lock_write_session(db, user_id, session_id)
-            row = db.scalar(
-                select(AIRequest).where(
-                    AIRequest.user_id == user_id,
-                    AIRequest.operation_id == str(body.operation_id),
-                )
-            )
-            if row:
-                if kind == row.kind == "recognition" and row.prompt_version != version:
-                    # An admitted operation keeps its original contract and fingerprint.
-                    digest = request_fingerprint(kind, row.prompt_version, payload)
-                if row.payload_hash != digest:
-                    raise Fault(409, "idempotency_conflict")
-                return self.view(db, row)
+            session = self._active_session(db, user_id, session_id, for_write=True)
+            # Another writer may have committed this task after the read missed.
+            row = db.scalar(operation)
+            if row is not None:
+                return replay(db, row)
             # Only new tasks require the current receipt; existing work remains replayable.
             agreement = (
                 user_id,
@@ -403,7 +417,7 @@ class Queue:
                 id=str(uuid4()),
                 owner="user:" + user_id,
                 user_id=user_id,
-                operation_id=str(body.operation_id),
+                operation_id=operation_id,
                 payload_hash=digest,
                 kind=kind,
                 state="accepted",
@@ -1506,7 +1520,7 @@ class Queue:
                 row, result = found if found is not None else (None, None)
             else:
                 if session_id is not None:
-                    session = self._lock_write_session(db, user_id, session_id)
+                    session = self._active_session(db, user_id, session_id, for_write=True)
                 query = (
                     select(AIRequest)
                     .where(AIRequest.id == request_id, AIRequest.user_id == user_id)

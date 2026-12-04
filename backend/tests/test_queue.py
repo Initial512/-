@@ -37,6 +37,7 @@ from app.db import (
 from app.auth import Fault
 from app.ai_admin import stop_dispatch
 from app.gateway_provider import FakeProvider, build_request
+from app.main import create_app
 from app.provider import BUNDLE, CENTRAL_MEAL_V2
 from app.schemas import Recipe
 from app.worker import Worker
@@ -97,17 +98,104 @@ def write_snapshot(env):
         )
 
 
-@pytest.mark.parametrize("action", ["recognition", "recipe", "cancel", "ack"])
+@pytest.mark.parametrize("kind", ["recognition", "recipe"])
+def test_sqlite_replays_while_another_account_holds_writer(env, kind):
+    if env.engine.dialect.name != "sqlite":
+        pytest.skip("requires the SQLite database-wide writer lock")
+    other_email = register_ai(env.auth)
+    if kind == "recognition":
+        path = "/v1/ai/recognitions"
+        document = payload()
+        changed = {"user_description": "A different synthetic meal"}
+    else:
+        path = "/v1/ai/recipe-recommendations"
+        document = {
+            "operation_id": str(uuid4()),
+            "consent_version": "recipe-send-v2",
+            "catalog_version": BUNDLE["catalog_version"],
+            "question": "晚饭吃什么",
+        }
+        changed = {"question": "早餐吃什么"}
+    key = document["operation_id"]
+
+    def post(body, idempotency_key):
+        return env.client.post(
+            path,
+            json=body,
+            headers=headers(env.tokens) | {"Idempotency-Key": idempotency_key},
+        )
+
+    first = post(document, key)
+    assert first.status_code == 202, first.text
+    request_id = first.json()["request_id"]
+    before = write_snapshot(env)
+    with closing(sqlite3.connect(env.engine.url.database)) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        updated = writer.execute(
+            "UPDATE users SET status = 'disabled' WHERE email = ?", (other_email,)
+        )
+        assert updated.rowcount == 1
+        replay = post(document, key)
+        assert writer.in_transaction
+        assert replay.status_code == 202, replay.text
+        assert replay.json()["request_id"] == request_id
+        for conflict in (post(document | changed, key), post(document, str(uuid4()))):
+            assert conflict.status_code == 409, conflict.text
+            assert conflict.json()["error"]["code"] == "idempotency_conflict"
+        assert write_snapshot(env) == before
+
+
+def test_sqlite_enqueue_rechecks_miss_after_another_api_commits(env):
+    if env.engine.dialect.name != "sqlite":
+        pytest.skip("requires the SQLite read-to-write transition")
+    op = str(uuid4())
+    second_app = create_app(env.queue.cfg, clock=env.queue.clock)
+    starting_write, resume = Event(), Event()
+
+    def pause_at_write(_conn, _cursor, statement, *_rest):
+        if statement == "BEGIN IMMEDIATE":
+            starting_write.set()
+            assert resume.wait(10)
+
+    event.listen(env.engine, "before_cursor_execute", pause_at_write)
+    try:
+        with TestClient(second_app) as second, ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(ai, env.client, env.tokens, op)
+            try:
+                assert starting_write.wait(10)
+                created = ai(second, env.tokens, op)
+                assert created.status_code == 202, created.text
+                queued = write_snapshot(env)
+            finally:
+                resume.set()
+            replay = pending.result(timeout=10)
+    finally:
+        event.remove(env.engine, "before_cursor_execute", pause_at_write)
+        second_app.state.engine.dispose()
+
+    assert replay.status_code == 202, replay.text
+    assert replay.json()["request_id"] == created.json()["request_id"]
+    tasks, reservations, _, ledger = queued
+    assert (len(tasks), len(reservations), len(ledger)) == (1, 1, 2)
+    assert write_snapshot(env) == queued
+
+
+@pytest.mark.parametrize(
+    "action",
+    ["recognition", "recipe", "recognition_replay", "recipe_replay", "cancel", "ack"],
+)
 @pytest.mark.parametrize(
     "invalidation", ["logout", "refresh", "password", "expiry", "disabled", "owner"]
 )
 def test_ai_write_rejects_session_invalidated_after_route_auth(
     env, monkeypatch, action, invalidation
 ):
+    is_replay = action.endswith("_replay")
+    action = action.removesuffix("_replay")
     if action == "recognition":
         post, args = recognize, (env, payload())
     elif action == "recipe":
-        post, args = ai, (env.client, env.tokens)
+        post, args = ai, (env.client, env.tokens, str(uuid4()))
     else:
         rid = submit(env)
         if action == "ack":
@@ -116,6 +204,8 @@ def test_ai_write_rejects_session_invalidated_after_route_auth(
         assert task["state"] == ("succeeded" if action == "ack" else "queued")
         assert not task["acked"]
         post, args = status, (env, rid, "/" + action)
+    if is_replay:
+        assert post(*args).status_code == 202
 
     other_email = register_ai(env.auth) if invalidation == "owner" else None
     before = write_snapshot(env)
