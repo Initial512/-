@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { AccountError } from '../src/application/accounts/api.ts';
 import { CloudSyncController, HEALTH_SYNC_CONSENT_VERSION } from '../src/application/cloudSync.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { createMealEditing } from '../src/application/mealEditing.ts';
@@ -9,7 +11,7 @@ import { MealPhotoCloud, removeMealPhoto } from '../src/application/mealPhotoClo
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { acceptAllPendingAppends, listMealPhotos, resolveAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import { applyRemoteRecord, initializeSyncState, serializeDirtyOutbox, serializeEntity, withRemoteApplyGuard, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
-import { authorizeJobs, setPhotoTaskDescription } from '../src/infrastructure/persistence/mealRepository.ts';
+import { authorizeJobs, setMealType, setPhotoTaskDescription } from '../src/infrastructure/persistence/mealRepository.ts';
 import { recognizeLatestPhoto, seedLegacyReview } from './helpers/explicitRecognition.ts';
 import { makeEnv, okCompletion, openNodeDb, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 import { thumbRelativePath } from '../src/domain/photos/photoPaths.ts';
@@ -20,9 +22,10 @@ const vegetablesRecognition = JSON.stringify({
   ...recognition, food_items: [{ ...recognition.food_items[0], display_name: vegetables, kcal: 80, protein_g: 8, fat_g: 4, carbs_g: 3 }],
 });
 
-async function twoPhotos(context: TestContext) {
+async function twoPhotos(context: TestContext, realIds = false) {
   const env = await makeEnv();
   context.after(env.cleanup);
+  if (realIds) env.deps.newId = randomUUID;
   env.enableAi();
   const { db, now } = env.deps;
   await initializeSyncState(db, { ownerUserId: 'owner', datasetId: 'dataset', deviceId: 'device' }, now());
@@ -41,7 +44,7 @@ async function twoPhotos(context: TestContext) {
   assert.equal((await recognizeLatestPhoto(env.deps, { targetJobId: appended.jobId, acceptAppendFoods: true })).completed, 1);
   const remaining = (await listMealPhotos(db, mealId)).find(photo => photo.id !== photoId)!;
   const read = () => createMealEditing(env.deps).readRecordView(mealId);
-  return { deps: env.deps, mealId, first: { id: photoId!, jobId: jobId!, path: relativePath! }, remaining, appendJobId: appended.jobId, read };
+  return { env, deps: env.deps, mealId, first: { id: photoId!, jobId: jobId!, path: relativePath! }, remaining, appendJobId: appended.jobId, read };
 }
 
 test('photo deletion follows corrections through historical food IDs and keeps meal-wide entries', async context => {
@@ -144,7 +147,7 @@ test('photo tombstone and nutrition survive outbox transfer and a newer stale me
   assert.deepEqual((await listMealPhotos(peer.db, mealId)).map(photo => photo.id), [remaining.id]);
 });
 
-for (const status of ['conflict', 'duplicate']) test(`last-photo rejection (${status}) restores the only readable original on the other SQLite device`, async context => {
+for (const status of ['conflict', 'duplicate']) test(`422 isolation then ${status} replay restores the only readable original on the other SQLite device`, async context => {
   const { deps, mealId, first, remaining } = await twoPhotos(context);
   const peer = await makeEnv();
   context.after(peer.cleanup);
@@ -191,13 +194,18 @@ for (const status of ['conflict', 'duplicate']) test(`last-photo rejection (${st
   assert.equal(await peerDeps.files.exists(thumbRelativePath(retained.relativePath)), true, 'background cleanup must retain the pending thumbnail');
 
   const pushes: Record<string, unknown>[] = [];
-  const controller = new CloudSyncController({ db: peerDeps.db, ownerUserId: 'owner', datasetId: 'peer', ownerCurrent: () => true,
+  let isolate = true;
+  const controller = new CloudSyncController({ db: peerDeps.db, files: peerDeps.files, ownerUserId: 'owner', datasetId: 'peer', ownerCurrent: () => true,
     now: deps.now, newId: randomUUID, deferAutomaticStart: true,
     authorized: async (path, body) => {
       const request = body as { operations: Record<string, unknown>[]; cursor: number };
       if (path === '/v1/sync/pull') return { generation: 1, changes: [], next_cursor: request.cursor, has_more: false };
       assert.equal(path, '/v1/sync/push');
       pushes.push(...request.operations);
+      if (isolate) {
+        isolate = false;
+        throw new AccountError(422, 'invalid_payload');
+      }
       return { generation: 1, results: request.operations.map(op => ({
         operation_id: op.operation_id, entity_type: 'meal', entity_id: mealId, status, revision: 2, record: authoritative,
       })) };
@@ -205,8 +213,17 @@ for (const status of ['conflict', 'duplicate']) test(`last-photo rejection (${st
   });
   try {
     await controller.runNow();
-    assert.equal(pushes.length, 1);
-    assert.equal(pushes[0]!.base_revision, 1);
+    assert.equal((await peerDeps.db.getFirstAsync<{ state: string }>('SELECT state FROM sync_outbox WHERE entity_id=?', [mealId]))?.state, 'isolated');
+    await deferredStartupMaintenance(peerDeps);
+    await cloud.run();
+    assert.deepEqual(fileRemovals, [], 'isolated deletion must retain both recoverable files without a cloud backup');
+    assert.equal(await peerDeps.files.exists(retained.relativePath), true);
+    assert.equal(await peerDeps.files.exists(thumbRelativePath(retained.relativePath)), true);
+
+    await setMealType(peerDeps.db, mealId, '晚餐', deps.now());
+    await controller.runNow();
+    assert.equal(pushes.length, 2);
+    assert.equal(pushes[1]!.base_revision, 1);
     const result = await editing.readRecordView(mealId);
     assert.equal(result.meal?.nutrition?.kcal, 80);
     assert.deepEqual((await listMealPhotos(peerDeps.db, mealId)).map(photo => photo.id), [remaining.id]);
@@ -219,6 +236,26 @@ for (const status of ['conflict', 'duplicate']) test(`last-photo rejection (${st
     assert.equal(await peerDeps.files.sha256(retained.relativePath), retained.sha256);
     assert.equal(await peerDeps.db.getFirstAsync('SELECT 1 FROM meal_photo_backup'), null);
   } finally { await controller.close(); await cloud.close(); }
+});
+
+test('a never-authorized unsynced meal recycles files despite its pending outbox row', async context => {
+  const { deps, mealId, first, read } = await twoPhotos(context);
+  const { db, files } = deps;
+  assert.deepEqual({ ...(await db.getFirstAsync<{ privacy_version: string | null; consented_at: number | null }>(
+    'SELECT privacy_version,consented_at FROM sync_state WHERE id=1'))! }, { privacy_version: null, consented_at: null });
+  assert.equal((await db.getFirstAsync<{ state: string }>("SELECT state FROM sync_outbox WHERE entity_type='meal' AND entity_id=?", [mealId]))?.state, 'pending');
+  assert.equal(await db.getFirstAsync("SELECT 1 FROM sync_entity_versions WHERE entity_type='meal' AND entity_id=?", [mealId]), null);
+
+  await removeMealPhoto(deps, mealId, first.id);
+  assert.equal((await read()).meal?.nutrition?.kcal, 80);
+  assert.equal(await files.exists(first.path), false);
+  assert.equal(await files.exists(thumbRelativePath(first.path)), false);
+  assert.equal((await db.getFirstAsync<{ state: string }>("SELECT state FROM sync_outbox WHERE entity_type='meal' AND entity_id=?", [mealId]))?.state, 'pending');
+  await deferredStartupMaintenance(deps);
+  const cloud = new MealPhotoCloud({ ...deps, ownerCurrent: () => true, authorized: async () => { throw new Error('unexpected sync'); } });
+  try { await cloud.run(); } finally { await cloud.close(); }
+  assert.equal(await files.exists(first.path), false);
+  assert.equal(await files.exists(thumbRelativePath(first.path)), false);
 });
 
 test('an accepted photo deletion still recycles its original and thumbnail after confirmation', async context => {
@@ -246,6 +283,72 @@ test('an accepted photo deletion still recycles its original and thumbnail after
     assert.equal(await deps.files.exists(first.path), false);
     assert.equal(await deps.files.exists(thumbRelativePath(first.path)), false);
   } finally { await controller.close(); await cloud.close(); }
+});
+
+test('a rejected photo restoration without readable files stays missing', async context => {
+  const { deps, mealId, first } = await twoPhotos(context);
+  const { db, files } = deps;
+  const original = (await db.getFirstAsync<{ sha256: string }>('SELECT sha256 FROM meal_photos WHERE id=?', [first.id]))!;
+  const remote: SyncRecord = { entity_type: 'meal', entity_id: mealId, revision: 1, deleted: false,
+    payload: (await serializeEntity(db, 'meal', mealId)).payload };
+  await db.runAsync('UPDATE sync_state SET privacy_version=?,consented_at=1 WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  await removeMealPhoto(deps, mealId, first.id);
+  const rejected = (await serializeEntity(db, 'meal', mealId)).payload;
+  await files.remove(first.path);
+  await files.remove(thumbRelativePath(first.path));
+  await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+    assert.equal(await applyRemoteRecord(tx, { ...remote, revision: 2 }, deps.now(), true, rejected,
+      async (path, sha256, byteSize) => await files.exists(path)
+        && await files.size(path) === byteSize && await files.sha256(path) === sha256
+        && await files.exists(thumbRelativePath(path))), true);
+  }));
+  const restored = (await db.getFirstAsync<{ status: string; nutrition_deleted: number; sha256: string; relative_path: string }>(
+    'SELECT status,nutrition_deleted,sha256,relative_path FROM meal_photos WHERE id=?', [first.id]))!;
+  assert.deepEqual({ ...restored }, { status: 'missing', nutrition_deleted: 0, sha256: original.sha256, relative_path: first.path });
+  assert.equal(await files.exists(first.path), false);
+  assert.equal(await files.exists(thumbRelativePath(first.path)), false);
+});
+
+test('a rejected old local photo keeps its SHA separate and downloads the new cloud version', async context => {
+  const { env, deps, mealId, first } = await twoPhotos(context, true);
+  const { db, files } = deps;
+  const original = (await db.getFirstAsync<{ sha256: string }>('SELECT sha256 FROM meal_photos WHERE id=?', [first.id]))!;
+  const remote: SyncRecord = { entity_type: 'meal', entity_id: mealId, revision: 1, deleted: false,
+    payload: (await serializeEntity(db, 'meal', mealId)).payload };
+  const newData = await readFile(await writeFakePhoto(env.srcDir, 'new-cloud.jpg', 4000));
+  const newSha = createHash('sha256').update(newData).digest('hex');
+  await db.runAsync('UPDATE sync_state SET privacy_version=?,consented_at=1 WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  await removeMealPhoto(deps, mealId, first.id);
+  const rejected = (await serializeEntity(db, 'meal', mealId)).payload;
+  const photos = (remote.payload!.photos as Record<string, unknown>[]).map(photo => photo.id === first.id
+    ? { ...photo, sha256: newSha, byte_size: newData.length } : photo);
+  await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+    assert.equal(await applyRemoteRecord(tx, { ...remote, revision: 2, payload: { ...remote.payload!, photos } },
+      deps.now(), true, rejected, async (path, sha256, byteSize) => await files.exists(path)
+        && await files.size(path) === byteSize && await files.sha256(path) === sha256
+        && await files.exists(thumbRelativePath(path))), true);
+  }));
+  const restoredPath = `photos/cloud-sync/${first.id}-${newSha.slice(0, 16)}.jpg`;
+  const pending = (await db.getFirstAsync<{ status: string; sha256: string; relative_path: string }>(
+    'SELECT status,sha256,relative_path FROM meal_photos WHERE id=?', [first.id]))!;
+  assert.deepEqual({ ...pending }, { status: 'missing', sha256: newSha, relative_path: restoredPath });
+  assert.equal(await files.sha256(first.path), original.sha256, 'the old file must not be overwritten or relabelled');
+
+  await db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=? WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  let downloads = 0;
+  const cloud = new MealPhotoCloud({ ...deps, ownerCurrent: () => true, authorized: async (path, body) => {
+    assert.equal(path, '/v1/sync/photos/download');
+    downloads++;
+    const offset = (body as { offset: number }).offset;
+    const end = Math.min(offset + 192 * 1024, newData.length);
+    return { offset: end, data: newData.subarray(offset, end).toString('base64'), sha256: newSha, byte_size: newData.length };
+  } });
+  try {
+    assert.equal(await cloud.restore(first.id), true);
+    assert.equal(downloads, 1);
+    assert.equal(await files.sha256(restoredPath), newSha);
+    assert.equal((await db.getFirstAsync<{ status: string }>('SELECT status FROM meal_photos WHERE id=?', [first.id]))?.status, 'local_saved');
+  } finally { await cloud.close(); }
 });
 
 test('a delayed append result cannot write nutrition after a peer has deleted that photo', { timeout: 6000 }, async context => {
@@ -337,6 +440,7 @@ for (const adoption of ['startup', 'manual'] as const) test(`${adoption} adoptio
   const editing = createMealEditing(env.deps);
   const before = await editing.readRecordView(mealId);
   assert.equal(before.meal?.nutrition?.kcal, 195);
+  const originalResult = (await db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [jobId!]))!.result_json;
   const addedPhoto = (await listMealPhotos(db, mealId)).find(photo => photo.id !== photoId)!;
   const snapshot = await serializeEntity(db, 'meal', mealId);
   const photos = snapshot.payload.photos as Record<string, unknown>[];
@@ -346,6 +450,9 @@ for (const adoption of ['startup', 'manual'] as const) test(`${adoption} adoptio
         ? { ...photo, status: 'deleted', nutrition_deleted: true } : photo) } }, env.deps.now()), true);
   }));
   assert.equal((await editing.readRecordView(mealId)).meal?.nutrition?.kcal, 195);
+  const discarded = (await db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [appended.jobId]))!;
+  assert.equal(JSON.parse(discarded.result_json).append_review.status, 'discarded');
+  assert.equal((await db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [jobId!]))!.result_json, originalResult);
 
   if (adoption === 'startup') assert.equal(await acceptAllPendingAppends(db, env.deps.now()), 0);
   else await assert.rejects(resolveAppend(db, mealId, appended.jobId, [0], env.deps.now()), /照片已删除/);
@@ -354,6 +461,12 @@ for (const adoption of ['startup', 'manual'] as const) test(`${adoption} adoptio
   assert.equal(after.record?.revision, before.record?.revision);
   assert.equal(await db.getFirstAsync(`SELECT 1 FROM food_items
     WHERE meal_id=? AND source_photo_id=? AND status='active'`, [mealId, addedPhoto.id]), null);
+  const continued = await appendMealPhoto(env.deps, { ...input, clientOpId: `${adoption}-after-delete`, mealId,
+    sourceUri: await writeFakePhoto(env.srcDir, `${adoption}-after-delete.jpg`, 3500) });
+  await setPhotoTaskDescription(db, continued.jobId, '删除失效结果后可继续修改说明', env.deps.now());
+  assert.equal(JSON.parse((await db.getFirstAsync<{ result_json: string }>(
+    'SELECT result_json FROM ai_jobs WHERE id=?', [continued.jobId]))!.result_json).task_description, '删除失效结果后可继续修改说明');
+  assert.equal((await editing.readRecordView(mealId)).meal?.nutrition?.kcal, 195);
 });
 
 for (const oldSnapshot of [false, true]) test(`restoring a meal cannot bypass an unknown cross-photo note (legacy snapshot: ${oldSnapshot})`, async context => {

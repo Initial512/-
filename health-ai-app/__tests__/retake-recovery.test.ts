@@ -245,6 +245,8 @@ test('v9 SQLite retries an interrupted v10 upgrade and preserves food, photo, co
       delete after[1]![0]!.nutrition_deleted;
       assert.equal(after[0]![0]!.photo_removal_blocked, 0);
       delete after[0]![0]!.photo_removal_blocked;
+      assert.equal(after[1]![0]!.official, null);
+      delete after[1]![0]!.official;
       assert.equal(after[2]![0]!.intake_ratio, 1);
       delete after[2]![0]!.intake_ratio;
       assert.deepEqual(after, before);

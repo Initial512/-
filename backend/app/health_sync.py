@@ -732,10 +732,22 @@ class HealthSync:
                     raise MealPhotoRemovalRejected("last_meal_photo")
                 blocked = before.get("photo_removal_blocked")
                 incoming_block = clear.get("photo_removal_blocked")
+                cloud_meal = before.get("meal")
+                cloud_description = (
+                    cloud_meal.get("user_description")
+                    if isinstance(cloud_meal, dict)
+                    else None
+                )
+                unknown_cloud_description = (
+                    bool(cloud_description.strip())
+                    if isinstance(cloud_description, str)
+                    else cloud_description is not None
+                )
                 if record is not None and (
                     blocked is True
                     or incoming_block is True
-                    or (blocked is None and incoming_block is not False)
+                    or blocked is None
+                    or unknown_cloud_description
                 ):
                     requested = photo_nutrition_deletions(
                         photo_manifest(clear), entity_id

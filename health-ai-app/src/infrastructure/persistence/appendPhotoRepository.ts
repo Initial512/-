@@ -86,12 +86,13 @@ export async function applyAppend(tx: SqlExecutor, mealId: string, jobId: string
       FROM ai_jobs j JOIN meals m ON m.id=j.meal_id JOIN meal_photos p ON p.id=j.photo_id AND p.meal_id=j.meal_id
       WHERE j.id=? AND j.meal_id=? AND m.deleted_at IS NULL AND j.state='completed' AND j.idempotency_key LIKE '${APPEND_PREFIX}%'`, [jobId, mealId]);
     const review = appendReview(row?.result_json ?? null);
-    if (!row || review?.status !== 'pending') throw new Error('待确认结果已变化，请刷新');
+    if (!row) throw new Error('待确认结果已变化，请刷新');
+    if (selected.length && row.photo_status === 'deleted') throw new Error('照片已删除，请刷新');
+    if (review?.status !== 'pending') throw new Error('待确认结果已变化，请刷新');
     const parsed = parseFoodRecognition(row.result_json);
     if (!parsed.ok || parsed.value.unreliable_image) throw new Error('结果不可用');
     const indices = [...new Set(selected)];
     if (indices.some(i => !Number.isInteger(i) || i < 0 || i >= parsed.value.food_items.length)) throw new Error('食物选择无效');
-    if (indices.length && row.photo_status === 'deleted') throw new Error('照片已删除，请刷新');
     if (indices.length && row.revision !== review.baseRevision) throw new Error('餐食已变化，请放弃本次结果后重试');
     const result = JSON.parse(row.result_json);
     result.append_review = { ...review, status: indices.length ? 'accepted' : 'discarded', selectedIndices: indices };

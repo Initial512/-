@@ -12,8 +12,10 @@ import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructur
 import {
   applyRemoteRecord, applyRemoteRecords, getSyncState, prepareInitialManifest, readConflictContent, RemoteRecordDependencyError,
   serializeDirtyOutbox, withRemoteApplyGuard,
-  type OutboxRow, type SyncChange, type SyncEntityType, type SyncRecord, type SyncState,
+  type OutboxRow, type PhotoFileMatches, type SyncChange, type SyncEntityType, type SyncRecord, type SyncState,
 } from '../infrastructure/persistence/cloudSyncRepository.ts';
+import type { FileOps } from '../infrastructure/photos/photoStore.ts';
+import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
 
 export type CloudSyncPhase = 'consent_required' | 'disabled' | 'syncing' | 'idle' | 'offline' | 'backoff' | 'reset_pending' | 'error';
 /** throughId is the highest unread row ID included in this displayed snapshot. */
@@ -124,6 +126,7 @@ export class CloudSyncController {
   private readonly remoteListeners = new Set<() => void>();
   private remoteRecordsChanged = false;
   private readonly afterSync?: () => void;
+  private readonly photoFileMatches?: PhotoFileMatches;
   private readonly accountScopedConsent: boolean;
   private accountConsentChecked = false;
   private consentPromptHandled = false;
@@ -142,6 +145,7 @@ export class CloudSyncController {
   constructor(options: {
     db: SqlDatabaseSource; authorized: Authorized; ownerCurrent: () => boolean; ownerUserId: string; datasetId: string;
     newId: () => string; now?: () => number; online?: () => Promise<boolean>; cleanup?: CloudSyncCleanup; afterSync?: () => void; debounceMs?: number;
+    files?: Pick<FileOps, 'exists' | 'size' | 'sha256'>;
     deferAutomaticStart?: boolean;
     accountScopedConsent?: boolean;
     diagnosticSink?: SyncDiagnosticSink;
@@ -155,6 +159,11 @@ export class CloudSyncController {
     this.now = options.now ?? Date.now; this.online = options.online; this.cleanup = options.cleanup;
     this.debounceMs = options.debounceMs ?? 750;
     this.afterSync = options.afterSync;
+    const files = options.files;
+    this.photoFileMatches = files ? async (path, sha256, byteSize) => {
+      if (!await files.exists(path) || await files.size(path) !== byteSize || await files.sha256(path) !== sha256) return false;
+      return files.exists(thumbRelativePath(path));
+    } : undefined;
     this.accountScopedConsent = options.accountScopedConsent ?? false;
     this.automaticStarted = !options.deferAutomaticStart;
     this.diagnosticSink = options.diagnosticSink;
@@ -792,7 +801,7 @@ export class CloudSyncController {
               const before = conflict ? canonical(await readConflictContent(tx, record, now)) : null;
               const rejectedMealAttempt = unchanged && !sent.deleted && (conflict || result.status === 'duplicate')
                 ? sent.payload : undefined;
-              if (await applyRemoteRecord(tx, record, now, conflict && unchanged, rejectedMealAttempt)) {
+              if (await applyRemoteRecord(tx, record, now, conflict && unchanged, rejectedMealAttempt, this.photoFileMatches)) {
                 if (conflict && before !== canonical(await readConflictContent(tx, record, now))) noticeGeneration = generation;
                 if (visibleChange || noticeGeneration !== null) appliedVisible = true;
               }

@@ -22,7 +22,8 @@ export function retiredReplaceJob(alias: string): string {
 
 /** 旧替换任务的候选照片保持 local_saved（文件不被孤儿清理删除），但永远不进入正式照片查询。 */
 export function officialPhoto(alias: string): string {
-  return `NOT EXISTS (SELECT 1 FROM ai_jobs replacement WHERE replacement.photo_id=${alias}.id AND ${retiredReplaceJob('replacement')})`;
+  return `(${alias}.official=1 OR (${alias}.official IS NULL AND NOT EXISTS (
+    SELECT 1 FROM ai_jobs replacement WHERE replacement.photo_id=${alias}.id AND ${retiredReplaceJob('replacement')})))`;
 }
 
 /** Jobs for a photo removed together with its nutrition are historical. */

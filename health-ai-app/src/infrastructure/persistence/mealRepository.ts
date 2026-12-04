@@ -22,6 +22,7 @@ import { periodOf } from '../../domain/meals/period.ts';
 import { applyAppend, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
 import { createDatabaseScope, isDatabaseScopeSource, type DatabaseScopeSource, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor } from './sqlDatabase.ts';
+import { mealPhotoDeletionNeedsServerResult } from './cloudSyncSql.ts';
 import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 
 
@@ -897,7 +898,8 @@ export async function countFailedRecognition(db: SqlDatabaseSource): Promise<num
 export async function listReferencedPhotoPaths(db: SqlDatabaseSource): Promise<string[]> {
   const rows = await createDatabaseScope(db).getAllAsync<{ relative_path: string }>(
     `SELECT relative_path FROM meal_photos p WHERE p.status != 'deleted' OR (p.nutrition_deleted=1
-      AND EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=p.meal_id AND o.state='pending'))`,
+      AND EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=p.meal_id AND o.state IN ('pending','isolated'))
+      AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')})`,
   );
   return rows.map((r) => r.relative_path);
 }

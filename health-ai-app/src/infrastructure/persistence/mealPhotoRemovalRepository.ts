@@ -101,4 +101,9 @@ export async function clearRemovedPhotoResult(tx: SqlExecutor, mealId: string, p
       '$.uncertainty_notes','$.excluded_items','$.ratio_carryover','$.portion_warning'),
     raw_content_excerpt=NULL
     WHERE meal_id=? AND photo_id=? AND (result_json IS NOT NULL OR raw_content_excerpt IS NOT NULL)`, [mealId, photoId]);
+  for (const review of ['append_review', 'replace_review']) {
+    await tx.runAsync(`UPDATE ai_jobs SET result_json=json_set(result_json,'$.${review}.status','discarded')
+      WHERE meal_id=? AND photo_id=? AND json_extract(CASE WHEN json_valid(result_json) THEN result_json END,'$.${review}.status')='pending'`,
+    [mealId, photoId]);
+  }
 }

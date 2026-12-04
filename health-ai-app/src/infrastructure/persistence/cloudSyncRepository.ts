@@ -6,7 +6,7 @@ import { CHANGED_INITIAL_MANIFEST_V2, INITIAL_MANIFEST_V2, INVALID_OPERATION_ID,
 import { readDashboardTarget } from './dashboardRepository.ts';
 import { PlanningError, readCurrentPlanning } from './healthRepository.ts';
 import { officialPhoto } from './jobFilters.ts';
-import { findUnattributedPhotoResults, retirePhotoNutrition } from './mealPhotoRemovalRepository.ts';
+import { clearRemovedPhotoResult, findUnattributedPhotoResults, retirePhotoNutrition } from './mealPhotoRemovalRepository.ts';
 import { syncMealStatusFromJobs } from './mealStatusSync.ts';
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor, type SqlValue } from './sqlDatabase.ts';
 import { snapshotFoodsJson } from './sqlFragments.ts';
@@ -20,6 +20,7 @@ export type SyncRecord = {
   payload: Record<string, unknown> | null;
 };
 export type SyncChange = SyncRecord & { cursor: number };
+export type PhotoFileMatches = (path: string, sha256: string, byteSize: number) => Promise<boolean>;
 export type SyncState = {
   owner_user_id: string; dataset_id: string; device_id: string; cursor: number; generation: number;
   privacy_version: string | null; consented_at: number | null; bootstrap_snapshot_id: string | null;
@@ -441,7 +442,8 @@ function restoreCentralMealSource(source: Row, foods: Row[], revision: number): 
   return json(result.value);
 }
 
-async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, unknown>, now: number, rejectedPhotoIds: ReadonlySet<string>): Promise<void> {
+async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, unknown>, now: number,
+  rejectedPhotoIds: ReadonlySet<string>, photoFileMatches?: PhotoFileMatches): Promise<void> {
   const meal = object(payload.meal);
   if (requiredString(meal.id, 'meal.id') !== id) throw new Error('远端餐食标识不一致');
   const status = requiredString(meal.status, 'meal.status');
@@ -474,10 +476,14 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     const local = localById.get(photoId);
     const remoteStatus = requiredString(value.status, 'photo.status');
     const sha = requiredString(value.sha256, 'photo.sha256');
+    const official = value.official === false ? 0 : 1;
     const deleteNutrition = remoteStatus === 'deleted' && value.nutrition_deleted === true;
     if (deleteNutrition) removedNutrition.add(photoId);
     const restoreRejectedPhoto = local?.nutrition_deleted === 1 && rejectedPhotoIds.has(photoId);
     if (restoreRejectedPhoto) removedNutrition.delete(photoId);
+    if (local && local.official !== official) {
+      await tx.runAsync('UPDATE meal_photos SET official=? WHERE id=? AND meal_id=?', [official, photoId, id]);
+    }
     if (local?.status === 'deleted' && !restoreRejectedPhoto && (!restoring || local.nutrition_deleted === 1)) {
       if (deleteNutrition && local.nutrition_deleted !== 1) {
         await tx.runAsync('UPDATE meal_photos SET nutrition_deleted=1 WHERE id=? AND meal_id=?', [photoId, id]);
@@ -513,16 +519,18 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
       }
       continue;
     }
-    const path = typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.jpg`;
-    const retainedFiles = restoreRejectedPhoto && await tx.getFirstAsync(
-      'SELECT 1 FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
+    const changedRejectedBytes = !!(restoreRejectedPhoto && local && local.sha256 !== sha);
+    const path = changedRejectedBytes ? `photos/cloud-sync/${photoId}-${sha.slice(0, 16)}.jpg`
+      : typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.jpg`;
+    const retainedFiles = !!(restoreRejectedPhoto && !changedRejectedBytes && photoFileMatches
+      && await photoFileMatches(path, descriptor.sha256, descriptor.byte_size).catch(() => false));
     const nextStatus = remoteStatus === 'deleted' ? 'deleted' : retainedFiles ? 'local_saved' : 'missing';
-    await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at,nutrition_deleted)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sha256=excluded.sha256,byte_size=excluded.byte_size,width=excluded.width,
+    await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at,nutrition_deleted,official)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET relative_path=excluded.relative_path,sha256=excluded.sha256,byte_size=excluded.byte_size,width=excluded.width,
       height=excluded.height,capture_source=excluded.capture_source,status=excluded.status,created_at=excluded.created_at,
-      remote_photo_json=NULL,nutrition_deleted=excluded.nutrition_deleted`,
+      remote_photo_json=NULL,nutrition_deleted=excluded.nutrition_deleted,official=excluded.official`,
     [photoId, id, path, descriptor.sha256, descriptor.byte_size, descriptor.width, descriptor.height,
-      descriptor.capture_source, nextStatus, descriptor.created_at, deleteNutrition ? 1 : 0]);
+      descriptor.capture_source, nextStatus, descriptor.created_at, deleteNutrition ? 1 : 0, official]);
     if ((restoring || restoreRejectedPhoto) && nextStatus !== 'deleted') {
       await tx.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
     }
@@ -602,7 +610,10 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
       correction.estimate == null ? null : json(correction.estimate), optionalNumber(correction.intake_ratio) ?? 1, optionalNumber(correction.linked_revision)]);
   }
   // A stale or conflicted snapshot can still contain foods from a photo already removed.
-  for (const photoId of removedNutrition) await retirePhotoNutrition(tx, id, revision, photoId, now);
+  for (const photoId of removedNutrition) {
+    await retirePhotoNutrition(tx, id, revision, photoId, now);
+    await clearRemovedPhotoResult(tx, id, photoId);
+  }
   if (removedNutrition.size) await syncMealStatusFromJobs(tx, now, [id]);
 }
 
@@ -624,6 +635,7 @@ async function applyDeleted(tx: SqlExecutor, entityType: SyncEntityType, id: str
 /** A pending local afterimage keeps its actual merge base; the remote snapshot is applied by a later ack/conflict. */
 export async function applyRemoteRecord(
   tx: SqlExecutor, record: SyncRecord, now: number, force = false, rejectedMealAttempt?: Record<string, unknown>,
+  photoFileMatches?: PhotoFileMatches,
 ): Promise<boolean> {
   const rejectedPhotoIds = new Set<string>();
   // Only an unchanged push receipt can undo its own photo tombstone. Older pulls
@@ -642,7 +654,7 @@ export async function applyRemoteRecord(
   else {
     const payload = object(record.payload);
     if (intBoolean(payload.schema_version) !== 1 && payload.schema_version !== 1) throw new Error('不支持的同步数据结构');
-    if (record.entity_type === 'meal') await applyMeal(tx, record.entity_id, payload, now, rejectedPhotoIds);
+    if (record.entity_type === 'meal') await applyMeal(tx, record.entity_id, payload, now, rejectedPhotoIds, photoFileMatches);
     else if (record.entity_type === 'profile') {
       const profile = object(payload.profile);
       if (requiredString(profile.id, 'profile.id') !== record.entity_id) throw new Error('远端档案标识不一致');

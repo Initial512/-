@@ -668,6 +668,11 @@ UPDATE meals SET photo_removal_blocked=NULL WHERE deleted_at IS NULL
   AND id IN (SELECT meal_id FROM ai_jobs WHERE model='cloud_sync');
 `,
   },
+  {
+    version: 26,
+    // NULL keeps the legacy job-based inference; restored candidates persist the synced decision.
+    sql: `ALTER TABLE meal_photos ADD COLUMN official INTEGER CHECK (official IN (0,1));`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

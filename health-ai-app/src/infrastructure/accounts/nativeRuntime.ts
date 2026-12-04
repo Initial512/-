@@ -88,7 +88,7 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, root: DatabaseScopeSo
     authorized: (path, body) => accountSession.authorized(path, body, 'POST', undefined, dataset.owner_user_id),
   }) : undefined;
   sync = hostedUrl ? new CloudSyncController({
-    db: uninstrumentedDb, ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, newId: () => Crypto.randomUUID(),
+    db: uninstrumentedDb, files, ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, newId: () => Crypto.randomUUID(),
     ownerCurrent,
     deferAutomaticStart: true,
     accountScopedConsent: true,

@@ -8,3 +8,10 @@ export const NEW_OPERATION_ID = "lower(hex(randomblob(4)))||'-'||lower(hex(rando
 // same transaction as any change to the pending snapshot.
 export const INITIAL_MANIFEST_V2 = '{"version":2}';
 export const CHANGED_INITIAL_MANIFEST_V2 = '{"version":2,"changed":true}';
+
+/** A purely local pending row cannot receive a rejection; known server state still needs protection. */
+export function mealPhotoDeletionNeedsServerResult(mealId: string): string {
+  return `(EXISTS (SELECT 1 FROM sync_entity_versions v
+      WHERE v.entity_type='meal' AND v.entity_id=${mealId} AND v.revision>0)
+    OR EXISTS (SELECT 1 FROM sync_state s WHERE s.id=1 AND (s.privacy_version IS NOT NULL OR s.consented_at IS NOT NULL)))`;
+}

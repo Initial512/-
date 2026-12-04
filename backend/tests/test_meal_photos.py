@@ -1115,6 +1115,63 @@ def test_add_then_remove_in_one_sync_keeps_the_new_photo(sync, stale_base):  # n
     assert active_meal_kcal(result["record"]["payload"]) == 80
 
 
+@pytest.mark.parametrize("conflict_fallback", [False, True])
+def test_last_official_photo_rejection_preserves_backup_and_bytes(sync, conflict_fallback):  # noqa: F811
+    assert consent(sync).status_code == 200
+    assert consent(sync, device="device-b").status_code == 200
+    initial = two_photo_meal()
+    meal_id = initial["meal"]["id"]
+    official, candidate = initial["photos"]
+    candidate["official"] = False
+    data = jpeg()
+    official.update(
+        sha256=hashlib.sha256(data).hexdigest(),
+        byte_size=len(data),
+        capture_source="camera",
+    )
+    initial["foods"] = [{**initial["foods"][0], "kcal_est": 80}]
+    created = push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0]
+    assert created["status"] == "accepted"
+    edited = {**initial, "meal": {**initial["meal"], "meal_type": "午餐"}}
+    saved = push(sync, operation("meal", meal_id, 1, edited)).json()["results"][0]
+    assert saved["status"] == "accepted"
+
+    env_photo = {
+        "device_id": "device-a",
+        "generation": 1,
+        "meal_id": meal_id,
+        "photo_id": official["id"],
+        "sha256": official["sha256"],
+        "byte_size": len(data),
+    }
+    sync.photo_receipt = sync.client.get(
+        "/v1/sync/consent", headers=headers(sync.tokens)
+    ).json()["photo_receipt"]
+    assert upload(sync, env_photo, data).json()["complete"]
+
+    rejected = push(
+        sync,
+        operation(
+            "meal",
+            meal_id,
+            1,
+            remove_photo_from_payload(
+                initial, 0, meal_type="晚餐" if conflict_fallback else None
+            ),
+        ),
+        device="device-b",
+    ).json()["results"][0]
+    assert rejected["status"] == "conflict"
+    assert rejected["record"] == saved["record"]
+    assert active_meal_kcal(rejected["record"]["payload"]) == 80
+    restored = call(sync, "download", {**env_photo, "offset": 0})
+    assert restored.status_code == 200
+    restored_bytes = base64.b64decode(restored.json()["data"])
+    assert restored_bytes == data
+    assert hashlib.sha256(restored_bytes).hexdigest() == official["sha256"]
+    assert counts(sync) == (1, 1)
+
+
 @pytest.mark.parametrize("conflicting_edits", [False, True])
 def test_retired_replacement_candidate_does_not_count_as_the_last_photo(sync, conflicting_edits):  # noqa: F811
     assert consent(sync).status_code == 200
@@ -1207,29 +1264,33 @@ def test_legacy_photo_only_write_cannot_erase_merged_nutrition_removal(
     assert final["meal"]["meal_type"] == "午餐"
 
 
-@pytest.mark.parametrize("legacy_cloud", [False, True])
+@pytest.mark.parametrize("cloud_marker", [None, False, True])
+@pytest.mark.parametrize("stale_false", [False, True])
 @pytest.mark.parametrize("conflicting_edits", [False, True])
 def test_stale_photo_removal_stops_on_unknown_cloud_attribution(
-    sync, legacy_cloud, conflicting_edits  # noqa: F811
+    sync, cloud_marker, stale_false, conflicting_edits  # noqa: F811
 ):
     assert consent(sync).status_code == 200
     initial = two_photo_meal()
     initial.pop("photo_removal_blocked")
     initial["meal"]["user_description"] = "旧版整餐说明"
-    if not legacy_cloud:
-        initial["photo_removal_blocked"] = True
+    if cloud_marker is not None:
+        initial["photo_removal_blocked"] = cloud_marker
     meal_id = initial["meal"]["id"]
     assert push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0]["status"] == "accepted"
     edited = {**initial, "meal": {**initial["meal"], "meal_type": "午餐"}}
     current = push(sync, operation("meal", meal_id, 1, edited)).json()["results"][0]
     assert current["status"] == "accepted"
-    if not legacy_cloud:
+    if cloud_marker is True:
         assert current["record"]["payload"]["photo_removal_blocked"] is True
 
     stale = remove_photo_from_payload(
         initial, 0, meal_type="晚餐" if conflicting_edits else None
     )
-    stale.pop("photo_removal_blocked", None)
+    if stale_false:
+        stale["photo_removal_blocked"] = False
+    else:
+        stale.pop("photo_removal_blocked", None)
     rejected = push(sync, operation("meal", meal_id, 1, stale)).json()["results"][0]
     assert rejected["status"] == "conflict"
     assert rejected["record"] == current["record"]
