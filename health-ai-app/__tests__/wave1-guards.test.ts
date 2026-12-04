@@ -67,7 +67,8 @@ test('费用确认和删除确认都用月白确认框，不用系统 Alert', ()
   for (const f of sources.filter(f => f.path !== capturePath)) assert.doesNotMatch(f.text, /Alert\.alert\(/, f.path);
   assert.deepEqual([...src(capturePath).matchAll(/Alert\.alert\('([^']+)', '([^']+)'\)/g)].map(m => [m[1], m[2]]).sort(),
     [['已记录到今天', '拍照餐食按当前时间记录，饮食页已切换到今天。'], ['打开相册失败', '请重试，或从拍照入口记录餐食。'], ['照片尺寸过大', '请选择尺寸较小的照片。']]);
-  assert.match(src('src/features/meals/MealResultScreen.tsx'), /已发给 DeepSeek 的请求仍可能执行并收费/);
+  assert.match(src('src/features/meals/MealResultScreen.tsx'), /<ConfirmDialog[^>]*删除这张餐食照片/);
+  assert.match(src('src/features/records/RecordsScreen.tsx'), /有记录正在识别，可能已收费/);
 });
 
 test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在执行层再判断', () => {
@@ -81,7 +82,7 @@ test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在�
 test('普通新增不请求拍摄时间 EXIF、增量迁移含授权与描述字段、产品里没有示例数据和占位符', () => {
   assert.doesNotMatch(src('src/app/usePhotoCapture.ts'), /exif: true/);
   const migrations = src('src/infrastructure/persistence/migrations.ts');
-  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 23, '迁移追加至 v23');
+  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 27, '迁移追加至 v27');
   for (const f of sources) {
     assert.doesNotMatch(code(f.text), /示例数据|〔|〕/, f.path);
     assert.doesNotMatch(code(f.text), /今日日报|趋势页|记录体重|改份量/, `${f.path}：没上线的功能没有入口文案`);

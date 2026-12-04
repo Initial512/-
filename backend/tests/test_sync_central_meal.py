@@ -555,7 +555,7 @@ def test_v22_cached_photo_writeback_preserves_cloud_replacement(
             live_device("skip-photo-replacement-version", tmp_path)
         )
         lagged_before = lagging(restore)
-        assert lagged_before["schemaVersion"] == 23
+        assert lagged_before["schemaVersion"] >= 23
         assert (
             lagged_before["revision"] == 1
             and lagged_before["first"]["labels"] == V2_DETAILS

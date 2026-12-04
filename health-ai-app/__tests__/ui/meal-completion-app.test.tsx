@@ -183,7 +183,7 @@ test('P2-2 diet backfill opens its saved historical day from a different records
   expect(env.calls).toHaveLength(1);
 });
 
-test('P2-3 an accidental selection can be deleted with automatic recognition disabled', async () => {
+test('an unrecognized record can be deleted by long-press from the diet page', async () => {
   env.deps.visionGateway = undefined;
   await pickerPhoto();
   await render(<App />);
@@ -196,15 +196,19 @@ test('P2-3 an accidental selection can be deleted with automatic recognition dis
   const saved = await db.getFirstAsync<{ id: string }>('SELECT id FROM meals');
   await fireEvent.press(screen.getByRole('button', { name: '返回首页' }));
   await act(() => home().onOpenMeal(saved!.id));
-  const remove = await screen.findByRole('button', { name: '删除本次记录' });
+  await screen.findByRole('header', { name: '餐食详情' });
+  expect(screen.queryByRole('button', { name: '删除本次记录' })).toBeNull();
   const photo = (await db.getFirstAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photos'))!;
   expect(await env.deps.files.exists(photo.relative_path)).toBe(true);
-  await fireEvent.press(remove);
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '饮食' }));
+  await fireEvent(await screen.findByRole('button', { name: /查看餐食详情/ }), 'longPress');
+  await fireEvent.press(screen.getByRole('button', { name: '删除' }));
   await fireEvent.press(await screen.findByRole('button', { name: '保留' }));
   expect(await env.deps.files.exists(photo.relative_path)).toBe(true);
-  await fireEvent.press(await screen.findByRole('button', { name: '删除本次记录' }));
-  await fireEvent.press(screen.getByRole('button', { name: '删除' }));
-  await screen.findByRole('button', { name: '记录一餐' });
+  await fireEvent.press(await screen.findByRole('button', { name: '删除' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '删除 1 条' }));
+  await screen.findByText('这一天还没有记录');
   expect(await db.getFirstAsync('SELECT state FROM ai_jobs')).toEqual({ state: 'cancelled' });
   expect(await db.getFirstAsync('SELECT COUNT(*) n FROM meals WHERE deleted_at IS NULL')).toEqual({ n: 0 });
   expect(await db.getFirstAsync('SELECT COUNT(*) n FROM job_cost_consents')).toEqual({ n: 0 });
@@ -438,7 +442,7 @@ test('rerun from meal menu uses the same fullscreen route and commits without a 
   } finally { release(); }
 });
 
-test('result menu deletes the whole record and its photo files after confirmation', async () => {
+test('recognized meals are deleted only from the diet page, including their photo files', async () => {
   await pickerPhoto();
   await startFromPlus();
   await screen.findByRole('header', { name: '识别结果' });
@@ -447,12 +451,17 @@ test('result menu deletes the whole record and its photo files after confirmatio
   expect(await env.deps.files.exists(thumbnail)).toBe(true);
 
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
-  expect(screen.queryByRole('button', { name: '删除当前照片' })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '删除这条记录' }));
-  await screen.findByRole('header', { name: '删除这条饮食记录？' });
-  await fireEvent.press(screen.getByRole('button', { name: '删除' }));
+  expect(await screen.findByRole('button', { name: '重新识别' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^删除/ })).toBeNull();
+  await fireEvent.press(screen.getAllByRole('button', { name: '关闭餐食操作' }).at(-1)!);
+  await complete();
 
-  await screen.findByRole('button', { name: '记录一餐' });
+  await fireEvent.press(await screen.findByRole('button', { name: '饮食' }));
+  await fireEvent(await screen.findByRole('button', { name: /195 kcal，查看餐食详情/ }), 'longPress');
+  await fireEvent.press(screen.getByRole('button', { name: '删除' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '删除 1 条' }));
+  await screen.findByText('这一天还没有记录');
+  await fireEvent.press(screen.getByRole('button', { name: '首页' }));
   await waitFor(() => expect(snapshot()?.meals).toEqual([]));
   expect(await env.deps.db.getFirstAsync('SELECT deleted_at FROM meals WHERE id=?', [meal.id]))
     .toEqual({ deleted_at: env.clock.t });
@@ -498,4 +507,51 @@ test('saved five-photo detail maps thumbnails through SQLite and MealRoute, incl
   await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
   expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe(env.deps.files.toUri(rows[4]!.relative_path));
   expect(env.calls).toHaveLength(1); // Only the existing fake completion; thumbnail selection sends no request.
+});
+
+test('deleting the first of two recognized photos takes the meal from 275 to 80 kcal', async () => {
+  await pickerPhoto();
+  await startFromPlus();
+  await screen.findAllByText('米饭');
+  await complete();
+  await waitFor(() => expect(snapshot()?.total?.kcal).toBe(195));
+  const original = await persisted();
+  const { db, now, newId, visionGateway, files } = env.deps;
+  const recognition = JSON.parse(VALID_RECOGNITION);
+  env.setResponder(async () => okCompletion(JSON.stringify({
+    ...recognition, food_items: [{ ...recognition.food_items[0], display_name: '炒杂蔬', kcal: 80, protein_g: 8, fat_g: 4, carbs_g: 3 }],
+  })));
+  env.clock.t += 60_000;
+  const added = await appendMealPhoto(env.deps, { mealId: original.id, clientOpId: newId(),
+    sourceUri: await writeFakePhoto(env.srcDir, 'mixed-vegetables.jpg', 3000), captureSource: 'library', width: 10, height: 10 });
+  const edit = createMealAppend({ db, now, newId, verifiedKeyInstance: async () => visionGateway?.identity() ?? null });
+  await edit.authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId: added.jobId });
+  expect(await runPendingJobs(env.deps, { trigger: 'manual', acceptAppendFoods: true, targetJobId: added.jobId })).toMatchObject({ completed: 1 });
+  expect((await createRecordsDataSource(env.deps).loadDashboard(today)).total?.kcal).toBe(275);
+
+  await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /275 kcal，查看餐食详情/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: '切换到第 1 张照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
+  await fireEvent.press(screen.getByRole('button', { name: '删除当前照片' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^删除$/ }));
+
+  await waitFor(() => expect(screen.queryByRole('header', { name: '删除这张餐食照片？' })).toBeNull());
+  expect((await createRecordsDataSource(env.deps).loadDashboard(today)).total?.kcal).toBe(80);
+  expect(await screen.findByText('炒杂蔬')).toBeTruthy();
+  expect(screen.queryByText('米饭')).toBeNull();
+  expect(screen.queryByRole('button', { name: '切换到第 2 张照片' })).toBeNull();
+  expect(await files.exists(original.relative_path)).toBe(false);
+  const remaining = await db.getFirstAsync<{ relative_path: string }>(
+    'SELECT p.relative_path FROM meal_photos p JOIN ai_jobs j ON j.photo_id=p.id WHERE j.id=?', [added.jobId]);
+  expect(await files.exists(remaining!.relative_path)).toBe(true);
+  await fireEvent.press(await screen.findByRole('button', { name: '餐食更多操作' }));
+  expect(await screen.findByRole('button', { name: '修改餐次' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^删除/ })).toBeNull();
+  await fireEvent.press(screen.getAllByRole('button', { name: '关闭餐食操作' }).at(-1)!);
+  await fireEvent.press(await screen.findByRole('button', { name: '返回上一页' }));
+  expect(await screen.findByRole('button', { name: /80 kcal，查看餐食详情/ })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '首页' }));
+  await waitFor(() => expect(snapshot()).toMatchObject({ meals: [{ id: original.id, names: ['炒杂蔬'] }],
+    total: { kcal: 80, protein: 8, fat: 4, carbs: 3 } }));
 });

@@ -12,8 +12,10 @@ import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructur
 import {
   applyRemoteRecord, applyRemoteRecords, getSyncState, prepareInitialManifest, readConflictContent, RemoteRecordDependencyError,
   serializeDirtyOutbox, withRemoteApplyGuard,
-  type OutboxRow, type SyncChange, type SyncEntityType, type SyncRecord, type SyncState,
+  type OutboxRow, type PhotoFileMatches, type SyncChange, type SyncEntityType, type SyncRecord, type SyncState,
 } from '../infrastructure/persistence/cloudSyncRepository.ts';
+import { clearRemovedPhotoResult } from '../infrastructure/persistence/mealPhotoRemovalRepository.ts';
+import type { FileOps } from '../infrastructure/photos/photoStore.ts';
 
 export type CloudSyncPhase = 'consent_required' | 'disabled' | 'syncing' | 'idle' | 'offline' | 'backoff' | 'reset_pending' | 'error';
 /** throughId is the highest unread row ID included in this displayed snapshot. */
@@ -124,6 +126,7 @@ export class CloudSyncController {
   private readonly remoteListeners = new Set<() => void>();
   private remoteRecordsChanged = false;
   private readonly afterSync?: () => void;
+  private readonly photoFileMatches?: PhotoFileMatches;
   private readonly accountScopedConsent: boolean;
   private accountConsentChecked = false;
   private consentPromptHandled = false;
@@ -142,6 +145,7 @@ export class CloudSyncController {
   constructor(options: {
     db: SqlDatabaseSource; authorized: Authorized; ownerCurrent: () => boolean; ownerUserId: string; datasetId: string;
     newId: () => string; now?: () => number; online?: () => Promise<boolean>; cleanup?: CloudSyncCleanup; afterSync?: () => void; debounceMs?: number;
+    files?: Pick<FileOps, 'exists' | 'size' | 'sha256'>;
     deferAutomaticStart?: boolean;
     accountScopedConsent?: boolean;
     diagnosticSink?: SyncDiagnosticSink;
@@ -155,6 +159,10 @@ export class CloudSyncController {
     this.now = options.now ?? Date.now; this.online = options.online; this.cleanup = options.cleanup;
     this.debounceMs = options.debounceMs ?? 750;
     this.afterSync = options.afterSync;
+    const files = options.files;
+    this.photoFileMatches = files ? async (path, sha256, byteSize) => (
+      await files.exists(path) && await files.size(path) === byteSize && await files.sha256(path) === sha256
+    ) : undefined;
     this.accountScopedConsent = options.accountScopedConsent ?? false;
     this.automaticStarted = !options.deferAutomaticStart;
     this.diagnosticSink = options.diagnosticSink;
@@ -720,6 +728,7 @@ export class CloudSyncController {
     if (results.length !== operations.length) throw invalid();
     const byId = new Map(operations.map(operation => [operation.operation_id, operation]));
     let appliedVisible = false;
+    let photoRemovalConfirmed = false;
     await withLocalActivity(() => this.db.transaction(async tx => {
       const syncState = await this.requireState(tx);
       if (syncState.disabled || syncState.reset_pending) throw new AccountError(409, 'sync_disabled');
@@ -776,10 +785,11 @@ export class CloudSyncController {
             outboxByEntity.delete(key);
           }
           let noticeGeneration: number | null = null;
+          let linearSuperseded = false;
           if (record) {
             // A newer local afterimage descends from this accepted payload. Only then is advancing
             // its merge base safe; a server-merged or pulled record must not be treated as its base.
-            const linearSuperseded = !!superseded && !conflict && record.deleted === sent.deleted
+            linearSuperseded = !!superseded && !conflict && record.deleted === sent.deleted
               && (sent.deleted || canonical(record.payload) === canonical(sent.payload));
             if (linearSuperseded) {
               await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
@@ -790,7 +800,9 @@ export class CloudSyncController {
                 || (!record.deleted && canonical(record.payload) !== canonical(sent.payload));
               const now = this.now();
               const before = conflict ? canonical(await readConflictContent(tx, record, now)) : null;
-              if (await applyRemoteRecord(tx, record, now, conflict && unchanged)) {
+              const rejectedMealAttempt = unchanged && !sent.deleted && (conflict || result.status === 'duplicate')
+                ? sent.payload : undefined;
+              if (await applyRemoteRecord(tx, record, now, conflict && unchanged, rejectedMealAttempt, this.photoFileMatches)) {
                 if (conflict && before !== canonical(await readConflictContent(tx, record, now))) noticeGeneration = generation;
                 if (visibleChange || noticeGeneration !== null) appliedVisible = true;
               }
@@ -800,12 +812,40 @@ export class CloudSyncController {
               ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
             [sent.entity_type, sent.entity_id, result.revision, this.now()]);
           }
+          if (sent.entity_type === 'meal' && !sent.deleted) {
+            if (record && record.payload && Array.isArray(sent.payload.photos) && Array.isArray(record.payload.photos)) {
+              const remotePhotos = new Map(record.payload.photos.flatMap(item => {
+                const photo = item && typeof item === 'object' ? item as Record<string, unknown> : null;
+                return photo && typeof photo.id === 'string' ? [[photo.id, photo] as const] : [];
+              }));
+              for (const item of sent.payload.photos) {
+                const photo = item && typeof item === 'object' ? item as Record<string, unknown> : null;
+                if (!photo || typeof photo.id !== 'string' || photo.meal_id !== sent.entity_id
+                  || photo.status !== 'deleted' || photo.nutrition_deleted !== true) continue;
+                const remote = remotePhotos.get(photo.id);
+                if (remote?.meal_id !== sent.entity_id || remote.status !== 'deleted' || remote.nutrition_deleted !== true) continue;
+                const confirmed = await tx.runAsync(`UPDATE meal_photos SET deletion_confirmed=1
+                  WHERE meal_id=? AND id=? AND status='deleted' AND nutrition_deleted=1`, [sent.entity_id, photo.id]);
+                if (confirmed.changes) {
+                  await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
+                  photoRemovalConfirmed = true;
+                }
+              }
+            } else if (unchanged) {
+              const confirmed = await tx.getAllAsync<{ id: string }>(
+                "SELECT id FROM meal_photos WHERE meal_id=? AND status='deleted' AND nutrition_deleted=1",
+                [sent.entity_id],
+              );
+              for (const photo of confirmed) await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
+            }
+          }
           if (conflict) await tx.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,local_payload_json,remote_record_json,reason,created_at,resolved_at,notice_generation)
             VALUES(?,?,?,?,?,?,?,?,?)`, [sent.operation_id, sent.entity_type, sent.entity_id, sentJson, JSON.stringify(result.record), result.status,
             this.now(), this.now(), noticeGeneration]);
         }
       });
     }));
+    if (photoRemovalConfirmed) this.afterSync?.();
     if (appliedVisible) this.remoteRecordsChanged = true;
   }
 

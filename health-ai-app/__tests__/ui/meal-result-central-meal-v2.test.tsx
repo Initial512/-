@@ -163,7 +163,6 @@ function buildCentralProps(
     onRetry: jest.fn(async () => {}),
     onRetake: jest.fn(),
     onAiKey: jest.fn(),
-    onConfirmDelete: jest.fn(async () => true),
     onCorrect: jest.fn(async () => {}),
     onAppend: jest.fn(),
     onChangePhotoIntake: overrides.onChangePhotoIntake ?? jest.fn(async () => {}),

@@ -653,6 +653,32 @@ CREATE INDEX idx_sync_conflicts_unread ON sync_conflicts(notice_generation,id)
     // A retained local JPEG can differ from the server's version of its photo ID.
     sql: `ALTER TABLE meal_photos ADD COLUMN remote_photo_json TEXT;`,
   },
+  {
+    version: 24,
+    // Older clients could delete a photo while keeping its recorded nutrition.
+    sql: `ALTER TABLE meal_photos ADD COLUMN nutrition_deleted INTEGER NOT NULL DEFAULT 0
+      CHECK (nutrition_deleted=0 OR (nutrition_deleted=1 AND status='deleted'));`,
+  },
+  {
+    version: 25,
+    // NULL is a legacy restore for which sync never sent an attribution decision.
+    sql: `
+ALTER TABLE meals ADD COLUMN photo_removal_blocked INTEGER DEFAULT 0 CHECK (photo_removal_blocked IN (0,1));
+UPDATE meals SET photo_removal_blocked=NULL WHERE deleted_at IS NULL
+  AND id IN (SELECT meal_id FROM ai_jobs WHERE model='cloud_sync');
+`,
+  },
+  {
+    version: 26,
+    // NULL keeps the legacy job-based inference; restored candidates persist the synced decision.
+    sql: `ALTER TABLE meal_photos ADD COLUMN official INTEGER CHECK (official IN (0,1));`,
+  },
+  {
+    version: 27,
+    // A newer meal edit must not erase the server confirmation for an earlier photo deletion.
+    sql: `ALTER TABLE meal_photos ADD COLUMN deletion_confirmed INTEGER NOT NULL DEFAULT 0
+      CHECK (deletion_confirmed IN (0,1));`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

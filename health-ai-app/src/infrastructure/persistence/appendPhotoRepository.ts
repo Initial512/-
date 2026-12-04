@@ -82,10 +82,13 @@ export async function resolveAppend(rawDb: SqlDatabaseSource, mealId: string, jo
 }
 
 export async function applyAppend(tx: SqlExecutor, mealId: string, jobId: string, selected: number[], now: number): Promise<void> {
-    const row = await tx.getFirstAsync<{ result_json: string; revision: number; prompt_version: string }>(`SELECT j.result_json,m.revision,j.prompt_version FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
+    const row = await tx.getFirstAsync<{ result_json: string; revision: number; prompt_version: string; photo_status: string }>(`SELECT j.result_json,m.revision,j.prompt_version,p.status AS photo_status
+      FROM ai_jobs j JOIN meals m ON m.id=j.meal_id JOIN meal_photos p ON p.id=j.photo_id AND p.meal_id=j.meal_id
       WHERE j.id=? AND j.meal_id=? AND m.deleted_at IS NULL AND j.state='completed' AND j.idempotency_key LIKE '${APPEND_PREFIX}%'`, [jobId, mealId]);
     const review = appendReview(row?.result_json ?? null);
-    if (!row || review?.status !== 'pending') throw new Error('待确认结果已变化，请刷新');
+    if (!row) throw new Error('待确认结果已变化，请刷新');
+    if (selected.length && row.photo_status === 'deleted') throw new Error('照片已删除，请刷新');
+    if (review?.status !== 'pending') throw new Error('待确认结果已变化，请刷新');
     const parsed = parseFoodRecognition(row.result_json);
     if (!parsed.ok || parsed.value.unreliable_image) throw new Error('结果不可用');
     const indices = [...new Set(selected)];

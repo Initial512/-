@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
+import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { cacheSize, clearCache } from '../src/application/clearCache.ts';
 import { HEALTH_SYNC_CONSENT_VERSION } from '../src/application/cloudSync.ts';
 import { MealPhotoCloud, PHOTO_ACCOUNT_CONSENT_SETTING, removeMealPhoto } from '../src/application/mealPhotoCloud.ts';
@@ -257,19 +258,14 @@ test('远端照片删除影响已落盘照片，迟到下载及账号切换不�
   } finally { await cloud.close(); env.cleanup(); }
 });
 
-test('主动删除单张照片保留识别记录且生成健康同步删除快照', async () => {
+test('唯一照片不能从单张删除入口移除', async () => {
   const { env, deps, save } = await setup();
   try {
     const saved = await save(100);
-    await removeMealPhoto(deps, saved.mealId, saved.photo.id);
-    assert.equal(await deps.files.exists(saved.photo.relative_path), false);
-    assert.ok(await deps.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE entity_id=?', [saved.mealId]));
-    const snapshot = await serializeEntity(deps.db, 'meal', saved.mealId);
-    assert.equal(snapshot.deleted, false);
-    assert.equal((await findMealRecord(deps.db, saved.mealId))?.meal_id, saved.mealId);
-    assert.equal((snapshot.payload.photos as unknown[]).length, 1);
-    assert.equal((snapshot.payload.photos as { status: string }[])[0]?.status, 'deleted');
-    assert.ok(await deps.db.getFirstAsync("SELECT 1 FROM ai_jobs WHERE state='completed' AND meal_id=?", [saved.mealId]));
+    await assert.rejects(removeMealPhoto(deps, saved.mealId, saved.photo.id), /只剩一张照片/);
+    assert.ok(await deps.files.exists(saved.photo.relative_path));
+    assert.equal(await deps.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE entity_id=?', [saved.mealId]), null);
+    assert.equal((await findMealRecord(deps.db, saved.mealId))?.photo_id, saved.photo.id);
   } finally { env.cleanup(); }
 });
 
@@ -289,13 +285,21 @@ test('备份确认迟到时，本机的单张照片删除不会被撤销', async
   try {
     await confirmAccountPhotoConsent();
     const saved = await save(100);
+    // The other tracked photo needs no backup here, so the blocked upload is deterministic.
+    await deps.db.runAsync('DELETE FROM app_settings WHERE key=?', [PHOTO_ACCOUNT_CONSENT_SETTING]);
+    const added = await appendMealPhoto(deps, { mealId: saved.mealId, clientOpId: randomUUID(),
+      sourceUri: await writeFakePhoto(env.srcDir, 'keep.jpg', 128), captureSource: 'library', width: 1, height: 1 });
+    await deps.db.runAsync("UPDATE ai_jobs SET state='completed' WHERE id=?", [added.jobId]);
+    await deps.db.runAsync('DELETE FROM sync_outbox WHERE entity_id=?', [saved.mealId]);
+    await confirmAccountPhotoConsent();
     const work = cloud.run();
     await sent;
     await removeMealPhoto(deps, saved.mealId, saved.photo.id);
     finish();
     await work;
     assert.equal(await deps.db.getFirstAsync('SELECT 1 FROM meal_photo_backup WHERE photo_id=?', [saved.photo.id]), null);
-    assert.equal(await deps.files.exists(saved.photo.relative_path), false);
+    assert.equal(await deps.files.exists(saved.photo.relative_path), true);
+    assert.equal(await deps.files.exists(thumbRelativePath(saved.photo.relative_path)), true);
     assert.ok(await deps.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE entity_id=?', [saved.mealId]));
   } finally { await cloud.close(); env.cleanup(); }
 });

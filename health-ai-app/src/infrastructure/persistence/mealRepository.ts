@@ -6,7 +6,7 @@ import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { replaceReview, validReplaceTarget, discardReplacement, applyReplacement } from './replacePhotoRepository.ts';
-import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
+import { deletedPhotoNutrition, officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { MEAL_STATUS_DRIFT, syncMealStatusFromJobs } from './mealStatusSync.ts';
 import { activeResultJson, foodCorrectionsJson, snapshotFoodsJson } from './sqlFragments.ts';
 import { clearMealTaskText } from './mealTaskPrivacy.ts';
@@ -22,6 +22,7 @@ import { periodOf } from '../../domain/meals/period.ts';
 import { applyAppend, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
 import { createDatabaseScope, isDatabaseScopeSource, type DatabaseScopeSource, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor } from './sqlDatabase.ts';
+import { mealPhotoDeletionNeedsServerResult } from './cloudSyncSql.ts';
 import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 
 
@@ -549,7 +550,7 @@ export interface JobSuccessInput {
 
 export type CommitOutcome = 'committed' | 'discarded';
 
-/** 晚到结果保护：任务必须仍为 processing 且餐食未被删除，否则丢弃 */
+/** 晚到结果保护：任务必须仍为 processing，且餐食与照片仍有效。 */
 export async function completeJob(rawDb: SqlDatabaseSource, i: JobSuccessInput): Promise<CommitOutcome> {
   const db = createDatabaseScope(rawDb);
   const recognition = parseFoodRecognition(i.resultJson);
@@ -559,12 +560,23 @@ export async function completeJob(rawDb: SqlDatabaseSource, i: JobSuccessInput):
   }
   let outcome: CommitOutcome = 'discarded';
   await db.transaction(async (txn) => {
-    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; meal_revision: number; prompt_version: string; idempotency_key: string; result_json: string | null; deleted_at: number | null; last_error_class: string | null }>(
-      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.prompt_version, j.idempotency_key, j.result_json, m.deleted_at, j.last_error_class
-       FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
-      [i.jobId],
+    const row = await txn.getFirstAsync<{
+      state: JobState; meal_id: string; meal_revision: number; photo_id: string; photo_status: string;
+      prompt_version: string; idempotency_key: string; result_json: string | null; deleted_at: number | null; last_error_class: string | null;
+    }>(
+      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.photo_id, p.status AS photo_status,
+        j.prompt_version, j.idempotency_key, j.result_json, m.deleted_at, j.last_error_class
+       FROM ai_jobs j JOIN meals m ON m.id=j.meal_id JOIN meal_photos p ON p.id=j.photo_id AND p.meal_id=j.meal_id
+       WHERE j.id=?`, [i.jobId],
     );
     if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
+    if (row.photo_status === 'deleted') {
+      // The request succeeded, but a concurrent deletion retired its photo.
+      await txn.runAsync("UPDATE job_request_attempts SET outcome='succeeded',finished_at=? WHERE job_id=? AND outcome='reserved'", [i.now, i.jobId]);
+      await txn.runAsync("UPDATE ai_jobs SET state='cancelled',locked_at=NULL,next_attempt_at=NULL,updated_at=? WHERE id=?", [i.now, i.jobId]);
+      await syncMealStatusFromJobs(txn, i.now, [row.meal_id]);
+      return;
+    }
     const isAppend = row.idempotency_key.startsWith(APPEND_PREFIX);
     const isReplace = row.idempotency_key.startsWith(REPLACE_PREFIX);
     const review = replaceReview(row.result_json);
@@ -573,11 +585,6 @@ export async function completeJob(rawDb: SqlDatabaseSource, i: JobSuccessInput):
       return;
     }
     const hasNutrition = !recognition.value.unreliable_image && recognition.value.food_items.length > 0;
-    let originPhotoId: string | null = null;
-    if (hasNutrition && !isAppend && !isReplace) {
-      const originJob = await txn.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [i.jobId]);
-      originPhotoId = originJob?.photo_id ?? null;
-    }
     const result = { ...jsonObject(row.result_json), ...jsonObject(i.resultJson) };
     if (isAppend && hasNutrition) result.append_review = { ...objectField(result.append_review), status: 'pending', baseRevision: row.meal_revision };
     if (isReplace) result.replace_review = review;
@@ -643,7 +650,7 @@ export async function completeJob(rawDb: SqlDatabaseSource, i: JobSuccessInput):
       await txn.runAsync(`UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND status!='deleted'`, [i.now, row.meal_id]);
       await insertActiveFoodRows(txn, recognition.value.food_items.map((food, index) => [`${i.jobId}:${index}`, row.meal_id, nextRevision, food.display_name,
         ...recognitionFoodValues(food, `deepseek:${i.model ?? 'vision'}`, row.prompt_version, recognition.value.uncertainty_notes),
-        i.now, originPhotoId, i.jobId, index, 1]));
+        i.now, row.photo_id, i.jobId, index, 1]));
     }
     await txn.runAsync(`UPDATE meals SET status = 'completed', revision = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
       [nextRevision, i.now, row.meal_id]);
@@ -850,7 +857,7 @@ const MEAL_LIST_SELECT = (includeFoodSources = false) => `SELECT m.id AS meal_id
 export async function listActiveMeals(db: SqlDatabaseSource, limit = 50): Promise<MealListRow[]> {
   return createDatabaseScope(db).getAllAsync<MealListRow>(
     `${MEAL_LIST_SELECT()}
-       JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND (latest.state!='cancelled' OR latest.id='cloud-sync-'||latest.meal_id) AND NOT ${retiredReplaceJob('latest')} ORDER BY (latest.id='cloud-sync-'||latest.meal_id),latest.created_at DESC,latest.id DESC LIMIT 1)
+       JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND (latest.state!='cancelled' OR latest.id='cloud-sync-'||latest.meal_id) AND NOT ${retiredReplaceJob('latest')} ORDER BY (${deletedPhotoNutrition('latest')}), (latest.id='cloud-sync-'||latest.meal_id),latest.created_at DESC,latest.id DESC LIMIT 1)
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL
       ORDER BY m.captured_at_utc DESC
@@ -867,7 +874,7 @@ export async function findMealRecord(db: SqlDatabaseSource, mealId: string, jobI
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL AND m.id = ? AND NOT ${retiredReplaceJob('j')}
         ${jobId ? 'AND j.id=?' : "AND (j.state!='cancelled' OR j.id='cloud-sync-'||m.id)"}
-      ORDER BY (j.id='cloud-sync-'||m.id), j.created_at DESC, j.id DESC
+      ORDER BY (${deletedPhotoNutrition('j')}), (j.id='cloud-sync-'||m.id), j.created_at DESC, j.id DESC
       LIMIT 1`,
     jobId ? [mealId, jobId] : [mealId],
   );
@@ -890,7 +897,9 @@ export async function countFailedRecognition(db: SqlDatabaseSource): Promise<num
 
 export async function listReferencedPhotoPaths(db: SqlDatabaseSource): Promise<string[]> {
   const rows = await createDatabaseScope(db).getAllAsync<{ relative_path: string }>(
-    `SELECT relative_path FROM meal_photos WHERE status != 'deleted'`,
+    `SELECT relative_path FROM meal_photos p WHERE p.status != 'deleted' OR (p.nutrition_deleted=1 AND p.deletion_confirmed=0
+      AND EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=p.meal_id AND o.state IN ('pending','isolated'))
+      AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')})`,
   );
   return rows.map((r) => r.relative_path);
 }

@@ -8,7 +8,6 @@ import { createDatabaseScope } from '../../infrastructure/persistence/sqlDatabas
 import { PROMPT_VERSION } from '../../infrastructure/deepseek/config.ts';
 import { resolveMealReplacement } from '../../application/replaceMealPhoto.ts';
 import { removeMealPhoto } from '../../application/mealPhotoCloud.ts';
-import { deleteMeal } from '../../application/keyAndMaintenance.ts';
 import { createMealAppend } from '../../application/mealAppend.ts';
 import { createMealEditing } from '../../application/mealEditing.ts';
 import { finishRetake, keepRetakeRecords } from '../../application/retakeRecovery.ts';
@@ -291,18 +290,6 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       bumpDetailEpoch();
       await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
     } : undefined}
-    onConfirmDelete={async unapprovedOnly => {
-      try {
-        await deleteMeal(deps, route.mealId, unapprovedOnly);
-        dispatch({ type: 'closeMeal', mealId: route.mealId });
-        await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
-        return true;
-      } catch {
-        bumpDetailEpoch();
-        await refresh(deps);
-        return false;
-      }
-    }}
     onRetry={async (intent, targetPhotoId) => { if (intent.consume()) await start(undefined, targetPhotoId); }}
     onCorrect={async (description, targetPhotoId, intent) => { if (intent.consume()) await start(description, targetPhotoId); }} />;
 }

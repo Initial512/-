@@ -1,6 +1,10 @@
 import { AccountError } from './accounts/api.ts';
+import { MealPhotoRemovalError } from '../domain/meals/mealEditError.ts';
+import { assertPhotoNutritionAttribution, clearRemovedPhotoResult, retirePhotoNutrition } from '../infrastructure/persistence/mealPhotoRemovalRepository.ts';
+import { syncMealStatusFromJobs } from '../infrastructure/persistence/mealStatusSync.ts';
 import { getSyncState, withRemoteApplyGuard } from '../infrastructure/persistence/cloudSyncRepository.ts';
 import { officialPhoto, retiredReplaceJob } from '../infrastructure/persistence/jobFilters.ts';
+import { mealPhotoDeletionNeedsServerResult } from '../infrastructure/persistence/cloudSyncSql.ts';
 import {
   asDatabaseScopeSource, createDatabaseScope,
   type DatabaseScopeSource, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor,
@@ -41,6 +45,7 @@ const available = `AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=p.mea
 export class MealPhotoCloud {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private flight: Promise<void> | undefined;
+  private rerun = false;
   private closed = false;
   private readonly active = new Set<string>();
   private readonly downloads = new Map<string, Promise<boolean>>();
@@ -100,7 +105,11 @@ export class MealPhotoCloud {
   }
 
   start(delay = 0): void {
-    if (this.closed || this.flight) return;
+    if (this.closed) return;
+    if (this.flight) {
+      this.rerun = true;
+      return;
+    }
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -121,7 +130,10 @@ export class MealPhotoCloud {
     let next: number | undefined;
     this.flight = this.cycle().then(delay => { next = delay; }).catch(() => { next = 30_000; }).finally(() => {
       this.flight = undefined;
-      if (next !== undefined) this.start(next);
+      if (this.rerun) {
+        this.rerun = false;
+        this.start();
+      } else if (next !== undefined) this.start(next);
     });
     return this.flight;
   }
@@ -130,10 +142,15 @@ export class MealPhotoCloud {
     const { files, now } = this.options;
     const db = this.cycleDb;
     this.assertOwner();
-    const deletions = await db.getAllAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photo_file_deletions LIMIT 25');
+    const deletions = await db.getAllAsync<{ relative_path: string }>(`SELECT d.relative_path FROM meal_photo_file_deletions d
+      WHERE NOT EXISTS (SELECT 1 FROM meal_photos p JOIN sync_outbox o ON o.entity_type='meal' AND o.entity_id=p.meal_id
+        WHERE p.relative_path=d.relative_path AND p.status='deleted' AND p.nutrition_deleted=1 AND p.deletion_confirmed=0 AND o.state IN ('pending','isolated') AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')}) LIMIT 25`);
     if (deletions.length) await withPhotoScan(async () => {
       this.assertOwner();
       for (const { relative_path: path } of deletions) {
+        const pending = await db.getFirstAsync(`SELECT 1 FROM meal_photos p JOIN sync_outbox o ON o.entity_type='meal' AND o.entity_id=p.meal_id
+          WHERE p.relative_path=? AND p.status='deleted' AND p.nutrition_deleted=1 AND p.deletion_confirmed=0 AND o.state IN ('pending','isolated') AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')}`, [path]);
+        if (pending) continue;
         const referenced = await db.getFirstAsync("SELECT 1 FROM meal_photos WHERE relative_path=? AND status!='deleted'", [path]);
         if (!referenced) {
           const result = await removePhotoFilesWithResult(files, path);
@@ -213,17 +230,40 @@ export class MealPhotoCloud {
   private async download(photoId: string) {
     const { files } = this.options;
     const db = this.dbSource.openScope();
-    if (!files.writeVerified || !UUID.test(photoId)) return false;
-    const context = await this.context(db);
+    this.assertOwner();
     const photo = await db.getFirstAsync<Photo>(live + ' AND p.id=?', [photoId]);
-    if (!photo || !this.transferable(photo)) return false;
-    const exists = await files.exists(photo.relative_path);
-    if (exists && photo.status === 'local_saved') return false;
+    if (!photo) return false;
     const matches = async (path: string) => await files.exists(path) &&
       await files.size(path) === photo.byte_size && await files.sha256(path) === photo.sha256;
+    const hasThumb = async (path: string) => {
+      const thumb = thumbRelativePath(path);
+      return await files.exists(thumb) && await files.size(thumb) > 0;
+    };
+    const exists = await files.exists(photo.relative_path);
+    if (photo.status === 'local_saved' && exists) {
+      if (!files.rebuildThumbnail || await hasThumb(photo.relative_path)) return false;
+      if (!await matches(photo.relative_path)) return false;
+      let rebuilt = false;
+      await withLocalActivity(async () => {
+        this.assertOwner();
+        const current = await db.getFirstAsync<Photo>(live + ' AND p.id=? AND p.sha256=? AND p.relative_path=?',
+          [photoId, photo.sha256, photo.relative_path]);
+        if (!current || current.status !== 'local_saved' || !await matches(current.relative_path)) return;
+        if (await hasThumb(current.relative_path)) return;
+        await files.rebuildThumbnail!(current.relative_path);
+        rebuilt = await hasThumb(current.relative_path);
+      }, true);
+      if (rebuilt) for (const listener of this.listeners) listener();
+      return rebuilt;
+    }
+    if (!files.writeVerified || !UUID.test(photoId) || !this.transferable(photo)) return false;
+    const context = await this.context(db);
+    const existingAny = exists || await files.exists(thumbRelativePath(photo.relative_path));
     // Preserve any unexpected pre-existing file. Publish to a separate scoped name.
-    const target = exists && !await matches(photo.relative_path)
-      ? `photos/cloud-sync/${photo.id}-${photo.sha256.slice(0, 16)}.jpg` : photo.relative_path;
+    const scoped = `photos/cloud-sync/${photo.id}-${photo.sha256.slice(0, 16)}.jpg`;
+    const target = existingAny && !await matches(photo.relative_path)
+      ? (scoped === photo.relative_path ? `photos/cloud-sync/${photo.id}-${photo.sha256}.jpg` : scoped)
+      : photo.relative_path;
     const chunks: string[] = [];
     if (!await matches(target)) {
       if (this.options.online && !await this.options.online()) return false;
@@ -261,12 +301,28 @@ export class MealPhotoCloud {
               AND EXISTS (SELECT 1 FROM sync_state WHERE device_id=? AND generation=? AND reset_pending=0 AND disabled=0)`,
           [target, photoId, photo.sha256, photo.relative_path, context.device_id, context.generation]);
           if (!updated.changes) return;
+          if (target !== photo.relative_path) {
+            await tx.runAsync('INSERT OR IGNORE INTO meal_photo_file_deletions(relative_path) VALUES(?)', [photo.relative_path]);
+            await tx.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [target]);
+          }
           if (chunks.length) await tx.runAsync(`INSERT INTO meal_photo_backup(photo_id,generation,confirmed_sha256) VALUES(?,?,?)
             ON CONFLICT(photo_id) DO UPDATE SET generation=excluded.generation,confirmed_sha256=excluded.confirmed_sha256`,
           [photoId, context.generation, photo.sha256]);
           restored = true;
         });
       });
+      if (restored && target !== photo.relative_path) {
+        const referenced = await db.getFirstAsync(`SELECT 1 FROM meal_photos p
+          WHERE p.relative_path=? AND (p.status!='deleted' OR (p.nutrition_deleted=1 AND p.deletion_confirmed=0
+            AND EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=p.meal_id AND o.state IN ('pending','isolated'))
+            AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')}))`, [photo.relative_path]);
+        if (!referenced) {
+          const removed = await removePhotoFilesWithResult(files, photo.relative_path);
+          if (removed.main !== 'failed' && removed.thumbnail !== 'failed') {
+            await db.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [photo.relative_path]);
+          }
+        }
+      }
       // A delete completed after file publication may have recorded the former path.
       if (!restored && target !== photo.relative_path) await removePhotoFilesWithResult(files, target);
     }, true);
@@ -347,18 +403,34 @@ export class MealPhotoCloud {
 
 }
 
-export async function removeMealPhoto({ db, files }: Pick<Options, 'db' | 'files'>, mealId: string, photoId: string) {
+export async function removeMealPhoto({ db, files, now }: Pick<Options, 'db' | 'files' | 'now'>, mealId: string, photoId: string) {
   const scopedDb = createDatabaseScope(db);
   assertEditingAvailable();
   await withPhotoScan(async () => {
     let path: string | undefined;
+    let awaitSyncResult = false;
     await scopedDb.transaction(async tx => {
       const photo = await tx.getFirstAsync<Photo>(live + available + ' AND p.meal_id=? AND p.id=?', [mealId, photoId]);
-      if (!photo) throw new Error('照片正在使用或已删除，请返回查看最新状态。');
-      await tx.runAsync("UPDATE meal_photos SET status='deleted' WHERE id=?", [photoId]);
+      const meal = await tx.getFirstAsync<{ revision: number; user_description: string | null; photo_removal_blocked: number | null }>(
+        "SELECT revision,user_description,photo_removal_blocked FROM meals WHERE id=? AND deleted_at IS NULL AND status!='cancelled'", [mealId]);
+      if (!photo || !meal) throw new MealPhotoRemovalError('照片正在使用或已删除，请返回查看最新状态。');
+      const otherPhoto = await tx.getFirstAsync(`SELECT 1 FROM meal_photos p
+        WHERE p.meal_id=? AND p.id!=? AND p.status!='deleted' AND ${officialPhoto('p')} LIMIT 1`, [mealId, photoId]);
+      if (!otherPhoto) throw new MealPhotoRemovalError('这餐只剩一张照片。可到饮食页长按删除记录。');
+
+      await assertPhotoNutritionAttribution(tx, mealId, meal.revision, meal.user_description, meal.photo_removal_blocked);
+      const deletedAt = now();
+      await retirePhotoNutrition(tx, mealId, meal.revision, photoId, deletedAt);
+      await tx.runAsync("UPDATE meal_photos SET status='deleted',nutrition_deleted=1,deletion_confirmed=0 WHERE meal_id=? AND id=?", [mealId, photoId]);
+      await syncMealStatusFromJobs(tx, deletedAt, [mealId]);
       path = photo.relative_path;
+      awaitSyncResult = !!await tx.getFirstAsync(`SELECT 1 FROM sync_outbox o
+        WHERE o.entity_type='meal' AND o.entity_id=? AND o.state='pending'
+          AND ${mealPhotoDeletionNeedsServerResult('o.entity_id')}`, [mealId]);
+      if (!awaitSyncResult) await clearRemovedPhotoResult(tx, mealId, photoId);
     });
-    if (path) {
+    // A rejected photo deletion must be able to restore the only local bytes.
+    if (path && !awaitSyncResult) {
       const result = await removePhotoFilesWithResult(files, path);
       if (result.main !== 'failed' && result.thumbnail !== 'failed') {
         await scopedDb.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
