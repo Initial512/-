@@ -25,6 +25,18 @@ const vegetablesRecognition = JSON.stringify({
   ...recognition, food_items: [{ ...recognition.food_items[0], display_name: vegetables, kcal: 80, protein_g: 8, fat_g: 4, carbs_g: 3 }],
 });
 
+async function withinStage<T>(stage: string, promise: Promise<T>, timeoutMs = 1000): Promise<T> {
+  let timeout!: ReturnType<typeof setTimeout>;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(`timed out waiting for ${stage}`)), timeoutMs);
+      }),
+    ]);
+  } finally { clearTimeout(timeout); }
+}
+
 async function twoPhotos(context: TestContext, realIds = false) {
   const env = await makeEnv();
   context.after(env.cleanup);
@@ -1047,11 +1059,7 @@ test(`a confirmed ${status} (${merged ? 'merged' : 'matching'} receipt) recycles
   assert.equal((await db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [first.jobId]))!.result_json, firstRich);
 
   let announceFirst!: () => void;
-  let firstSentTimeout!: ReturnType<typeof setTimeout>;
-  const firstSent = new Promise<void>((resolve, reject) => {
-    announceFirst = resolve;
-    firstSentTimeout = setTimeout(() => reject(new Error('first delete request was not sent')), 1000);
-  });
+  const firstSent = new Promise<void>(resolve => { announceFirst = resolve; });
   let releaseFirst!: () => void;
   const firstHeld = new Promise<void>(resolve => { releaseFirst = resolve; });
   let firstOperation: MealOperation | undefined;
@@ -1104,9 +1112,9 @@ test(`a confirmed ${status} (${merged ? 'merged' : 'matching'} receipt) recycles
   try {
     const running = controller.runNow();
     try {
-      await firstSent;
+      await withinStage('first delete request', firstSent);
       await setMealType(db, mealId, '晚餐', now() + 1);
-    } finally { clearTimeout(firstSentTimeout); releaseFirst(); }
+    } finally { releaseFirst(); }
     await running;
     assert.equal(pushed.length, 2, 'the newer meal-type edit must have been attempted and failed');
     assert.notEqual(pushed[1]!.operation_id, firstOperation!.operation_id);
@@ -1147,9 +1155,14 @@ test(`a confirmed ${status} (${merged ? 'merged' : 'matching'} receipt) recycles
 });
 }
 
-test('production afterSync start during an active recycler run rescans and removes a newly confirmed photo after the meal edit fails', async context => {
-  const { deps, mealId, first, remaining, read } = await twoPhotos(context, true);
+for (const status of ['accepted', 'duplicate'] as const) {
+  for (const pullFails of [false, true]) {
+test(`an unchanged ${status} confirmation survives a later edit and failed push (post-confirmation pull ${pullFails ? 'failed' : 'succeeded'})`, async context => {
+  const { env, deps, mealId, first, remaining, appendJobId, read } = await twoPhotos(context, true);
   const { db, now } = deps;
+  const firstRich = JSON.stringify({ ...recognition, task_description: '确认后才编辑的第一张说明', raw_response: '{"model":"unchanged-raw"}' });
+  await db.runAsync('UPDATE ai_jobs SET result_json=?,raw_content_excerpt=? WHERE id=?', [firstRich, 'unchanged-excerpt', first.jobId]);
+  const remainingBefore = (await db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [appendJobId]))!.result_json;
   await db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=?,consented_at=1 WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
   await db.runAsync("INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES('meal',?,1,?)", [mealId, now()]);
   await removeMealPhoto(deps, mealId, first.id);
@@ -1159,10 +1172,7 @@ test('production afterSync start during an active recycler run rescans and remov
   let releaseRecycler!: () => void;
   const recyclerHeld = new Promise<void>(resolve => { releaseRecycler = resolve; });
   let announceRemoved!: () => void;
-  const removed = new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error('active recycler did not rescan the newly confirmed photo')), 1000);
-    announceRemoved = () => { clearTimeout(timeout); resolve(); };
-  });
+  const removed = new Promise<void>(resolve => { announceRemoved = resolve; });
   let onlineCalls = 0;
   const files = {
     ...deps.files,
@@ -1185,11 +1195,125 @@ test('production afterSync start during an active recycler run rescans and remov
   });
 
   let announceFirst!: () => void;
-  let firstSentTimeout!: ReturnType<typeof setTimeout>;
-  const firstSent = new Promise<void>((resolve, reject) => {
-    announceFirst = resolve;
-    firstSentTimeout = setTimeout(() => reject(new Error('first delete request was not sent')), 1000);
+  const firstSent = new Promise<void>(resolve => { announceFirst = resolve; });
+  let releaseFirst!: () => void;
+  const firstHeld = new Promise<void>(resolve => { releaseFirst = resolve; });
+  let pushes = 0;
+  const controller = new CloudSyncController({
+    db, files, ownerUserId: 'owner', datasetId: 'dataset', ownerCurrent: () => true,
+    now, newId: randomUUID, deferAutomaticStart: true,
+    afterSync: () => cloud.start(),
+    authorized: async (path, body) => {
+      const request = body as { operations: { operation_id: string; payload: { photos: Record<string, unknown>[] } }[]; cursor: number };
+      if (path === '/v1/sync/pull') {
+        if (pullFails) throw new Error('synthetic post-confirmation pull failure');
+        return { generation: 1, changes: [], next_cursor: request.cursor, has_more: false };
+      }
+      assert.equal(path, '/v1/sync/push');
+      pushes++;
+      const operation = request.operations[0]!;
+      if (pushes === 1) {
+        const deleted = operation.payload.photos.find(photo => photo.id === first.id);
+        assert.equal(deleted?.meal_id, mealId);
+        assert.equal(deleted?.status, 'deleted');
+        assert.equal(deleted?.nutrition_deleted, true);
+        announceFirst();
+        await firstHeld;
+        return {
+          generation: 1,
+          results: [{
+            operation_id: operation.operation_id, entity_type: 'meal', entity_id: mealId,
+            status, revision: 2,
+            record: { entity_type: 'meal', entity_id: mealId, revision: 2, deleted: false, payload: operation.payload },
+          }],
+        };
+      }
+      throw new Error('synthetic later meal-type push failure');
+    },
   });
+  try {
+    const initialCleanup = cloud.run();
+    await withinStage('initial recycler scan', recyclerRead);
+    const confirming = controller.runNow();
+    try { await withinStage('first delete request', firstSent); } finally { releaseFirst(); }
+    await confirming;
+    assert.equal(pushes, 1);
+    assert.equal(await db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_type='meal' AND entity_id=?", [mealId]), null,
+      'no meal edit exists while the unchanged confirmation is applied');
+    assert.equal(await files.exists(first.path), true, 'the held recycler has not yet removed the confirmed photo');
+
+    await setMealType(db, mealId, '晚餐', now() + 1);
+    env.clock.t += 60_000;
+    await controller.runNow('manual');
+    assert.equal(pushes, 2);
+    const pending = (await db.getFirstAsync<{ state: string; payload_json: string }>(
+      "SELECT state,payload_json FROM sync_outbox WHERE entity_type='meal' AND entity_id=?", [mealId]))!;
+    assert.equal(pending.state, 'pending');
+    assert.equal(JSON.parse(pending.payload_json).meal.meal_type, '晚餐');
+
+    releaseRecycler();
+    await withinStage('confirmed photo recycling', Promise.all([initialCleanup, removed]));
+    await cloud.close();
+    assert.equal(onlineCalls, 2);
+    assert.equal(await files.exists(first.path), false);
+    assert.equal(await files.exists(thumbRelativePath(first.path)), false);
+    assert.equal(await files.exists(remaining.relative_path), true);
+    const cleared = (await db.getFirstAsync<{ result_json: string; raw_content_excerpt: string | null }>(
+      'SELECT result_json,raw_content_excerpt FROM ai_jobs WHERE id=?', [first.jobId]))!;
+    const parsed = JSON.parse(cleared.result_json);
+    assert.equal(parsed.task_description, undefined);
+    assert.equal(parsed.food_items, undefined);
+    assert.equal(parsed.raw_response, undefined);
+    assert.equal(cleared.raw_content_excerpt, null);
+    assert.equal((await db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [appendJobId]))!.result_json, remainingBefore);
+    assert.equal((await read()).record?.meal_type, '晚餐');
+    assert.equal((await read()).meal?.nutrition?.kcal, 80);
+  } finally {
+    releaseFirst();
+    releaseRecycler();
+    await controller.close();
+    await cloud.close();
+  }
+});
+  }
+}
+
+test('production afterSync start during an active recycler run rescans and removes a newly confirmed photo after the meal edit fails', async context => {
+  const { deps, mealId, first, remaining, read } = await twoPhotos(context, true);
+  const { db, now } = deps;
+  await db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=?,consented_at=1 WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  await db.runAsync("INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES('meal',?,1,?)", [mealId, now()]);
+  await removeMealPhoto(deps, mealId, first.id);
+
+  let announceRecyclerRead!: () => void;
+  const recyclerRead = new Promise<void>(resolve => { announceRecyclerRead = resolve; });
+  let releaseRecycler!: () => void;
+  const recyclerHeld = new Promise<void>(resolve => { releaseRecycler = resolve; });
+  let announceRemoved!: () => void;
+  const removed = new Promise<void>(resolve => { announceRemoved = resolve; });
+  let onlineCalls = 0;
+  const files = {
+    ...deps.files,
+    remove: async (path: string) => {
+      await deps.files.remove(path);
+      if (!await deps.files.exists(first.path) && !await deps.files.exists(thumbRelativePath(first.path))) announceRemoved();
+    },
+  };
+  const cloud = new MealPhotoCloud({
+    ...deps, files, ownerCurrent: () => true,
+    online: async () => {
+      onlineCalls++;
+      if (onlineCalls === 1) {
+        announceRecyclerRead();
+        await recyclerHeld;
+      }
+      return false;
+    },
+    authorized: async () => { throw new Error('unexpected photo backup'); },
+  });
+
+  let announceFirst!: () => void;
+  const firstSent = new Promise<void>(resolve => { announceFirst = resolve; });
   let releaseFirst!: () => void;
   const firstHeld = new Promise<void>(resolve => { releaseFirst = resolve; });
   let pushes = 0;
@@ -1221,20 +1345,19 @@ test('production afterSync start during an active recycler run rescans and remov
   });
   try {
     const initialCleanup = cloud.run();
-    await recyclerRead;
+    await withinStage('initial recycler scan', recyclerRead);
     const syncing = controller.runNow();
     try {
-      await firstSent;
+      await withinStage('first delete request', firstSent);
       await setMealType(db, mealId, '晚餐', now() + 1);
-    } finally { clearTimeout(firstSentTimeout); releaseFirst(); }
+    } finally { releaseFirst(); }
     await syncing;
     assert.equal(pushes, 2);
     assert.equal(onlineCalls, 1, 'the first recycler is still in flight when confirmation arrives');
     assert.equal(await files.exists(first.path), true, 'the already-read first cycle cannot remove the new confirmation');
 
     releaseRecycler();
-    await initialCleanup;
-    await removed;
+    await withinStage('confirmed photo recycling', Promise.all([initialCleanup, removed]));
     await cloud.close();
     assert.equal(onlineCalls, 2, 'production start during a flight must queue one later scan');
     assert.equal(await files.exists(first.path), false);
@@ -1248,6 +1371,25 @@ test('production afterSync start during an active recycler run rescans and remov
     releaseRecycler();
     await controller.close();
     await cloud.close();
+  }
+});
+
+test('stage deadlines begin at each wait and name every missing signal', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const first = withinStage('first delete request', new Promise<void>(resolve => setTimeout(resolve, 40)), 50);
+  context.mock.timers.tick(40);
+  await first;
+  // The second 40 ms stage starts after the first 40 ms stage; an earlier/global timer would expire.
+  const recycling = withinStage('confirmed photo recycling', new Promise<void>(resolve => setTimeout(resolve, 40)), 50);
+  context.mock.timers.tick(40);
+  await recycling;
+  for (const stage of ['first delete request', 'initial recycler scan', 'confirmed photo recycling']) {
+    const missing = assert.rejects(
+      withinStage(stage, new Promise<never>(() => {}), 20),
+      new RegExp(`timed out waiting for ${stage}`),
+    );
+    context.mock.timers.tick(20);
+    await missing;
   }
 });
 

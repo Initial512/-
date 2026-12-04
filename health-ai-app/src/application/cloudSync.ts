@@ -813,13 +813,7 @@ export class CloudSyncController {
             [sent.entity_type, sent.entity_id, result.revision, this.now()]);
           }
           if (sent.entity_type === 'meal' && !sent.deleted) {
-            if (unchanged) {
-              const confirmed = await tx.getAllAsync<{ id: string }>(
-                "SELECT id FROM meal_photos WHERE meal_id=? AND status='deleted' AND nutrition_deleted=1",
-                [sent.entity_id],
-              );
-              for (const photo of confirmed) await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
-            } else if (superseded && record && record.payload && Array.isArray(sent.payload.photos) && Array.isArray(record.payload.photos)) {
+            if (record && record.payload && Array.isArray(sent.payload.photos) && Array.isArray(record.payload.photos)) {
               const remotePhotos = new Map(record.payload.photos.flatMap(item => {
                 const photo = item && typeof item === 'object' ? item as Record<string, unknown> : null;
                 return photo && typeof photo.id === 'string' ? [[photo.id, photo] as const] : [];
@@ -837,6 +831,12 @@ export class CloudSyncController {
                   photoRemovalConfirmed = true;
                 }
               }
+            } else if (unchanged) {
+              const confirmed = await tx.getAllAsync<{ id: string }>(
+                "SELECT id FROM meal_photos WHERE meal_id=? AND status='deleted' AND nutrition_deleted=1",
+                [sent.entity_id],
+              );
+              for (const photo of confirmed) await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
             }
           }
           if (conflict) await tx.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,local_payload_json,remote_record_json,reason,created_at,resolved_at,notice_generation)
