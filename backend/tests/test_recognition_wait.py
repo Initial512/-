@@ -11,6 +11,7 @@ from time import monotonic, sleep
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+import httpx
 import psycopg
 import pytest
 from sqlalchemy import event, func, select, text
@@ -24,6 +25,7 @@ from app.main import create_app
 from app.pg_notifications import RECOGNITION_DONE
 from app.queue import Queue
 from app.worker import Worker
+from test_api import payload
 from test_auth import authenv, headers, login, register_ai  # noqa: F401
 from test_queue import env, pg_only, reservation  # noqa: F401
 from test_s1_s6_queue import post_recognition
@@ -155,6 +157,75 @@ def test_operation_wait_leaves_same_egress_body_slot_available(monkeypatch, requ
             assert result.json()["request_id"] == accepted.json()["request_id"]
     finally:
         event.remove(env.engine, "after_cursor_execute", observe)
+
+
+@pytest.mark.parametrize(
+    "get_headers", [{}, {"Content-Length": "0"}], ids=["implicit", "zero-length"]
+)
+def test_bodyless_gets_stay_available_during_same_egress_upload(
+    monkeypatch, request, get_headers
+):
+    monkeypatch.setenv("PEER_BODY_CONCURRENCY", "1")
+    env = request.getfixturevalue("env")
+    accepted, original = post_recognition(env.client, env.tokens)
+    assert accepted.status_code == 202
+    operation = "/v1/ai/operations/" + original["operation_id"]
+    request_id = accepted.json()["request_id"]
+    body = payload()
+    raw = json.dumps(body).encode()
+
+    async def run():
+        reading = asyncio.Event()
+        release = asyncio.Event()
+
+        async def stream():
+            yield raw[:1]
+            reading.set()
+            await release.wait()
+            yield raw[1:]
+
+        transport = httpx.ASGITransport(app=env.app, client=("192.0.2.8", 50000))
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+            headers=headers(env.tokens),
+        ) as client:
+            upload = asyncio.create_task(
+                client.post(
+                    "/v1/ai/recognitions",
+                    content=stream(),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Idempotency-Key": body["operation_id"],
+                    },
+                )
+            )
+            try:
+                await asyncio.wait_for(reading.wait(), 2)
+                limited = await client.post(
+                    "/v1/sync/pull",
+                    json={"device_id": "body-limit-test", "cursor": 0, "limit": 1},
+                )
+                assert limited.status_code == 429
+                assert limited.headers["Retry-After"] == "5"
+                assert limited.json()["error"]["code"] == "rate_limited"
+
+                for path in (operation, "/health/live", "/health/ready", "/v1/me"):
+                    response = await client.get(path, headers=get_headers)
+                    assert response.status_code == 200, path
+                waited = await client.get(
+                    operation, params={"wait_ms": 350}, headers=get_headers
+                )
+                assert waited.status_code == 200
+                assert waited.json()["request_id"] == request_id
+                assert waited.json()["state"] == "queued"
+                assert not upload.done()
+            finally:
+                release.set()
+                uploaded = await upload
+            assert uploaded.status_code == 202
+
+    asyncio.run(asyncio.wait_for(run(), 10))
 
 
 def test_wait_expires_then_plain_get_reads_same_operation(operation_env):

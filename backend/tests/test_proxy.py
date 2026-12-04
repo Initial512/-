@@ -34,7 +34,18 @@ def test_exact_proxy_peer(peer, forwarded, expected, scheme):
 
 
 @pytest.mark.parametrize("read_in_handler", [True, False], ids=["read", "drain"])
-def test_peer_limit_counts_the_client_resolved_by_trusted_proxy(read_in_handler):
+@pytest.mark.parametrize(
+    "framing,blocked_reads",
+    [
+        ([], 1),
+        ([(b"content-length", b"2")], 0),
+        ([(b"transfer-encoding", b"chunked")], 0),
+    ],
+    ids=["unframed", "content-length", "chunked"],
+)
+def test_peer_limit_counts_the_client_resolved_by_trusted_proxy(
+    read_in_handler, framing, blocked_reads
+):
     """GET and POST bodies share the resolved egress while input is pending."""
     from app.main import RequestLimits
 
@@ -71,12 +82,12 @@ def test_peer_limit_counts_the_client_resolved_by_trusted_proxy(read_in_handler)
         async def receive():
             nonlocal received
             received += 1
+            if received == 1:
+                return {"type": "http.request", "body": b"{", "more_body": True}
             if hold:
-                if received == 1:
-                    return {"type": "http.request", "body": b"{", "more_body": True}
                 reading.append(scope["client"][0])
                 await release_body.wait()
-            return {"type": "http.request", "body": b"}" if hold else b"{}"}
+            return {"type": "http.request", "body": b"}"}
 
         async def send(message):
             sent.append(message)
@@ -90,7 +101,7 @@ def test_peer_limit_counts_the_client_resolved_by_trusted_proxy(read_in_handler)
             "path": "/v1/sync/pull",
             "scheme": "http",
             "client": (peer, 12345),
-            "headers": [(b"x-forwarded-for", forwarded)],
+            "headers": [(b"x-forwarded-for", forwarded), *framing],
             "query_string": b"",
             "root_path": "",
         }
@@ -112,8 +123,8 @@ def test_peer_limit_counts_the_client_resolved_by_trusted_proxy(read_in_handler)
         ]
         while len(reading) < len(held):
             await asyncio.sleep(0)
-        limited = (429, b"5", "rate_limited", 0)
-        accepted = (202, None, None, 1)
+        limited = (429, b"5", "rate_limited", blocked_reads)
+        accepted = (202, None, None, 2)
         assert await call("172.29.218.2", b"198.51.100.10", "POST") == limited
         assert await call("172.29.218.2", b"198.51.100.10", "GET") == limited
         # The untrusted peer cannot use a forwarded address to get another slot.
@@ -126,6 +137,6 @@ def test_peer_limit_counts_the_client_resolved_by_trusted_proxy(read_in_handler)
             await asyncio.sleep(0)
         assert await call("172.29.218.2", b"198.51.100.10", "POST") == accepted
         release_response.set()
-        assert await asyncio.gather(*held) == [(202, None, None, 2)] * len(held)
+        assert await asyncio.gather(*held) == [accepted] * len(held)
 
     asyncio.run(asyncio.wait_for(run(), 10))

@@ -120,7 +120,8 @@ class RequestLimits:
         peer = (scope.get("client") or ("unknown", 0))[0]
         peer_bucket = (("peer", peer), self.peer_limit)
         peer_admitted = False
-        started = asyncio.get_running_loop().time()
+        loop = asyncio.get_running_loop()
+        started = loop.time()
         deadline = started + self.body_timeout
         path = scope["path"]
         photo_storage = path.startswith("/v1/sync/photos/")
@@ -144,12 +145,14 @@ class RequestLimits:
                 # A later disconnect watch is outside the body deadline and quota.
                 return await receive()
             if not peer_admitted:
-                # ASGI body messages can arrive with any method and no length header.
                 peer_admitted = self.admit(peer_bucket)
-                if not peer_admitted:
+                if not peer_admitted and declared_body:
                     rejected_body = BodyRejected(429, "rate_limited")
                     raise rejected_body
             try:
+                # Buffered events can be delivered without yielding to the loop.
+                if loop.time() >= deadline:
+                    raise TimeoutError
                 async with asyncio.timeout_at(deadline):
                     message = await receive()
             except TimeoutError:
@@ -160,9 +163,13 @@ class RequestLimits:
                 release_peer()
                 raise
             if message["type"] == "http.request":
-                size += len(message.get("body", b""))
+                chunk_size = len(message.get("body", b""))
+                size += chunk_size
                 state["body_complete"] = not message.get("more_body", False)
-                if size > max_body_bytes:
+                # An undeclared empty body may arrive as several empty ASGI events.
+                if not peer_admitted and chunk_size:
+                    rejected_body = BodyRejected(429, "rate_limited")
+                elif size > max_body_bytes:
                     rejected_body = BodyRejected()
             elif message["type"] == "http.disconnect":
                 disconnected = True
@@ -253,6 +260,9 @@ class RequestLimits:
         if oversized:
             await reject(413, "payload_too_large")
             return
+        declared_body = any(value.lstrip(b"0") for value in lengths) or any(
+            name == b"transfer-encoding" for name, _ in scope["headers"]
+        )
         heavy_buckets = ()
         try:
             group = HEAVY_ROUTES.get(path) if scope["method"] == "POST" else None
