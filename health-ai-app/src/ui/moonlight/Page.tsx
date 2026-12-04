@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SurfaceIconButton, Surface, MoonlightScene } from './Surface.tsx';
-import { colors as qingshi, radius as radii, rootTitleStyle, shadow, shadowFloat } from '../qingshi/index.tsx';
+import { colors as qingshi, radius as radii, FadeIn, rootTitleStyle, shadow, shadowFloat } from '../qingshi/index.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
 import { EdgeFade } from '../qingshi/premium/Motion.tsx';
@@ -26,15 +26,21 @@ export function useTextStyles() {
 }
 
 /** 整页：返回钮 + 粗体标题；内容滚动；底部动作区独立占位。 */
-export function PageScaffold({ title, onBack, backLabel = '返回上一页', right, footer, children, hideBack = false, rootTitle = false, compactFooter = false }: {
+export function PageScaffold({ title, onBack, backLabel = '返回上一页', right, footer, children, hideBack = false, rootTitle = false, compactFooter = false, onContentEntered }: {
   title: string; onBack?: () => void; backLabel?: string; right?: ReactNode; footer?: ReactNode; children: ReactNode; hideBack?: boolean; rootTitle?: boolean;
   /** 底部还有导航栏时用：上下各 8，不再叠加系统底部安全区。 */
   compactFooter?: boolean;
+  /** 启用滚动内容的入场动效，并在结束后调用。 */
+  onContentEntered?: () => void;
 }) {
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const t = useTextStyles();
   const side = width < 360 ? 16 : 24;
+  const content = <ScrollView style={s.flex} contentContainerStyle={[s.content, { paddingHorizontal: side, paddingBottom: footer ? 16 : inset.bottom + 24 }]}
+    keyboardShouldPersistTaps="handled">
+    {children}
+  </ScrollView>;
   return <MoonlightScene>
     <View style={{ flex: 1, paddingTop: inset.top }}>
       <View style={[s.header, { paddingHorizontal: rootTitle ? 20 : side, ...(rootTitle ? { paddingTop: 8, paddingBottom: 4, minHeight: 52 } : {}) }]}>
@@ -42,10 +48,7 @@ export function PageScaffold({ title, onBack, backLabel = '返回上一页', rig
         <Text accessibilityRole="header" style={[t.title, rootTitle && rootTitleStyle, s.flex]}>{title}</Text>
         {right}
       </View>
-      <ScrollView style={s.flex} contentContainerStyle={[s.content, { paddingHorizontal: side, paddingBottom: footer ? 16 : inset.bottom + 24 }]}
-        keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
+      {onContentEntered ? <FadeIn style={s.flex} onEntered={onContentEntered}>{content}</FadeIn> : content}
       {footer ? <View style={[s.footer, { paddingHorizontal: side, paddingBottom: compactFooter ? 8 : inset.bottom + 16 }, compactFooter && { paddingTop: 8 }]}><EdgeFade style={{ top: -18 }} />{footer}</View> : null}
     </View>
   </MoonlightScene>;

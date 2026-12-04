@@ -38,15 +38,19 @@ export function Skeleton({ width = '100%', height, radius = 8, style }: { width?
 }
 
 /** 内容到达时淡入，替换占位。 */
-export function ContentFade({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function ContentFade({ children, style, animateOnMount = true }: {
+  children: ReactNode; style?: StyleProp<ViewStyle>; animateOnMount?: boolean;
+}) {
   const { reduceMotion } = useMoonlight();
-  const [opacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
+  // 入场时已显示的内容在入场结束后也无需补播。
+  const [opacity] = useState(() => animateOnMount ? new Animated.Value(reduceMotion ? 1 : 0) : null);
   useEffect(() => {
+    if (!opacity) return;
     const animation = Animated.timing(opacity, { toValue: 1, duration: reduceMotion ? 0 : CONTENT_FADE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: process.env.EXPO_OS !== 'web' });
     animation.start();
     return () => animation.stop();
   }, [opacity, reduceMotion]);
-  return <Animated.View style={[style, { opacity }]}>{children}</Animated.View>;
+  return <Animated.View style={[style, { opacity: opacity ?? 1 }]}>{children}</Animated.View>;
 }
 
 /** 一张记录卡的轮廓：缩略图 + 两行字。和首页「最近一餐」、饮食列表行同尺寸。 */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
@@ -32,6 +32,8 @@ export function RecordsScreen({ date, today, summaryHour, data, loading, error, 
   onDeleteMeals?: (ids: string[]) => Promise<string[]>;
 }) {
   const { colors } = useMoonlight();
+  const [entranceFinished, setEntranceFinished] = useState(false);
+  const finishEntrance = useCallback(() => setEntranceFinished(true), []);
   const [filter, setFilter] = useState<'all' | 'pending'>('all');
   const [picker, setPicker] = useState(false);
   // null = 不在多选模式；空集合 = 多选模式但没有勾选。
@@ -90,9 +92,9 @@ export function RecordsScreen({ date, today, summaryHour, data, loading, error, 
         onPress={() => { setDeleteError(null); setConfirmDelete(true); }} />
     </View>
   </View> : undefined;
-  return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack} footer={footer} compactFooter
+  return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack} footer={footer} compactFooter onContentEntered={finishEntrance}
     right={<DateSwitcher date={date} today={today} onSelectDate={onSelectDate} disabled={!!selection} onOpenPicker={() => setPicker(true)} />}>
-    {!initialLoading && !error && data ? <ContentFade><DietSummary data={data} hour={currentSummaryHour} /></ContentFade> : null}
+    {!initialLoading && !error && data ? <ContentFade animateOnMount={entranceFinished}><DietSummary data={data} hour={currentSummaryHour} /></ContentFade> : null}
     <View style={s.chips}>
       <SegmentedControl style={s.segments} value={filter} onChange={setFilter}
         options={[{ key: 'all', label: '全部' }, { key: 'pending', label: `待处理 ${pending.length}` }]} />
@@ -107,7 +109,7 @@ export function RecordsScreen({ date, today, summaryHour, data, loading, error, 
       <View style={s.emptyDayIcon}><Icon name="records" size={21} color={colors.muted} /></View>
       <Text style={s.emptyDayLabel}>这一天还没有记录</Text>
     </View> : null}
-    {!initialLoading && !error && rows.length ? <ContentFade style={{ gap: 12 }}>
+    {!initialLoading && !error && rows.length ? <ContentFade animateOnMount={entranceFinished} style={{ gap: 12 }}>
       {PERIODS.map(period => {
         const group = groups[period];
         if (!group.length) return null;

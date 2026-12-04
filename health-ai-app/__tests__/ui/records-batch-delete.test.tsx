@@ -1,10 +1,13 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+import { AccessibilityInfo, Animated } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { BackProvider, createBackRegistry } from '../../src/ui/navigation/BackContext.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
+import { CONTENT_FADE_MS } from '../../src/ui/qingshi/premium/Skeleton.tsx';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 
@@ -25,16 +28,57 @@ function setup(over: { onDeleteMeals?: (ids: string[]) => Promise<string[]>; dat
   const registry = createBackRegistry();
   const onOpenMeal = jest.fn();
   const onDeleteMeals = over.onDeleteMeals ?? jest.fn(async (_ids: string[]) => [] as string[]);
-  const ui = (date = over.date ?? today, list = over.data ?? meals, loading = false) => <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-    <MoonlightProvider><BackProvider registry={registry}>
-      <RecordsScreen date={date} today={today} data={aggregateDashboard(date, list, null)} loading={loading} error={false} recordDates={[today]}
-        hasKey={false} keyPaused={false} toUri={(p) => p} onSelectDate={jest.fn()} onOpenMeal={onOpenMeal} onLibrary={jest.fn()}
-        onBack={jest.fn()} onReload={jest.fn()} onDeleteMeals={onDeleteMeals} />
-    </BackProvider></MoonlightProvider>
+  const wrap = (page?: ReactNode) => <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <MoonlightProvider><BackProvider registry={registry}>{page}</BackProvider></MoonlightProvider>
   </SafeAreaProvider>;
-  return { registry, onOpenMeal, onDeleteMeals, ui };
+  const page = (date = over.date ?? today, list: DashboardMeal[] | null = over.data ?? meals, loading = false) => (
+    <RecordsScreen date={date} today={today} data={list ? aggregateDashboard(date, list, null) : null} loading={loading} error={false} recordDates={[today]}
+      hasKey={false} keyPaused={false} toUri={(p) => p} onSelectDate={jest.fn()} onOpenMeal={onOpenMeal} onLibrary={jest.fn()}
+      onBack={jest.fn()} onReload={jest.fn()} onDeleteMeals={onDeleteMeals} />
+  );
+  const ui = (...args: Parameters<typeof page>) => wrap(page(...args));
+  return { registry, onOpenMeal, onDeleteMeals, ui, wrap };
 }
 const checked = (time: string) => row(time).props.accessibilityState?.checked;
+
+test('records fade in once while date reads keep their own loading feedback', async () => {
+  jest.useFakeTimers();
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValueOnce(false);
+  const timing = Animated.timing;
+  const animations = jest.spyOn(Animated, 'timing').mockImplementation((value, config) => timing(value, { ...config, useNativeDriver: false }));
+  const count = (duration: number) => animations.mock.calls.filter(([, config]) => config.duration === duration).length;
+  try {
+    const { ui, wrap } = setup();
+    const view = await render(wrap());
+    await view.rerender(ui(today, null, true));
+    expect(screen.getByRole('progressbar', { name: '正在读取记录' })).toBeTruthy();
+    expect(count(360)).toBe(1);
+
+    await act(async () => { await jest.advanceTimersByTimeAsync(80); });
+    await view.rerender(ui());
+    expect(screen.getByText('热量摄入')).toBeTruthy();
+    expect(row('12:00')).toBeTruthy();
+    expect(count(CONTENT_FADE_MS)).toBe(0);
+    await act(async () => { await jest.advanceTimersByTimeAsync(360); });
+    expect(count(CONTENT_FADE_MS)).toBe(0);
+
+    const previous = '2026-10-25';
+    const previousMeals = meals.map(meal => ({ ...meal, capturedAt: meal.capturedAt - 86_400_000 }));
+    await view.rerender(ui(previous, null, true));
+    expect(screen.getByRole('progressbar', { name: '正在读取记录' })).toBeTruthy();
+    await view.rerender(ui(previous, previousMeals));
+    expect(count(CONTENT_FADE_MS)).toBe(2);
+
+    await view.rerender(ui(previous, previousMeals, true));
+    expect(row('12:00')).toBeTruthy();
+    await view.rerender(ui(previous, previousMeals));
+    expect(count(CONTENT_FADE_MS)).toBe(2);
+    expect(count(360)).toBe(1);
+  } finally {
+    animations.mockRestore();
+    jest.useRealTimers();
+  }
+});
 
 describe('RecordsScreen long-press multi-select', () => {
   test('outside multi-select a tap still opens the meal detail', async () => {

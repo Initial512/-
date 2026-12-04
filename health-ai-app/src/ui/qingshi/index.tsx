@@ -83,11 +83,23 @@ export function Card({ children, style, onPress, accessibilityLabel }: { childre
 export function SectionHeader({ title, eyebrow, action, onAction }: { title: string; eyebrow?: string; action?: string; onAction?: () => void }) {
   return <View style={styles.section}><View style={{ flex: 1 }}><Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>{eyebrow ? <Text style={styles.caption}>{eyebrow}</Text> : null}</View>{action && onAction ? <Pressable accessibilityRole="button" onPress={onAction} hitSlop={10}><Text style={styles.action}>{action}</Text></Pressable> : null}</View>;
 }
-export function FadeIn({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: StyleProp<ViewStyle> }) {
+export function FadeIn({ children, delay = 0, style, onEntered }: {
+  children: ReactNode; delay?: number; style?: StyleProp<ViewStyle>; onEntered?: () => void;
+}) {
   const { reduceMotion } = useMoonlight();
   const [progress] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
-  useEffect(() => { const animation = Animated.timing(progress, { toValue: 1, delay: reduceMotion ? 0 : delay, duration: reduceMotion ? 0 : motion.entrance, easing: Easing.out(Easing.cubic), useNativeDriver: true }); animation.start(); return () => animation.stop(); }, [delay, progress, reduceMotion]);
-  return <Animated.View style={[style, { opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
+  useEffect(() => {
+    if (reduceMotion) {
+      progress.setValue(1);
+      onEntered?.();
+      return;
+    }
+    const animation = Animated.timing(progress, { toValue: 1, delay, duration: motion.entrance, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start(onEntered ? ({ finished }) => { if (finished) onEntered(); } : undefined);
+    return () => animation.stop();
+  }, [delay, onEntered, progress, reduceMotion]);
+  return <Animated.View style={[style, { opacity: reduceMotion ? 1 : progress,
+    transform: [{ translateY: reduceMotion ? 0 : progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
 }
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderColor: colors.cardEdge, borderWidth: 1, borderRadius: radius.card, padding: 20, boxShadow: shadow },
