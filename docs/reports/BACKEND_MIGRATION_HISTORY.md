@@ -32,6 +32,7 @@
 - [轻食记香港真机识别验收](#report-hk-android-deepseek-acceptance) — `HK-Android-DeepSeek-acceptance.md`
 - [轻食记：香港服务端持续真实 AI 集成验收（2026-11-19，台北时间）](#report-hk-real-ai-enablement-acceptance) — `HK-real-ai-enablement-acceptance.md`
 - [轻食记识别与费用复核](#report-hk-meal-quality-and-cny-review) — `HK-meal-quality-and-cny-review.md`
+- [香港 Daybreak 后端部署与验收（2026-12-04）](#report-hk-daybreak-deploy-2026-12-04)
 
 ---
 
@@ -2165,3 +2166,39 @@ $0.32 按高峰、全未命中、规划输入 1,048,576 Token 加各自输出额
 - **真实识别。** 回放香港已完成的合成餐食请求，3 类食物识对 2 类。豆腐识为 3 块，西兰花估为 4–6 份，参考图有 4 个可见块。米饭漏识别，并被误判成煎蛋。原图没有称重，模型的克数准确性仍待实测。另一张双水饺标准图以 Mock 响应验证了名称、2 只和约 50 g 的解析及 SQLite 保存。
 - **用户修正。** Android 15 独立测试包上，把历史合成餐食的煎蛋改为米饭并录入 1 碗。误识别项停止计入，餐食估算从 140 降到 50 kcal，重启后仍可读回。食物列表可本地更名、移除、补录和填写数量或份量，保留原有份量比例和营养计算。新增或更名的食物标为营养未估算。UI 与真实 SQLite 集成测试也覆盖补录和移除，修正不触发 AI 或 Diff 确认。
 - **费用账本。** 上次实际扣款低于 ¥0.01，逐笔精确金额仍缺。香港保留 ¥2.20 的 `unknown` 预留和原始审计事件。已部署 CNY 结算校验，逐笔供应商金额或明确免扣费凭证经核对后，可追加结算并释放对应预留。隔离 PostgreSQL 已验证拒绝仅有区间或 usage 的结算、幂等重放，以及经审核单独增加未来全站与用户额度时保留旧预留。香港仍运行 Mock，本轮新增付费调用 **0 次，¥0**。
+
+<a id="report-hk-daybreak-deploy-2026-12-04"></a>
+## 香港 Daybreak 后端部署与验收（2026-12-04）
+
+### 发布来源与镜像
+
+部署源码为 `fafc6e165a88902a60beac8c46591bd43b2de43b`（`fafc6e1`）。从线上 `a5bf20c` 镜像构建候选，核对了镜像内 66 个运行文件。相较旧镜像，变更集中在 Daybreak A 组的请求体限流和 B 组的原会话事务校验及 SQLite 幂等重放，对应 [main.py](../../backend/app/main.py) 与 [queue.py](../../backend/app/queue.py)。
+
+| 用途 | 镜像引用 |
+|---|---|
+| 发布镜像 | `qingshi-backend@sha256:51501c6245a718b0b130231d419796d9e814c0d4c1987d4c18c59a62ac1f7259` |
+| 回退镜像 | `qingshi-backend@sha256:0b95d5596e9785f8823998b070d95c4ce9b7bf3406b516425c79c2c07b7ab598`（`a5bf20c`） |
+
+镜像归档位于服务器 `/opt/qingshiji-hk/tmp/daybreak-fafc6e1.9MqsAfAF/qingshi-backend-fafc6e1-linux-amd64.tar`，SHA-256 为 `b4078c45f6882edbe19ae71a1f291738cfd80a922156fef96c35beef2dfe999b`。
+
+### 切换与健康检查
+
+2026-12-04 12:49:36.374 开始停止写方，12:49:45.737 从 Caddy HTTPS 确认就绪，切换耗时 **9.36 秒**（Asia/Shanghai）。Worker 在停止前排空现有请求，待处理任务、租约、未结束 attempt 和 `held` 预留均为 0。
+
+API、Worker 和账号维护使用同一新摘要，重启计数均为 0。公网及回环 `live`、`ready` 均返回 `200`。PostgreSQL 和 Caddy 进程沿用原实例，Alembic 保持 `0021`。派发在切换前后均为开启，审核策略文件一致，两笔历史 `unknown` 预留保留。公网验收使用健康探针，业务回归使用 Mock/Fake Provider。
+
+### 镜像回归
+
+| 环境 | 通过 | 失败 | 跳过 |
+|---|---:|---:|---:|
+| 真实 SQLite | 144 | 0 | 1 |
+| 隔离 PostgreSQL 17.4 首跑 | 141 | 1 | 3 |
+| 隔离 PostgreSQL 17.4 原测试复跑 | 142 | 0 | 3 |
+
+SQLite 跳过 1 项 PostgreSQL 行锁专项，PostgreSQL 跳过 3 项 SQLite 专项。首跑的长轮询读次数断言在旧镜像和候选上均可复现，原测试复跑通过后完成切换。[长轮询测试稳定性跟踪](../performance/postgres-recognition-wait-test-follow-up.md)
+
+### 备份与回退
+
+切换前数据库备份为 `/var/backups/qingshiji-hk-daybreak-fafc6e1-20261204.U5T6fD5I/qingshi-0021-before-daybreak.pgcustom`，权限 `600`，SHA-256 为 `9c656bcc8cae3377632a9e47566861e3295f61d7d8f5e317c6b575b1eeacd70d`。归档目录清单有 211 行。备份在无网络的独立 PostgreSQL 中通过单事务恢复，确认 Alembic `0021` 和 37 张业务表。
+
+回退镜像在服务器上已核对可用。回退范围为 API、Worker 和账号维护三个应用容器的镜像，沿用原 `0021` 数据库和现有生产配置。切换前的受限 Compose 环境文件副本保存在同一备份目录。该目录还保留 `cutover-summary.json`、`sqlite.log`、`postgres.log` 和恢复校验记录。
