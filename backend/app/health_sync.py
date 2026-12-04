@@ -28,6 +28,7 @@ from app.db import (
 from app.meal_photos import (
     PHOTO_CONSENT_VERSION,
     apply_photo_deletions,
+    historical_deleted_photo_ids,
     install_photo_routes,
     photo_manifest,
     photo_nutrition_deletions,
@@ -57,16 +58,55 @@ class MealPhotoRemovalRejected(Exception):
     pass
 
 
-def removes_last_meal_photo(meal_id, before, after, base):
-    def official(photo):
-        return photo.get("status") != "deleted" and photo.get("official") is not False
+def preserve_unofficial_photos(before, after):
+    previous = photo_manifest(before)
+    unofficial = {
+        photo_id
+        for photo_id, photo in previous.items()
+        if photo.get("official") is False
+    }
+    if not unofficial or not isinstance(after.get("photos"), list):
+        return after
+    changed = False
+    photos = []
+    for item in after["photos"]:
+        if (
+            isinstance(item, dict)
+            and isinstance(photo_id := item.get("id"), str)
+            and photo_id in unofficial
+            and item.get("official") is not False
+        ):
+            photos.append({**item, "official": False})
+            changed = True
+        else:
+            photos.append(item)
+    return {**after, "photos": photos} if changed else after
 
+
+def removes_last_meal_photo(
+    meal_id, before, after, base, historical_deleted=frozenset()
+):
     current = photo_manifest(before)
-    if not any(official(photo) for photo in current.values()):
+    unofficial = {
+        photo_id
+        for photo_id, photo in current.items()
+        if photo.get("official") is False
+    }
+
+    def official(photo_id, photo, *, respect_history=True):
+        return (
+            (not respect_history or photo_id not in historical_deleted)
+            and photo.get("status") != "deleted"
+            and photo.get("official") is not False
+            and photo_id not in unofficial
+        )
+
+    if not any(official(photo_id, photo) for photo_id, photo in current.items()):
         return False
     incoming = photo_manifest(after)
-    # Judge the final merged snapshot, including a photo added by this operation.
-    if any(official(photo) for photo in incoming.values()):
+    # Judge the final merged snapshot after applying historical deletion tombstones,
+    # including a new official photo added by this operation.
+    if any(official(photo_id, photo) for photo_id, photo in incoming.items()):
         return False
     # Legacy standalone photo-only deletes still preserve their existing semantics.
     return bool(
@@ -74,7 +114,11 @@ def removes_last_meal_photo(meal_id, before, after, base):
         or photo_nutrition_deletions(current, meal_id)
     ) or (
         base is not None
-        and sum(official(photo) for photo in photo_manifest(base).values()) > 1
+        and sum(
+            official(photo_id, photo, respect_history=False)
+            for photo_id, photo in photo_manifest(base).items()
+        )
+        > 1
     )
 
 
@@ -728,7 +772,19 @@ class HealthSync:
                     ):
                         raise Fault(422, "invalid_params")
                     clear = normalized
-                if removes_last_meal_photo(entity_id, before, clear, base_payload):
+                preserved = preserve_unofficial_photos(before, clear)
+                if (
+                    preserved is not clear
+                    and len(canonical(preserved).encode()) > MAX_PAYLOAD_BYTES
+                ):
+                    raise Fault(422, "invalid_params")
+                clear = preserved
+                historical_deleted = historical_deleted_photo_ids(
+                    db, user_id, entity_id, before
+                )
+                if removes_last_meal_photo(
+                    entity_id, before, clear, base_payload, historical_deleted
+                ):
                     raise MealPhotoRemovalRejected("last_meal_photo")
                 blocked = before.get("photo_removal_blocked")
                 incoming_block = clear.get("photo_removal_blocked")
@@ -932,6 +988,16 @@ class HealthSync:
             b = base_items.get(key, MISSING)
             c = current_items.get(key, MISSING)
             i = incoming_items.get(key, MISSING)
+            if photos and any(
+                isinstance(photo, dict) and photo.get("official") is False
+                for photo in (b, c, i)
+            ):
+                if isinstance(b, dict) and "official" not in b:
+                    b = {**b, "official": False}
+                if isinstance(c, dict) and "official" not in c:
+                    c = {**c, "official": False}
+                if isinstance(i, dict) and "official" not in i:
+                    i = {**i, "official": False}
             deleted = (
                 next(
                     (
@@ -1010,8 +1076,7 @@ class HealthSync:
                 db, user_id, operation, current_revision, head.generation, reason
             )
             if (
-                reason not in {"last_meal_photo", "photo_attribution_unknown"}
-                and operation.entity_type == "meal"
+                operation.entity_type == "meal"
                 and record
                 and not record.deleted
                 and not operation.deleted
@@ -1023,59 +1088,72 @@ class HealthSync:
                     operation.entity_id,
                     current_revision,
                 )
-                incoming = photo_manifest(operation.payload)
-                deleted_ids = {
-                    photo_id
-                    for photo_id, photo in incoming.items()
-                    if photo.get("status") == "deleted"
-                }
-                if base_payload is not None and isinstance(
-                    operation.payload.get("photos"), list
-                ):
-                    deleted_ids.update(
-                        photo_manifest(base_payload).keys() - incoming.keys()
-                    )
-                current_photos = photo_manifest(current)
-                nutrition_deleted = photo_nutrition_deletions(
-                    incoming, operation.entity_id
+                incoming_blocked = operation.payload.get("photo_removal_blocked") is True
+                needs_block = (
+                    incoming_blocked
+                    and current.get("photo_removal_blocked") is not True
                 )
-                new_nutrition_deletions = nutrition_deleted - photo_nutrition_deletions(
-                    current_photos, operation.entity_id
-                )
-                if new_nutrition_deletions or any(
-                    photo_id in deleted_ids and item.get("status") != "deleted"
-                    for photo_id, item in current_photos.items()
-                ):
-                    def reduce_photo(item):
-                        if not isinstance(item, dict) or not isinstance(
-                            photo_id := item.get("id"), str
-                        ):
-                            return item
-                        if photo_id in nutrition_deleted:
-                            return {
-                                **item,
-                                "status": "deleted",
-                                "nutrition_deleted": True,
-                            }
-                        if photo_id in deleted_ids:
-                            return {**item, "status": "deleted"}
-                        return item
-
-                    items = current.get("photos")
-                    reduced = {
-                        **current,
-                        "photos": (
-                            [reduce_photo(item) for item in items]
-                            if isinstance(items, list)
-                            else []
-                        )
-                        + [
-                            incoming[photo_id]
-                            for photo_id in incoming
-                            if photo_id in new_nutrition_deletions
-                            and photo_id not in current_photos
-                        ],
+                reduced = None
+                if reason not in {"last_meal_photo", "photo_attribution_unknown"}:
+                    incoming = photo_manifest(operation.payload)
+                    deleted_ids = {
+                        photo_id
+                        for photo_id, photo in incoming.items()
+                        if photo.get("status") == "deleted"
                     }
+                    if base_payload is not None and isinstance(
+                        operation.payload.get("photos"), list
+                    ):
+                        deleted_ids.update(
+                            photo_manifest(base_payload).keys() - incoming.keys()
+                        )
+                    current_photos = photo_manifest(current)
+                    nutrition_deleted = photo_nutrition_deletions(
+                        incoming, operation.entity_id
+                    )
+                    new_nutrition_deletions = nutrition_deleted - photo_nutrition_deletions(
+                        current_photos, operation.entity_id
+                    )
+                    if new_nutrition_deletions or any(
+                        photo_id in deleted_ids and item.get("status") != "deleted"
+                        for photo_id, item in current_photos.items()
+                    ):
+                        def reduce_photo(item):
+                            if not isinstance(item, dict) or not isinstance(
+                                photo_id := item.get("id"), str
+                            ):
+                                return item
+                            if photo_id in nutrition_deleted:
+                                return {
+                                    **item,
+                                    "status": "deleted",
+                                    "nutrition_deleted": True,
+                                }
+                            if photo_id in deleted_ids:
+                                return {**item, "status": "deleted"}
+                            return item
+
+                        items = current.get("photos")
+                        reduced = {
+                            **current,
+                            **(
+                                {"photo_removal_blocked": True}
+                                if incoming_blocked
+                                else {}
+                            ),
+                            "photos": (
+                                [reduce_photo(item) for item in items]
+                                if isinstance(items, list)
+                                else []
+                            )
+                            + [
+                                incoming[photo_id]
+                                for photo_id in incoming
+                                if photo_id in new_nutrition_deletions
+                                and photo_id not in current_photos
+                            ],
+                        }
+                if reduced is not None:
                     try:
                         version = self.append(
                             db,
@@ -1090,9 +1168,26 @@ class HealthSync:
                             str(operation.operation_id),
                             base_payload=base_payload,
                         )
+                        return "conflict", version.revision, version
                     except MealPhotoRemovalRejected:
-                        return "conflict", current_revision, None
-                    return "conflict", version.revision, version
+                        pass
+                if needs_block:
+                    guarded = {**current, "photo_removal_blocked": True}
+                    if len(canonical(guarded).encode()) <= MAX_PAYLOAD_BYTES:
+                        version = self.append(
+                            db,
+                            head,
+                            user_id,
+                            "meal",
+                            operation.entity_id,
+                            record,
+                            False,
+                            guarded,
+                            record.schema_version,
+                            str(operation.operation_id),
+                            base_payload=base_payload,
+                        )
+                        return "conflict", version.revision, version
             return "conflict", current_revision, None
 
         if operation.base_revision == 0:

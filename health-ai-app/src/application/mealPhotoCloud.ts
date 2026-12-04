@@ -222,17 +222,36 @@ export class MealPhotoCloud {
   private async download(photoId: string) {
     const { files } = this.options;
     const db = this.dbSource.openScope();
-    if (!files.writeVerified || !UUID.test(photoId)) return false;
-    const context = await this.context(db);
+    this.assertOwner();
     const photo = await db.getFirstAsync<Photo>(live + ' AND p.id=?', [photoId]);
-    if (!photo || !this.transferable(photo)) return false;
-    const exists = await files.exists(photo.relative_path);
-    if (exists && photo.status === 'local_saved') return false;
+    if (!photo) return false;
     const matches = async (path: string) => await files.exists(path) &&
       await files.size(path) === photo.byte_size && await files.sha256(path) === photo.sha256;
+    if (photo.status === 'local_saved' && await matches(photo.relative_path)) {
+      if (!files.rebuildThumbnail || await files.exists(thumbRelativePath(photo.relative_path))) return false;
+      let rebuilt = false;
+      await withLocalActivity(async () => {
+        this.assertOwner();
+        const current = await db.getFirstAsync<Photo>(live + ' AND p.id=? AND p.sha256=? AND p.relative_path=?',
+          [photoId, photo.sha256, photo.relative_path]);
+        if (!current || current.status !== 'local_saved' || !await matches(current.relative_path)) return;
+        if (await files.exists(thumbRelativePath(current.relative_path))) return;
+        await files.rebuildThumbnail!(current.relative_path);
+        rebuilt = await files.exists(thumbRelativePath(current.relative_path));
+      }, true);
+      if (rebuilt) for (const listener of this.listeners) listener();
+      return rebuilt;
+    }
+    if (!files.writeVerified || !UUID.test(photoId) || !this.transferable(photo)) return false;
+    const context = await this.context(db);
+    const exists = await files.exists(photo.relative_path);
+    if (exists && photo.status === 'local_saved') return false;
+    const existingAny = exists || await files.exists(thumbRelativePath(photo.relative_path));
     // Preserve any unexpected pre-existing file. Publish to a separate scoped name.
-    const target = exists && !await matches(photo.relative_path)
-      ? `photos/cloud-sync/${photo.id}-${photo.sha256.slice(0, 16)}.jpg` : photo.relative_path;
+    const scoped = `photos/cloud-sync/${photo.id}-${photo.sha256.slice(0, 16)}.jpg`;
+    const target = existingAny && !await matches(photo.relative_path)
+      ? (scoped === photo.relative_path ? `photos/cloud-sync/${photo.id}-${photo.sha256}.jpg` : scoped)
+      : photo.relative_path;
     const chunks: string[] = [];
     if (!await matches(target)) {
       if (this.options.online && !await this.options.online()) return false;
@@ -270,12 +289,28 @@ export class MealPhotoCloud {
               AND EXISTS (SELECT 1 FROM sync_state WHERE device_id=? AND generation=? AND reset_pending=0 AND disabled=0)`,
           [target, photoId, photo.sha256, photo.relative_path, context.device_id, context.generation]);
           if (!updated.changes) return;
+          if (target !== photo.relative_path) {
+            await tx.runAsync('INSERT OR IGNORE INTO meal_photo_file_deletions(relative_path) VALUES(?)', [photo.relative_path]);
+            await tx.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [target]);
+          }
           if (chunks.length) await tx.runAsync(`INSERT INTO meal_photo_backup(photo_id,generation,confirmed_sha256) VALUES(?,?,?)
             ON CONFLICT(photo_id) DO UPDATE SET generation=excluded.generation,confirmed_sha256=excluded.confirmed_sha256`,
           [photoId, context.generation, photo.sha256]);
           restored = true;
         });
       });
+      if (restored && target !== photo.relative_path) {
+        const referenced = await db.getFirstAsync(`SELECT 1 FROM meal_photos p
+          WHERE p.relative_path=? AND (p.status!='deleted' OR (p.nutrition_deleted=1
+            AND EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=p.meal_id AND o.state IN ('pending','isolated'))
+            AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')}))`, [photo.relative_path]);
+        if (!referenced) {
+          const removed = await removePhotoFilesWithResult(files, photo.relative_path);
+          if (removed.main !== 'failed' && removed.thumbnail !== 'failed') {
+            await db.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [photo.relative_path]);
+          }
+        }
+      }
       // A delete completed after file publication may have recorded the former path.
       if (!restored && target !== photo.relative_path) await removePhotoFilesWithResult(files, target);
     }, true);

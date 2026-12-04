@@ -465,7 +465,10 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
 
   await tx.runAsync('DELETE FROM meal_food_corrections WHERE meal_id=?', [id]);
   await tx.runAsync('DELETE FROM food_items WHERE meal_id=?', [id]);
-  const localPhotos = await tx.getAllAsync<Row>('SELECT * FROM meal_photos WHERE meal_id=?', [id]);
+  const localPhotos = await tx.getAllAsync<Row>(
+    `SELECT p.*, CASE WHEN ${officialPhoto('p')} THEN 1 ELSE 0 END AS effective_official FROM meal_photos p WHERE meal_id=?`,
+    [id],
+  );
   const localById = new Map(localPhotos.map(photo => [String(photo.id), photo]));
   const removedNutrition = new Set(localPhotos.filter(photo => photo.nutrition_deleted === 1).map(photo => String(photo.id)));
   const photos: Record<string, unknown>[] = rows(payload.photos);
@@ -476,7 +479,8 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     const local = localById.get(photoId);
     const remoteStatus = requiredString(value.status, 'photo.status');
     const sha = requiredString(value.sha256, 'photo.sha256');
-    const official = value.official === false ? 0 : 1;
+    const official = value.official === false || local?.effective_official === 0 ? 0
+      : local ? (local.official as number | null) : 1;
     const deleteNutrition = remoteStatus === 'deleted' && value.nutrition_deleted === true;
     if (deleteNutrition) removedNutrition.add(photoId);
     const restoreRejectedPhoto = local?.nutrition_deleted === 1 && rejectedPhotoIds.has(photoId);
@@ -520,8 +524,7 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
       continue;
     }
     const changedRejectedBytes = !!(restoreRejectedPhoto && local && local.sha256 !== sha);
-    const path = changedRejectedBytes ? `photos/cloud-sync/${photoId}-${sha.slice(0, 16)}.jpg`
-      : typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.jpg`;
+    const path = typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.jpg`;
     const retainedFiles = !!(restoreRejectedPhoto && !changedRejectedBytes && photoFileMatches
       && await photoFileMatches(path, descriptor.sha256, descriptor.byte_size).catch(() => false));
     const nextStatus = remoteStatus === 'deleted' ? 'deleted' : retainedFiles ? 'local_saved' : 'missing';

@@ -16,6 +16,7 @@ import { pendingReplace } from '../src/infrastructure/persistence/replacePhotoRe
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
 import { applyRemoteRecord, serializeEntity, withRemoteApplyGuard } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { removeMealPhoto } from '../src/application/mealPhotoCloud.ts';
 import { VALID_RECOGNITION, makeEnv, okCompletion, openNodeDb, startupRecovery, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 /** 已移除的「换这张」在旧版本写下的数据形状：候选照片 + replace_photo:v1: 任务（无 mode），可能已获授权。 */
@@ -111,6 +112,36 @@ test('legacy replacement candidate stays non-official after a real SQLite restor
     const photos = roundTrip.payload.photos as Record<string, unknown>[];
     assert.equal(photos.find(photo => photo.id === original.photo_id)?.official, undefined);
     assert.equal(photos.find(photo => photo.id === 'legacy-photo')?.official, false);
+  } finally { peer.close(); env.cleanup(); }
+});
+
+test('legacy writeback omitting official preserves known non-official candidate on both original and restored clients', async () => {
+  const { env, mealId, original } = await setupLegacy('completed');
+  const peer = await openNodeDb(':memory:');
+  try {
+    const snapshot = await serializeEntity(env.deps.db, 'meal', mealId);
+    await peer.db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+      assert.equal(await applyRemoteRecord(tx, { entity_type: 'meal', entity_id: mealId, revision: 1, deleted: false, payload: snapshot.payload }, 2000), true);
+    }));
+    const legacyPhotos = (snapshot.payload.photos as Record<string, unknown>[]).map(photo => {
+      const { official: _omitted, ...rest } = photo;
+      return rest;
+    });
+    const legacyPayload = {
+      ...snapshot.payload,
+      meal: { ...(snapshot.payload.meal as Record<string, unknown>), meal_type: '午餐' },
+      photos: legacyPhotos,
+    };
+    for (const db of [env.deps.db, peer.db]) {
+      await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+        assert.equal(await applyRemoteRecord(tx, { entity_type: 'meal', entity_id: mealId, revision: 2, deleted: false, payload: legacyPayload }, 3000), true);
+      }));
+      assert.deepEqual((await listMealPhotos(db, mealId)).map(photo => photo.id), [original.photo_id]);
+      const roundTrip = await serializeEntity(db, 'meal', mealId);
+      const photos = roundTrip.payload.photos as Record<string, unknown>[];
+      assert.equal(photos.find(photo => photo.id === 'legacy-photo')?.official, false);
+      await assert.rejects(removeMealPhoto({ db, files: env.deps.files, now: env.deps.now }, mealId, original.photo_id), /只剩一张照片/);
+    }
   } finally { peer.close(); env.cleanup(); }
 });
 

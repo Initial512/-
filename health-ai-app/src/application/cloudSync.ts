@@ -15,7 +15,6 @@ import {
   type OutboxRow, type PhotoFileMatches, type SyncChange, type SyncEntityType, type SyncRecord, type SyncState,
 } from '../infrastructure/persistence/cloudSyncRepository.ts';
 import type { FileOps } from '../infrastructure/photos/photoStore.ts';
-import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
 
 export type CloudSyncPhase = 'consent_required' | 'disabled' | 'syncing' | 'idle' | 'offline' | 'backoff' | 'reset_pending' | 'error';
 /** throughId is the highest unread row ID included in this displayed snapshot. */
@@ -160,10 +159,9 @@ export class CloudSyncController {
     this.debounceMs = options.debounceMs ?? 750;
     this.afterSync = options.afterSync;
     const files = options.files;
-    this.photoFileMatches = files ? async (path, sha256, byteSize) => {
-      if (!await files.exists(path) || await files.size(path) !== byteSize || await files.sha256(path) !== sha256) return false;
-      return files.exists(thumbRelativePath(path));
-    } : undefined;
+    this.photoFileMatches = files ? async (path, sha256, byteSize) => (
+      await files.exists(path) && await files.size(path) === byteSize && await files.sha256(path) === sha256
+    ) : undefined;
     this.accountScopedConsent = options.accountScopedConsent ?? false;
     this.automaticStarted = !options.deferAutomaticStart;
     this.diagnosticSink = options.diagnosticSink;

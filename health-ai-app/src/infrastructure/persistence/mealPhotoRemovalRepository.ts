@@ -97,13 +97,22 @@ export async function retirePhotoNutrition(tx: SqlExecutor, mealId: string, revi
 
 export async function clearRemovedPhotoResult(tx: SqlExecutor, mealId: string, photoId: string): Promise<void> {
   await tx.runAsync(`UPDATE ai_jobs SET
-    result_json=json_remove(result_json,'$.food_items','$.central_meal','$.task_description','$.raw_response',
-      '$.uncertainty_notes','$.excluded_items','$.ratio_carryover','$.portion_warning'),
+    result_json=CASE WHEN result_json IS NOT NULL
+      THEN json_remove(result_json,'$.food_items','$.central_meal','$.task_description','$.raw_response',
+        '$.uncertainty_notes','$.excluded_items','$.ratio_carryover','$.portion_warning')
+      ELSE NULL END,
     raw_content_excerpt=NULL
-    WHERE meal_id=? AND photo_id=? AND (result_json IS NOT NULL OR raw_content_excerpt IS NOT NULL)`, [mealId, photoId]);
+    WHERE meal_id=? AND photo_id=?
+      AND (
+        (result_json IS NOT NULL AND json_valid(result_json) AND json_type(CASE WHEN json_valid(result_json) THEN result_json END)='object')
+        OR (result_json IS NULL AND raw_content_excerpt IS NOT NULL)
+      )`, [mealId, photoId]);
   for (const review of ['append_review', 'replace_review']) {
     await tx.runAsync(`UPDATE ai_jobs SET result_json=json_set(result_json,'$.${review}.status','discarded')
-      WHERE meal_id=? AND photo_id=? AND json_extract(CASE WHEN json_valid(result_json) THEN result_json END,'$.${review}.status')='pending'`,
+      WHERE meal_id=? AND photo_id=?
+        AND json_valid(result_json)
+        AND json_type(CASE WHEN json_valid(result_json) THEN result_json END)='object'
+        AND json_extract(CASE WHEN json_valid(result_json) THEN result_json END,'$.${review}.status')='pending'`,
     [mealId, photoId]);
   }
 }

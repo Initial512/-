@@ -1342,6 +1342,196 @@ def test_first_meal_upload_preserves_prior_removal_and_attribution_guard(sync): 
     assert active_meal_kcal(saved["record"]["payload"]) == 80
 
 
+@pytest.mark.parametrize("conflict_fallback", [False, True])
+def test_legacy_writeback_preserves_unofficial_candidate_and_blocks_last_photo_delete(
+    sync, conflict_fallback  # noqa: F811
+):
+    assert consent(sync).status_code == 200
+    assert consent(sync, device="device-b").status_code == 200
+    initial = two_photo_meal()
+    meal_id = initial["meal"]["id"]
+    official, candidate = initial["photos"]
+    candidate["official"] = False
+    data = jpeg()
+    official.update(
+        sha256=hashlib.sha256(data).hexdigest(),
+        byte_size=len(data),
+        capture_source="camera",
+    )
+    initial["foods"] = [{**initial["foods"][0], "kcal_est": 80}]
+    assert push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0]["status"] == "accepted"
+
+    env_photo = {
+        "device_id": "device-a",
+        "generation": 1,
+        "meal_id": meal_id,
+        "photo_id": official["id"],
+        "sha256": official["sha256"],
+        "byte_size": len(data),
+    }
+    sync.photo_receipt = sync.client.get(
+        "/v1/sync/consent", headers=headers(sync.tokens)
+    ).json()["photo_receipt"]
+    assert upload(sync, env_photo, data).json()["complete"]
+
+    # An older client edits only meal_type and omits the unknown `official` field.
+    legacy_candidate = {k: v for k, v in candidate.items() if k != "official"}
+    legacy_edit = {
+        **initial,
+        "meal": {**initial["meal"], "meal_type": "午餐"},
+        "photos": [official, legacy_candidate],
+    }
+    saved = push(sync, operation("meal", meal_id, 1, legacy_edit)).json()["results"][0]
+    assert saved["status"] == "accepted"
+    assert saved["record"]["payload"]["photos"][1].get("official") is False
+
+    # Deleting the last official photo must still be rejected in both auto-merge and conflict fallback.
+    attempt_base = 1 if conflict_fallback else 1
+    attempt_payload = remove_photo_from_payload(
+        initial, 0, meal_type="晚餐" if conflict_fallback else None
+    )
+    rejected = push(
+        sync,
+        operation("meal", meal_id, attempt_base, attempt_payload),
+        device="device-b",
+    ).json()["results"][0]
+    assert rejected["status"] == "conflict"
+    assert rejected["record"] == saved["record"]
+    assert active_meal_kcal(rejected["record"]["payload"]) == 80
+    restored = call(sync, "download", {**env_photo, "offset": 0})
+    assert restored.status_code == 200
+    restored_bytes = base64.b64decode(restored.json()["data"])
+    assert restored_bytes == data
+    assert hashlib.sha256(restored_bytes).hexdigest() == official["sha256"]
+    assert counts(sync) == (1, 1)
+
+
+@pytest.mark.parametrize("mode", ["direct_resurrect", "merge", "conflict_fallback"])
+def test_historical_deleted_photo_is_not_counted_as_remaining_official_photo(
+    sync, mode  # noqa: F811
+):
+    assert consent(sync).status_code == 200
+    assert consent(sync, device="device-b").status_code == 200
+    initial = two_photo_meal()
+    meal_id = initial["meal"]["id"]
+    first_photo, last_photo = initial["photos"]
+    candidate = {"id": str(uuid4()), "meal_id": meal_id, "status": "local_saved", "official": False}
+    initial["photos"].append(candidate)
+    data = jpeg()
+    last_photo.update(
+        sha256=hashlib.sha256(data).hexdigest(),
+        byte_size=len(data),
+        capture_source="camera",
+    )
+    assert push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0]["status"] == "accepted"
+    env_photo = {
+        "device_id": "device-a",
+        "generation": 1,
+        "meal_id": meal_id,
+        "photo_id": last_photo["id"],
+        "sha256": last_photo["sha256"],
+        "byte_size": len(data),
+    }
+    sync.photo_receipt = sync.client.get(
+        "/v1/sync/consent", headers=headers(sync.tokens)
+    ).json()["photo_receipt"]
+    assert upload(sync, env_photo, data).json()["complete"]
+
+    # Revision 2 deletes first_photo so last_photo (80 kcal) is the only remaining official photo.
+    after_first = remove_photo_from_payload(initial, 0, meal_type="午餐")
+    saved = push(sync, operation("meal", meal_id, 1, after_first)).json()["results"][0]
+    assert saved["status"] == "accepted"
+    assert active_meal_kcal(saved["record"]["payload"]) == 80
+
+    # A stale or direct payload that still marks historically deleted first_photo as local_saved
+    # (and omits candidate.official) must NOT trick the server into deleting last_photo.
+    legacy_candidate = {k: v for k, v in candidate.items() if k != "official"}
+    stale_attempt = remove_photo_from_payload(
+        {**initial, "photos": [first_photo, last_photo, legacy_candidate]},
+        1,
+        meal_type="晚餐" if mode == "conflict_fallback" else None,
+    )
+    base_rev = 2 if mode == "direct_resurrect" else 1
+    rejected = push(
+        sync,
+        operation("meal", meal_id, base_rev, stale_attempt),
+        device="device-b",
+    ).json()["results"][0]
+    assert rejected["status"] == "conflict"
+    assert rejected["record"] == saved["record"]
+    assert active_meal_kcal(rejected["record"]["payload"]) == 80
+    restored = call(sync, "download", {**env_photo, "offset": 0})
+    assert restored.status_code == 200
+    assert hashlib.sha256(base64.b64decode(restored.json()["data"])).hexdigest() == last_photo["sha256"]
+
+    # Adding a brand new official photo B while deleting last_photo in the same operation still succeeds.
+    added_photo = {"id": str(uuid4()), "meal_id": meal_id, "status": "local_saved"}
+    added_food = {
+        "id": str(uuid4()),
+        "meal_id": meal_id,
+        "meal_revision": 1,
+        "source_photo_id": added_photo["id"],
+        "status": "active",
+        "kcal_est": 120,
+    }
+    swap = {
+        **saved["record"]["payload"],
+        "photos": [
+            saved["record"]["payload"]["photos"][0],
+            {**last_photo, "status": "deleted", "nutrition_deleted": True},
+            candidate,
+            added_photo,
+        ],
+        "foods": [
+            {**food, "status": "deleted"} if food["source_photo_id"] == last_photo["id"] else food
+            for food in saved["record"]["payload"]["foods"]
+        ] + [added_food],
+    }
+    accepted = push(sync, operation("meal", meal_id, 2, swap)).json()["results"][0]
+    assert accepted["status"] == "accepted"
+    assert active_meal_kcal(accepted["record"]["payload"]) == 120
+
+
+@pytest.mark.parametrize("with_removal", [False, True])
+def test_meal_conflict_preserves_photo_removal_blocked_guard(sync, with_removal):  # noqa: F811
+    assert consent(sync).status_code == 200
+    assert consent(sync, device="device-b").status_code == 200
+    initial = two_photo_meal()
+    meal_id = initial["meal"]["id"]
+    assert push(sync, operation("meal", meal_id, payload=initial)).json()["results"][0]["status"] == "accepted"
+    edited = {**initial, "meal": {**initial["meal"], "meal_type": "午餐"}}
+    rev2 = push(sync, operation("meal", meal_id, 1, edited)).json()["results"][0]
+    assert rev2["status"] == "accepted"
+
+    incoming = (
+        remove_photo_from_payload(initial, 0, meal_type="晚餐")
+        if with_removal
+        else {**initial, "meal": {**initial["meal"], "meal_type": "晚餐"}}
+    )
+    incoming["photo_removal_blocked"] = True
+    first = push(sync, operation("meal", meal_id, 1, incoming), device="device-b").json()["results"][0]
+    assert first["status"] == "conflict"
+    payload = first["record"]["payload"]
+    assert payload["meal"]["meal_type"] == "午餐"
+    assert payload.get("photo_removal_blocked") is True
+    assert [photo["status"] for photo in payload["photos"]] == ["local_saved", "local_saved"]
+    assert payload["foods"] == rev2["record"]["payload"]["foods"]
+    assert active_meal_kcal(payload) == 275
+
+    # A subsequent photo removal (even sending photo_removal_blocked=False) must also be blocked.
+    followup = remove_photo_from_payload(edited, 0)
+    followup["photo_removal_blocked"] = False
+    second = push(
+        sync,
+        operation("meal", meal_id, first["record"]["revision"], followup),
+    ).json()["results"][0]
+    assert second["status"] == "conflict"
+    assert second["record"] == first["record"]
+    assert [photo["status"] for photo in second["record"]["payload"]["photos"]] == ["local_saved", "local_saved"]
+    assert second["record"]["payload"]["foods"] == rev2["record"]["payload"]["foods"]
+    assert active_meal_kcal(second["record"]["payload"]) == 275
+
+
 def test_final_chunk_retry_publishes_once(sync):  # noqa: F811
     data = jpeg(large=True)
     body, _, _ = fixture_photo(sync, data)

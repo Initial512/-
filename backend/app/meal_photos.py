@@ -308,6 +308,24 @@ def photo_nutrition_deletions(manifest, meal_id):
     }
 
 
+def historical_deleted_photo_ids(db, user_id, meal_id, before):
+    deleted_ids = {
+        photo_id
+        for photo_id, item in photo_manifest(before).items()
+        if item.get("status") == "deleted"
+    }
+    deleted_ids.update(
+        db.scalars(
+            select(MealPhotoBackup.photo_id).where(
+                MealPhotoBackup.user_id == user_id,
+                MealPhotoBackup.meal_id == meal_id,
+                MealPhotoBackup.deleted.is_(True),
+            )
+        )
+    )
+    return deleted_ids
+
+
 def retire_deleted_photo_nutrition(payload, meal_id, photo_ids):
     meal = payload.get("meal")
     foods = payload.get("foods")
@@ -374,11 +392,19 @@ def apply_photo_deletions(db, user_id, meal_id, before, after):
             )
         )
     }
-    deleted_ids = (previous.keys() - current.keys()) | {
-        photo_id
-        for photo_id, item in current.items()
-        if item.get("status") == "deleted"
-    }
+    deleted_ids = (
+        (previous.keys() - current.keys())
+        | {
+            photo_id
+            for photo_id, item in previous.items()
+            if item.get("status") == "deleted"
+        }
+        | {
+            photo_id
+            for photo_id, item in current.items()
+            if item.get("status") == "deleted"
+        }
+    )
     deleted_ids.update(nutrition_deleted)
     if deleted_ids:
         upload_manifest_cache(db.bind).discard_user(user_id, meal_id)

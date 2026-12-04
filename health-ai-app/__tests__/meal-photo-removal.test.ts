@@ -10,7 +10,7 @@ import { deferredStartupMaintenance } from '../src/application/keyAndMaintenance
 import { MealPhotoCloud, removeMealPhoto } from '../src/application/mealPhotoCloud.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { acceptAllPendingAppends, listMealPhotos, resolveAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
-import { applyRemoteRecord, initializeSyncState, serializeDirtyOutbox, serializeEntity, withRemoteApplyGuard, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { applyRemoteRecord, initializeSyncState, listWeightHistory, serializeDirtyOutbox, serializeEntity, withRemoteApplyGuard, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { authorizeJobs, setMealType, setPhotoTaskDescription } from '../src/infrastructure/persistence/mealRepository.ts';
 import { recognizeLatestPhoto, seedLegacyReview } from './helpers/explicitRecognition.ts';
 import { makeEnv, okCompletion, openNodeDb, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
@@ -309,7 +309,7 @@ test('a rejected photo restoration without readable files stays missing', async 
   assert.equal(await files.exists(thumbRelativePath(first.path)), false);
 });
 
-test('a rejected old local photo keeps its SHA separate and downloads the new cloud version', async context => {
+test('a rejected old local photo keeps its SHA separate and retains old files until the new cloud version is verified', async context => {
   const { env, deps, mealId, first } = await twoPhotos(context, true);
   const { db, files } = deps;
   const original = (await db.getFirstAsync<{ sha256: string }>('SELECT sha256 FROM meal_photos WHERE id=?', [first.id]))!;
@@ -325,29 +325,46 @@ test('a rejected old local photo keeps its SHA separate and downloads the new cl
   await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
     assert.equal(await applyRemoteRecord(tx, { ...remote, revision: 2, payload: { ...remote.payload!, photos } },
       deps.now(), true, rejected, async (path, sha256, byteSize) => await files.exists(path)
-        && await files.size(path) === byteSize && await files.sha256(path) === sha256
-        && await files.exists(thumbRelativePath(path))), true);
+        && await files.size(path) === byteSize && await files.sha256(path) === sha256), true);
   }));
   const restoredPath = `photos/cloud-sync/${first.id}-${newSha.slice(0, 16)}.jpg`;
   const pending = (await db.getFirstAsync<{ status: string; sha256: string; relative_path: string }>(
     'SELECT status,sha256,relative_path FROM meal_photos WHERE id=?', [first.id]))!;
-  assert.deepEqual({ ...pending }, { status: 'missing', sha256: newSha, relative_path: restoredPath });
+  assert.deepEqual({ ...pending }, { status: 'missing', sha256: newSha, relative_path: first.path });
   assert.equal(await files.sha256(first.path), original.sha256, 'the old file must not be overwritten or relabelled');
 
   await db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=? WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  let failNotFound = true;
   let downloads = 0;
   const cloud = new MealPhotoCloud({ ...deps, ownerCurrent: () => true, authorized: async (path, body) => {
     assert.equal(path, '/v1/sync/photos/download');
     downloads++;
+    if (failNotFound) throw new AccountError(404, 'photo_not_found');
     const offset = (body as { offset: number }).offset;
     const end = Math.min(offset + 192 * 1024, newData.length);
     return { offset: end, data: newData.subarray(offset, end).toString('base64'), sha256: newSha, byte_size: newData.length };
   } });
   try {
-    assert.equal(await cloud.restore(first.id), true);
+    // Download 404 + restart orphan sweep + background cleanup must all keep the old original and thumbnail.
+    assert.equal(await cloud.restore(first.id), false);
     assert.equal(downloads, 1);
+    await deferredStartupMaintenance(deps);
+    await cloud.run();
+    assert.equal(await files.exists(first.path), true, 'old original must survive 404 and restart cleanup');
+    assert.equal(await files.exists(thumbRelativePath(first.path)), true, 'old thumbnail must survive 404 and restart cleanup');
+    assert.equal(await files.sha256(first.path), original.sha256);
+
+    // Once the new cloud photo downloads, passes integrity verification, and commits, recycle the unreferenced old files.
+    failNotFound = false;
+    assert.equal(await cloud.restore(first.id), true);
+    assert.equal(downloads, 2);
     assert.equal(await files.sha256(restoredPath), newSha);
-    assert.equal((await db.getFirstAsync<{ status: string }>('SELECT status FROM meal_photos WHERE id=?', [first.id]))?.status, 'local_saved');
+    assert.equal(await files.exists(thumbRelativePath(restoredPath)), true);
+    const completed = (await db.getFirstAsync<{ status: string; relative_path: string }>(
+      'SELECT status,relative_path FROM meal_photos WHERE id=?', [first.id]))!;
+    assert.deepEqual({ ...completed }, { status: 'local_saved', relative_path: restoredPath });
+    assert.equal(await files.exists(first.path), false, 'old unreferenced original should be recycled after new file commits');
+    assert.equal(await files.exists(thumbRelativePath(first.path)), false, 'old unreferenced thumbnail should be recycled after new file commits');
   } finally { await cloud.close(); }
 });
 
@@ -515,4 +532,236 @@ for (const oldSnapshot of [false, true]) test(`restoring a meal cannot bypass an
   assert.equal(payload.photo_removal_blocked, true);
   assert.doesNotMatch(outbox.payload_json, /carried_excluded_items|task_description|result_json/);
   assert.equal(outbox.payload_json.includes(privateNote), false);
+});
+
+for (const revokeBeforeDelete of [false, true]) {
+  for (const status of ['conflict', 'duplicate'] as const) {
+    test(`lost first-create ack then consent revoke (${revokeBeforeDelete ? 'revoke-before-delete' : 'delete-before-revoke'}, ${status} replay) retains and restores photo files`, async context => {
+      const { env, deps, mealId, first, remaining, read } = await twoPhotos(context, true);
+      const { db, files, now } = deps;
+      const retainedSha = await files.sha256(remaining.relative_path);
+      const initialPayload = (await serializeEntity(db, 'meal', mealId)).payload;
+      const peerAuthoritative: SyncRecord = {
+        entity_type: 'meal', entity_id: mealId, revision: 2, deleted: false,
+        payload: {
+          ...initialPayload,
+          photos: (initialPayload.photos as Record<string, unknown>[]).map(photo =>
+            photo.id === first.id ? { ...photo, status: 'deleted', nutrition_deleted: true } : photo),
+          foods: (initialPayload.foods as Record<string, unknown>[]).map(food =>
+            food.source_photo_id === first.id ? { ...food, status: 'deleted' } : food),
+        },
+      };
+
+      let consentEnabled = true;
+      const photoReceipt = randomUUID();
+      let serverReceivedCreate = false;
+      let loseFirstCreateAck = true;
+      const controller = new CloudSyncController({
+        db, files, ownerUserId: 'owner', datasetId: 'dataset', ownerCurrent: () => true,
+        now, newId: randomUUID, deferAutomaticStart: true, accountScopedConsent: true,
+        authorized: async (path, body, method) => {
+          if (path === '/v1/sync/consent' && method === 'GET') {
+            return { enabled: consentEnabled, can_revoke: consentEnabled, photo_receipt: consentEnabled ? photoReceipt : null };
+          }
+          if (path === '/v1/sync/consent' && method === 'POST') {
+            consentEnabled = true;
+            return { status: 'accepted' };
+          }
+          if (path === '/v1/sync/consent' && method === 'DELETE') {
+            consentEnabled = false;
+            return { enabled: false };
+          }
+          if (path === '/v1/sync/bootstrap') {
+            return { snapshot_id: randomUUID(), generation: 1, cursor: 0, records: [], next_offset: null };
+          }
+          if (path === '/v1/sync/pull') {
+            return { generation: 1, changes: [], next_cursor: (body as { cursor: number }).cursor, has_more: false };
+          }
+          assert.equal(path, '/v1/sync/push');
+          const request = body as { operations: Record<string, unknown>[] };
+          if (loseFirstCreateAck) {
+            serverReceivedCreate = true;
+            loseFirstCreateAck = false;
+            throw new AccountError(503, 'network_timeout');
+          }
+          return {
+            generation: 1,
+            results: request.operations.map(op => ({
+              operation_id: op.operation_id, entity_type: 'meal', entity_id: mealId,
+              status, revision: 2, record: peerAuthoritative,
+            })),
+          };
+        },
+      });
+      const cloud = new MealPhotoCloud({ ...deps, ownerCurrent: () => true, authorized: async () => { throw new Error('unexpected photo backup'); } });
+      try {
+        env.clock.t += 60_000;
+        await controller.grantConsent();
+        await controller.runNow();
+        assert.equal(serverReceivedCreate, true);
+        // First create ack was lost: local device has no confirmed version for this meal.
+        assert.equal(await db.getFirstAsync("SELECT 1 FROM sync_entity_versions WHERE entity_type='meal' AND entity_id=?", [mealId]), null);
+
+        if (revokeBeforeDelete) {
+          await controller.revokeConsent();
+          await removeMealPhoto(deps, mealId, remaining.id);
+        } else {
+          await removeMealPhoto(deps, mealId, remaining.id);
+          await controller.revokeConsent();
+        }
+        assert.equal((await read()).meal?.nutrition?.kcal, 195);
+        assert.equal(await files.exists(remaining.relative_path), true, 'original must be retained while revoked');
+        assert.equal(await files.exists(thumbRelativePath(remaining.relative_path)), true, 'thumbnail must be retained while revoked');
+
+        await deferredStartupMaintenance(deps);
+        await cloud.run();
+        assert.equal(await files.exists(remaining.relative_path), true, 'startup and background cleanup must keep original');
+        assert.equal(await files.exists(thumbRelativePath(remaining.relative_path)), true, 'startup and background cleanup must keep thumbnail');
+
+        env.clock.t += 60_000;
+        await controller.grantConsent();
+        await controller.runNow();
+        const restored = await read();
+        assert.equal(restored.meal?.nutrition?.kcal, 80);
+        assert.deepEqual((await listMealPhotos(db, mealId)).map(photo => photo.id), [remaining.id]);
+        const photoRow = await db.getFirstAsync<{ status: string; nutrition_deleted: number }>(
+          'SELECT status,nutrition_deleted FROM meal_photos WHERE id=?', [remaining.id]);
+        assert.deepEqual({ ...photoRow }, { status: 'local_saved', nutrition_deleted: 0 });
+        assert.ok((await files.readBase64!(remaining.relative_path)).length > 0);
+        assert.ok((await files.readBase64!(thumbRelativePath(remaining.relative_path))).length > 0);
+        assert.equal(await files.sha256(remaining.relative_path), retainedSha);
+      } finally { await controller.close(); await cloud.close(); }
+    });
+  }
+}
+
+test('corrupt legacy result_json does not stall a sync page with a photo removal and weight entry', async context => {
+  const { deps, mealId, first, remaining, read } = await twoPhotos(context, true);
+  const { db, now } = deps;
+  const corruptRaw = '{corrupt-legacy-json';
+  await db.runAsync('UPDATE ai_jobs SET result_json=?,raw_content_excerpt=? WHERE id=?',
+    [corruptRaw, 'raw-excerpt', first.jobId]);
+  await db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=? WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  await db.runAsync('DELETE FROM sync_outbox');
+
+  const initialPayload = (await serializeEntity(db, 'meal', mealId)).payload;
+  const deletedFirstPayload = {
+    ...initialPayload,
+    photos: (initialPayload.photos as Record<string, unknown>[]).map(photo =>
+      photo.id === first.id ? { ...photo, status: 'deleted', nutrition_deleted: true } : photo),
+    foods: (initialPayload.foods as Record<string, unknown>[]).map(food =>
+      food.source_photo_id === first.id ? { ...food, status: 'deleted' } : food),
+  };
+  const weightId = randomUUID();
+  let pulled = false;
+  const controller = new CloudSyncController({
+    db, ownerUserId: 'owner', datasetId: 'dataset', ownerCurrent: () => true,
+    now, newId: randomUUID, deferAutomaticStart: true,
+    authorized: async (path, body) => {
+      assert.equal(path, '/v1/sync/pull');
+      const request = body as { cursor: number };
+      if (pulled) return { generation: 1, changes: [], next_cursor: request.cursor, has_more: false };
+      pulled = true;
+      return {
+        generation: 1,
+        changes: [
+          { cursor: 1, entity_type: 'meal', entity_id: mealId, revision: 2, deleted: false, payload: deletedFirstPayload },
+          {
+            cursor: 2, entity_type: 'weight_entry', entity_id: weightId, revision: 1, deleted: false,
+            payload: {
+              schema_version: 1,
+              weight: { id: weightId, measured_at: now(), weight_kg: 63.4, source: 'manual', created_at: now(), updated_at: now(), deleted_at: null },
+            },
+          },
+        ],
+        next_cursor: 2,
+        has_more: false,
+      };
+    },
+  });
+  try {
+    await controller.runNow();
+    const state = (await db.getFirstAsync<{ cursor: number; last_status: string; last_error: string | null }>(
+      'SELECT cursor,last_status,last_error FROM sync_state WHERE id=1'))!;
+    assert.deepEqual({ ...state }, { cursor: 2, last_status: 'idle', last_error: null });
+    const jobRow = (await db.getFirstAsync<{ result_json: string; raw_content_excerpt: string | null }>(
+      'SELECT result_json,raw_content_excerpt FROM ai_jobs WHERE id=?', [first.jobId]))!;
+    assert.equal(jobRow.result_json, corruptRaw, 'unparseable legacy JSON must be preserved verbatim');
+    assert.equal(jobRow.raw_content_excerpt, 'raw-excerpt');
+    assert.equal((await read()).meal?.nutrition?.kcal, 80);
+    assert.deepEqual((await listMealPhotos(db, mealId)).map(photo => photo.id), [remaining.id]);
+    const weights = await listWeightHistory(db);
+    assert.equal(weights.length, 1);
+    assert.equal(weights[0]!.id, weightId);
+    assert.equal(weights[0]!.weight_kg, 63.4);
+  } finally { await controller.close(); }
+});
+
+test('missing thumbnail alone keeps valid original readable on rejection and allows offline thumbnail rebuild', async context => {
+  const { deps, mealId, first, remaining, read } = await twoPhotos(context, true);
+  const { db, files, now } = deps;
+  const originalSha = await files.sha256(first.path);
+  const remote: SyncRecord = {
+    entity_type: 'meal', entity_id: mealId, revision: 2, deleted: false,
+    payload: (await serializeEntity(db, 'meal', mealId)).payload,
+  };
+  await db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=?,consented_at=1 WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  await db.runAsync("INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES('meal',?,1,?)", [mealId, now()]);
+  await removeMealPhoto(deps, mealId, first.id);
+  // Remove ONLY the thumbnail while keeping the verified original intact.
+  await files.remove(thumbRelativePath(first.path));
+  assert.equal(await files.exists(first.path), true);
+  assert.equal(await files.exists(thumbRelativePath(first.path)), false);
+
+  const controller = new CloudSyncController({
+    db, files, ownerUserId: 'owner', datasetId: 'dataset', ownerCurrent: () => true,
+    now, newId: randomUUID, deferAutomaticStart: true,
+    authorized: async (path, body) => {
+      const request = body as { operations: Record<string, unknown>[]; cursor: number };
+      if (path === '/v1/sync/pull') return { generation: 1, changes: [], next_cursor: request.cursor, has_more: false };
+      return {
+        generation: 1,
+        results: request.operations.map(op => ({
+          operation_id: op.operation_id, entity_type: 'meal', entity_id: mealId,
+          status: 'conflict', revision: 2, record: remote,
+        })),
+      };
+    },
+  });
+  const cloud = new MealPhotoCloud({
+    ...deps, ownerCurrent: () => true,
+    authorized: async () => { throw new Error('must not call network when rebuilding local thumbnail'); },
+  });
+  try {
+    await controller.runNow();
+    const restored = (await db.getFirstAsync<{ status: string; nutrition_deleted: number }>(
+      'SELECT status,nutrition_deleted FROM meal_photos WHERE id=?', [first.id]))!;
+    assert.deepEqual({ ...restored }, { status: 'local_saved', nutrition_deleted: 0 });
+    assert.equal((await read()).meal?.nutrition?.kcal, 275);
+    assert.equal(await files.sha256(first.path), originalSha);
+
+    // Disable sync: detail still sees local_saved original for fallback, and thumbnail can be rebuilt offline.
+    await db.runAsync('UPDATE sync_state SET disabled=1,privacy_version=NULL,consented_at=NULL WHERE id=1');
+    const photosWhileDisabled = await listMealPhotos(db, mealId);
+    assert.equal(photosWhileDisabled.find(p => p.id === first.id)?.status, 'local_saved');
+    assert.equal(await cloud.restore(first.id), true);
+    assert.equal(await files.exists(thumbRelativePath(first.path)), true);
+    assert.equal(await files.sha256(thumbRelativePath(first.path)), originalSha);
+
+    // When the original itself is truly missing (even if thumbnail exists), rejected restore stays missing.
+    await db.runAsync('UPDATE sync_state SET disabled=0,privacy_version=?,consented_at=1 WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+    await removeMealPhoto(deps, mealId, remaining.id);
+    await files.remove(remaining.relative_path);
+    assert.equal(await files.exists(remaining.relative_path), false);
+    assert.equal(await files.exists(thumbRelativePath(remaining.relative_path)), true);
+    const rejectedRemaining = (await serializeEntity(db, 'meal', mealId)).payload;
+    await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+      assert.equal(await applyRemoteRecord(tx, { ...remote, revision: 3 }, now(), true, rejectedRemaining,
+        async (path, sha256, byteSize) => await files.exists(path)
+          && await files.size(path) === byteSize && await files.sha256(path) === sha256), true);
+    }));
+    const missingRow = (await db.getFirstAsync<{ status: string; nutrition_deleted: number }>(
+      'SELECT status,nutrition_deleted FROM meal_photos WHERE id=?', [remaining.id]))!;
+    assert.deepEqual({ ...missingRow }, { status: 'missing', nutrition_deleted: 0 });
+  } finally { await controller.close(); await cloud.close(); }
 });
