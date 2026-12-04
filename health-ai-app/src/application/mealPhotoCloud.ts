@@ -136,12 +136,12 @@ export class MealPhotoCloud {
     this.assertOwner();
     const deletions = await db.getAllAsync<{ relative_path: string }>(`SELECT d.relative_path FROM meal_photo_file_deletions d
       WHERE NOT EXISTS (SELECT 1 FROM meal_photos p JOIN sync_outbox o ON o.entity_type='meal' AND o.entity_id=p.meal_id
-        WHERE p.relative_path=d.relative_path AND p.status='deleted' AND p.nutrition_deleted=1 AND o.state IN ('pending','isolated') AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')}) LIMIT 25`);
+        WHERE p.relative_path=d.relative_path AND p.status='deleted' AND p.nutrition_deleted=1 AND p.deletion_confirmed=0 AND o.state IN ('pending','isolated') AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')}) LIMIT 25`);
     if (deletions.length) await withPhotoScan(async () => {
       this.assertOwner();
       for (const { relative_path: path } of deletions) {
         const pending = await db.getFirstAsync(`SELECT 1 FROM meal_photos p JOIN sync_outbox o ON o.entity_type='meal' AND o.entity_id=p.meal_id
-          WHERE p.relative_path=? AND p.status='deleted' AND p.nutrition_deleted=1 AND o.state IN ('pending','isolated') AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')}`, [path]);
+          WHERE p.relative_path=? AND p.status='deleted' AND p.nutrition_deleted=1 AND p.deletion_confirmed=0 AND o.state IN ('pending','isolated') AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')}`, [path]);
         if (pending) continue;
         const referenced = await db.getFirstAsync("SELECT 1 FROM meal_photos WHERE relative_path=? AND status!='deleted'", [path]);
         if (!referenced) {
@@ -305,7 +305,7 @@ export class MealPhotoCloud {
       });
       if (restored && target !== photo.relative_path) {
         const referenced = await db.getFirstAsync(`SELECT 1 FROM meal_photos p
-          WHERE p.relative_path=? AND (p.status!='deleted' OR (p.nutrition_deleted=1
+          WHERE p.relative_path=? AND (p.status!='deleted' OR (p.nutrition_deleted=1 AND p.deletion_confirmed=0
             AND EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=p.meal_id AND o.state IN ('pending','isolated'))
             AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')}))`, [photo.relative_path]);
         if (!referenced) {
@@ -413,7 +413,7 @@ export async function removeMealPhoto({ db, files, now }: Pick<Options, 'db' | '
       await assertPhotoNutritionAttribution(tx, mealId, meal.revision, meal.user_description, meal.photo_removal_blocked);
       const deletedAt = now();
       await retirePhotoNutrition(tx, mealId, meal.revision, photoId, deletedAt);
-      await tx.runAsync("UPDATE meal_photos SET status='deleted',nutrition_deleted=1 WHERE meal_id=? AND id=?", [mealId, photoId]);
+      await tx.runAsync("UPDATE meal_photos SET status='deleted',nutrition_deleted=1,deletion_confirmed=0 WHERE meal_id=? AND id=?", [mealId, photoId]);
       await syncMealStatusFromJobs(tx, deletedAt, [mealId]);
       path = photo.relative_path;
       awaitSyncResult = !!await tx.getFirstAsync(`SELECT 1 FROM sync_outbox o

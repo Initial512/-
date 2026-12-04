@@ -728,6 +728,7 @@ export class CloudSyncController {
     if (results.length !== operations.length) throw invalid();
     const byId = new Map(operations.map(operation => [operation.operation_id, operation]));
     let appliedVisible = false;
+    let photoRemovalConfirmed = false;
     await withLocalActivity(() => this.db.transaction(async tx => {
       const syncState = await this.requireState(tx);
       if (syncState.disabled || syncState.reset_pending) throw new AccountError(409, 'sync_disabled');
@@ -825,6 +826,24 @@ export class CloudSyncController {
                   await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
                 }
               }
+            } else if (conflict && superseded && record && record.payload && Array.isArray(sent.payload.photos) && Array.isArray(record.payload.photos)) {
+              const remotePhotos = new Map(record.payload.photos.flatMap(item => {
+                const photo = item && typeof item === 'object' ? item as Record<string, unknown> : null;
+                return photo && typeof photo.id === 'string' ? [[photo.id, photo] as const] : [];
+              }));
+              for (const item of sent.payload.photos) {
+                const photo = item && typeof item === 'object' ? item as Record<string, unknown> : null;
+                if (!photo || typeof photo.id !== 'string' || photo.meal_id !== sent.entity_id
+                  || photo.status !== 'deleted' || photo.nutrition_deleted !== true) continue;
+                const remote = remotePhotos.get(photo.id);
+                if (remote?.meal_id !== sent.entity_id || remote.status !== 'deleted' || remote.nutrition_deleted !== true) continue;
+                const confirmed = await tx.runAsync(`UPDATE meal_photos SET deletion_confirmed=1
+                  WHERE meal_id=? AND id=? AND status='deleted' AND nutrition_deleted=1`, [sent.entity_id, photo.id]);
+                if (confirmed.changes) {
+                  await clearRemovedPhotoResult(tx, sent.entity_id, photo.id);
+                  photoRemovalConfirmed = true;
+                }
+              }
             }
           }
           if (conflict) await tx.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,local_payload_json,remote_record_json,reason,created_at,resolved_at,notice_generation)
@@ -833,6 +852,7 @@ export class CloudSyncController {
         }
       });
     }));
+    if (photoRemovalConfirmed) this.afterSync?.();
     if (appliedVisible) this.remoteRecordsChanged = true;
   }
 

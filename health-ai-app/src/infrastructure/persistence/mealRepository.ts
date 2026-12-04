@@ -897,7 +897,7 @@ export async function countFailedRecognition(db: SqlDatabaseSource): Promise<num
 
 export async function listReferencedPhotoPaths(db: SqlDatabaseSource): Promise<string[]> {
   const rows = await createDatabaseScope(db).getAllAsync<{ relative_path: string }>(
-    `SELECT relative_path FROM meal_photos p WHERE p.status != 'deleted' OR (p.nutrition_deleted=1
+    `SELECT relative_path FROM meal_photos p WHERE p.status != 'deleted' OR (p.nutrition_deleted=1 AND p.deletion_confirmed=0
       AND EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=p.meal_id AND o.state IN ('pending','isolated'))
       AND ${mealPhotoDeletionNeedsServerResult('p.meal_id')})`,
   );

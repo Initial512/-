@@ -1012,6 +1012,130 @@ test('confirmed photo deletion clears only that photo attributed fields and keep
   } finally { await controller.close(); }
 });
 
+test('a confirmed conflict recycles only its deleted photo while a newer meal-type edit remains pending and retryable', async context => {
+  const { env, deps, mealId, first, remaining, appendJobId, read } = await twoPhotos(context, true);
+  const { db, files, now } = deps;
+  type MealOperation = {
+    operation_id: string;
+    payload: { meal: Record<string, unknown>; photos: Record<string, unknown>[]; foods: Record<string, unknown>[] };
+  };
+  const firstRich = JSON.stringify({
+    ...recognition,
+    task_description: '第一张待清理说明',
+    uncertainty_notes: ['第一张原始不确定性'],
+    raw_response: '{"model":"first-conflict-raw"}',
+  });
+  await db.runAsync('UPDATE ai_jobs SET result_json=?,raw_content_excerpt=? WHERE id=?',
+    [firstRich, 'first-conflict-excerpt', first.jobId]);
+  const remainingBefore = (await db.getFirstAsync<{ result_json: string; raw_content_excerpt: string | null }>(
+    'SELECT result_json,raw_content_excerpt FROM ai_jobs WHERE id=?', [appendJobId]))!;
+  await db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=?,consented_at=1 WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  await db.runAsync("INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES('meal',?,1,?)", [mealId, now()]);
+  assert.equal((await read()).meal?.nutrition?.kcal, 275);
+
+  await removeMealPhoto(deps, mealId, first.id);
+  assert.equal((await read()).meal?.nutrition?.kcal, 80);
+  assert.equal(await files.exists(first.path), true, 'unconfirmed deletion must retain the original');
+  assert.equal(await files.exists(thumbRelativePath(first.path)), true, 'unconfirmed deletion must retain the thumbnail');
+  assert.equal((await db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [first.jobId]))!.result_json, firstRich);
+
+  let announceFirst!: () => void;
+  const firstSent = new Promise<void>(resolve => { announceFirst = resolve; });
+  let releaseFirst!: () => void;
+  const firstHeld = new Promise<void>(resolve => { releaseFirst = resolve; });
+  let firstOperation: MealOperation | undefined;
+  const pushed: MealOperation[] = [];
+  let cleanup: Promise<void> | undefined;
+  const cloud = new MealPhotoCloud({ ...deps, ownerCurrent: () => true, authorized: async () => { throw new Error('unexpected photo backup'); } });
+  const controller = new CloudSyncController({
+    db, files, ownerUserId: 'owner', datasetId: 'dataset', ownerCurrent: () => true,
+    now, newId: randomUUID, deferAutomaticStart: true,
+    afterSync: () => { cleanup = cloud.run(); },
+    authorized: async (path, body) => {
+      const request = body as { operations: MealOperation[]; cursor: number };
+      if (path === '/v1/sync/pull') return { generation: 1, changes: [], next_cursor: request.cursor, has_more: false };
+      assert.equal(path, '/v1/sync/push');
+      const operation = request.operations[0]!;
+      pushed.push(operation);
+      if (pushed.length === 1) {
+        firstOperation = operation;
+        const deleted = operation.payload.photos.find(photo => photo.id === first.id);
+        assert.equal(deleted?.status, 'deleted');
+        assert.equal(deleted?.nutrition_deleted, true);
+        announceFirst();
+        await firstHeld;
+        return {
+          generation: 1,
+          results: [{
+            operation_id: operation.operation_id, entity_type: 'meal', entity_id: mealId,
+            status: 'conflict', revision: 2,
+            record: {
+              entity_type: 'meal', entity_id: mealId, revision: 2, deleted: false,
+              payload: {
+                ...operation.payload,
+                meal: { ...operation.payload.meal, meal_type: '午餐', revision: 2 },
+                photos: operation.payload.photos.map(photo => photo.id === first.id
+                  ? { ...photo, status: 'deleted', nutrition_deleted: true } : photo),
+                foods: operation.payload.foods.map(food => food.source_photo_id === first.id
+                  ? { ...food, status: 'deleted' } : food),
+              },
+            },
+          }],
+        };
+      }
+      if (pushed.length === 2) throw new Error('synthetic meal-type sync failure');
+      return {
+        generation: 1,
+        results: [{ operation_id: operation.operation_id, entity_type: 'meal', entity_id: mealId, status: 'accepted', revision: 3 }],
+      };
+    },
+  });
+  try {
+    const running = controller.runNow();
+    try {
+      await firstSent;
+      await setMealType(db, mealId, '晚餐', now() + 1);
+    } finally { releaseFirst(); }
+    await running;
+    assert.equal(pushed.length, 2, 'the newer meal-type edit must have been attempted and failed');
+    assert.notEqual(pushed[1]!.operation_id, firstOperation!.operation_id);
+    assert.equal(pushed[1]!.payload.meal.meal_type, '晚餐');
+    const pending = (await db.getFirstAsync<{ state: string; payload_json: string }>(
+      "SELECT state,payload_json FROM sync_outbox WHERE entity_type='meal' AND entity_id=?", [mealId]))!;
+    assert.equal(pending.state, 'pending');
+    assert.equal(JSON.parse(pending.payload_json).meal.meal_type, '晚餐');
+    assert.equal((await read()).record?.meal_type, '晚餐');
+
+    assert.ok(cleanup, 'a confirmed photo must trigger cleanup even when the next meal push fails');
+    await cleanup;
+    assert.equal(await files.exists(first.path), false, 'confirmed original must be recycled despite the pending edit');
+    assert.equal(await files.exists(thumbRelativePath(first.path)), false, 'confirmed thumbnail must be recycled despite the pending edit');
+    assert.equal(await files.exists(remaining.relative_path), true);
+    assert.equal(await files.exists(thumbRelativePath(remaining.relative_path)), true);
+    const cleared = (await db.getFirstAsync<{ result_json: string; raw_content_excerpt: string | null }>(
+      'SELECT result_json,raw_content_excerpt FROM ai_jobs WHERE id=?', [first.jobId]))!;
+    assert.notEqual(cleared.result_json, null, 'field-level cleanup must not delete the whole JSON result');
+    const parsed = JSON.parse(cleared.result_json);
+    for (const field of ['food_items', 'task_description', 'uncertainty_notes', 'raw_response']) assert.equal(parsed[field], undefined);
+    assert.equal(cleared.raw_content_excerpt, null);
+    const remainingAfter = await db.getFirstAsync<{ result_json: string; raw_content_excerpt: string | null }>(
+      'SELECT result_json,raw_content_excerpt FROM ai_jobs WHERE id=?', [appendJobId]);
+    assert.equal(remainingAfter?.result_json, remainingBefore.result_json);
+    assert.equal(remainingAfter?.raw_content_excerpt, remainingBefore.raw_content_excerpt);
+    assert.deepEqual((await listMealPhotos(db, mealId)).map(photo => photo.id), [remaining.id]);
+    assert.equal((await read()).meal?.nutrition?.kcal, 80);
+
+    // The next cycle retries the preserved edit rather than losing it with the confirmed photo cleanup.
+    env.clock.t += 60_000;
+    await controller.runNow('manual');
+    assert.equal(pushed.length, 3);
+    assert.equal(pushed[2]!.payload.meal.meal_type, '晚餐');
+    assert.equal(await db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_type='meal' AND entity_id=?", [mealId]), null);
+    assert.equal((await read()).record?.meal_type, '晚餐');
+    assert.equal((await read()).meal?.nutrition?.kcal, 80);
+  } finally { await controller.close(); await cloud.close(); }
+});
+
 test('a brand-new purely local meal created after sync and consent revocation recycles deleted photo files immediately', async context => {
   const { env, deps, mealId: syncedMealId } = await twoPhotos(context, true);
   const { db, files, now } = deps;

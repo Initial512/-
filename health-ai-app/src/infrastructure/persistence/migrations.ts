@@ -673,6 +673,12 @@ UPDATE meals SET photo_removal_blocked=NULL WHERE deleted_at IS NULL
     // NULL keeps the legacy job-based inference; restored candidates persist the synced decision.
     sql: `ALTER TABLE meal_photos ADD COLUMN official INTEGER CHECK (official IN (0,1));`,
   },
+  {
+    version: 27,
+    // A newer meal edit must not erase the server confirmation for an earlier photo deletion.
+    sql: `ALTER TABLE meal_photos ADD COLUMN deletion_confirmed INTEGER NOT NULL DEFAULT 0
+      CHECK (deletion_confirmed IN (0,1));`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {
