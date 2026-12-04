@@ -34,7 +34,7 @@ def three_peer_slots(monkeypatch):
 
 
 def held_responses(app, started, release):
-    """Hold each response at its start, keeping its admission slots in use."""
+    """Hold each response at its start to exercise account admission."""
 
     async def wrapper(scope, receive, send):
         async def hold(message):
@@ -45,6 +45,19 @@ def held_responses(app, started, release):
             await send(message)
 
         await app(scope, receive, hold if scope["type"] == "http" else send)
+
+    return wrapper
+
+
+def held_bodies(app, started, release):
+    async def wrapper(scope, receive, send):
+        async def hold():
+            started.release()
+            while not release.is_set():
+                await asyncio.sleep(0.005)
+            return await receive()
+
+        await app(scope, hold if scope["type"] == "http" else receive, send)
 
     return wrapper
 
@@ -333,7 +346,7 @@ def test_same_egress_ordinary_requests_share_the_peer_limit(env, tmp_path):  # n
     started, release = Semaphore(0), Event()
 
     with (
-        TestClient(held_responses(env.app, started, release), client=PEER) as held,
+        TestClient(held_bodies(env.app, started, release), client=PEER) as held,
         TestClient(env.app, client=PEER) as same,
         TestClient(env.app, client=OTHER_PEER) as other,
         ThreadPoolExecutor(max_workers=limit) as pool,
@@ -403,7 +416,7 @@ def test_recipe_shared_peer_limit_releases_every_slot(
         def fill_shared_limit(check):
             started, release = Semaphore(0), Event()
             with TestClient(
-                held_responses(env.app, started, release), client=PEER
+                held_bodies(env.app, started, release), client=PEER
             ) as held:
                 futures = [pool.submit(ai, held, tokens) for tokens in holders]
                 try:

@@ -11,6 +11,7 @@ from time import monotonic, sleep
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+import httpx
 import psycopg
 import pytest
 from sqlalchemy import event, func, select, text
@@ -24,6 +25,7 @@ from app.main import create_app
 from app.pg_notifications import RECOGNITION_DONE
 from app.queue import Queue
 from app.worker import Worker
+from test_api import payload
 from test_auth import authenv, headers, login, register_ai  # noqa: F401
 from test_queue import env, pg_only, reservation  # noqa: F401
 from test_s1_s6_queue import post_recognition
@@ -120,6 +122,131 @@ def test_wait_yields_connection_and_replies_when_worker_commits(operation_env):
         assert settled.state == "settled" and settled.actual == 140
         assert db.scalar(select(func.count()).select_from(CostLedger)) == 6
         assert set(db.scalars(select(BudgetAccount.spent_amount))) == {140}
+
+
+def test_operation_wait_leaves_same_egress_body_slot_available(monkeypatch, request):
+    monkeypatch.setenv("PEER_BODY_CONCURRENCY", "1")
+    env = request.getfixturevalue("env")
+    client = env.client
+    auth = headers(env.tokens)
+    pending_read = Event()
+
+    def observe(_conn, _cursor, statement, *_rest):
+        if "ai_requests.operation_id = " in statement:
+            pending_read.set()
+
+    event.listen(env.engine, "after_cursor_execute", observe)
+    try:
+        with client, ThreadPoolExecutor(max_workers=1) as thread:
+            accepted, body = post_recognition(client, env.tokens)
+            assert accepted.status_code == 202
+            path = "/v1/ai/operations/" + body["operation_id"]
+            waiting = thread.submit(client.get, path + "?wait_ms=5000", headers=auth)
+            assert pending_read.wait(2)
+            assert client.get("/health/live").status_code == 200
+            assert client.get("/health/ready").status_code == 200
+            assert client.get("/v1/me", headers=auth).status_code == 200
+            another, _ = post_recognition(client, env.tokens)
+            assert another.status_code == 202
+            assert not waiting.done()
+            worker = Worker(env.queue, FakeProvider())
+            assert worker.run_one() and worker.run_one()
+            result = waiting.result(timeout=1)
+            assert result.status_code == 200
+            assert result.json()["state"] == "succeeded"
+            assert result.json()["request_id"] == accepted.json()["request_id"]
+    finally:
+        event.remove(env.engine, "after_cursor_execute", observe)
+
+
+@pytest.mark.parametrize(
+    "get_headers", [{}, {"Content-Length": "0"}], ids=["implicit", "zero-length"]
+)
+@pytest.mark.parametrize(
+    "initial_empty", [False, True], ids=["first-event", "after-empty"]
+)
+def test_bodyless_gets_stay_available_during_same_egress_upload(
+    monkeypatch, request, get_headers, initial_empty
+):
+    monkeypatch.setenv("PEER_BODY_CONCURRENCY", "1")
+    env = request.getfixturevalue("env")
+    accepted, original = post_recognition(env.client, env.tokens)
+    assert accepted.status_code == 202
+    operation = "/v1/ai/operations/" + original["operation_id"]
+    request_id = accepted.json()["request_id"]
+    body = payload()
+    raw = json.dumps(body).encode()
+
+    async def run():
+        reading = asyncio.Event()
+        checking_end = asyncio.Event()
+        release = asyncio.Event()
+
+        async def stream():
+            if initial_empty:
+                yield b""
+            reading.set()
+            await release.wait()
+            yield raw[:1]
+            yield raw[1:]
+
+        async def pending_end():
+            if initial_empty:
+                yield b""
+            checking_end.set()
+            await release.wait()
+
+        transport = httpx.ASGITransport(app=env.app, client=("192.0.2.8", 50000))
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+            headers=headers(env.tokens),
+        ) as client:
+            upload_request = client.build_request(
+                "POST",
+                "/v1/ai/recognitions",
+                content=stream(),
+                headers={
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": body["operation_id"],
+                },
+            )
+            # Withhold input for a stream whose length is absent from the ASGI scope.
+            del upload_request.headers["Transfer-Encoding"]
+            upload = asyncio.create_task(client.send(upload_request))
+            try:
+                await asyncio.wait_for(reading.wait(), 2)
+                limited = await client.post(
+                    "/v1/sync/pull",
+                    json={"device_id": "body-limit-test", "cursor": 0, "limit": 1},
+                )
+                pending = client.build_request(
+                    "GET", operation, content=pending_end(), headers=get_headers
+                )
+                pending.headers.pop("Transfer-Encoding", None)
+                blocked = await asyncio.wait_for(client.send(pending), 1)
+                assert checking_end.is_set()
+                for rejected in (limited, blocked):
+                    assert rejected.status_code == 429
+                    assert rejected.headers["Retry-After"] == "5"
+                    assert rejected.json()["error"]["code"] == "rate_limited"
+
+                for path in (operation, "/health/live", "/health/ready", "/v1/me"):
+                    response = await client.get(path, headers=get_headers)
+                    assert response.status_code == 200, path
+                waited = await client.get(
+                    operation, params={"wait_ms": 350}, headers=get_headers
+                )
+                assert waited.status_code == 200
+                assert waited.json()["request_id"] == request_id
+                assert waited.json()["state"] == "queued"
+                assert not upload.done()
+            finally:
+                release.set()
+                uploaded = await upload
+            assert uploaded.status_code == 202
+
+    asyncio.run(asyncio.wait_for(run(), 10))
 
 
 def test_wait_expires_then_plain_get_reads_same_operation(operation_env):
