@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { useState } from 'react';
-import { AccessibilityInfo, Animated, Dimensions, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Animated, Dimensions, PanResponder, StyleSheet, type GestureResponderEvent } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
 import { earliestUseDate } from '../../src/features/records/albumBackfill.ts';
@@ -241,5 +241,42 @@ test('enabling reduce motion during calendar entry immediately settles the panel
   expect(translateY()).toBe(0);
   expect(opacity()).toBe(1);
   await view.rerender(picker(false));
+  expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull();
+});
+
+test.each([false, true])('calendar drag closes once when reduce motion changes during dismissal: %s', async reduceMotionChanges => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const subscribe = jest.spyOn(AccessibilityInfo, 'addEventListener');
+  const pan = jest.spyOn(PanResponder, 'create');
+  const onClose = jest.fn();
+  const today = computeStatisticsDate(Date.now(), 480);
+  function DragPicker() {
+    const [visible, setVisible] = useState(true);
+    return <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 24, bottom: 24, left: 0, right: 0 },
+    }}>
+      <MoonlightProvider><DatePickerSheet visible={visible} selected={today} today={today} recordDates={new Set()}
+        onPick={jest.fn()} onClose={() => { onClose(); setVisible(false); }} /></MoonlightProvider>
+    </SafeAreaProvider>;
+  }
+  await render(<DragPicker />);
+  await act(async () => { jest.advanceTimersByTime(SHEET_TRANSITION_MS + 50); });
+  const handlers = pan.mock.lastCall![0];
+  const onMotionChange = subscribe.mock.calls.find(([event]) => event === 'reduceMotionChanged')?.[1] as (enabled: boolean) => void;
+  const event = {} as GestureResponderEvent;
+  const drag = { stateID: 1, x0: 0, y0: 0, dx: 0, dy: 140, moveX: 0, moveY: 140,
+    vx: 0, vy: 0, numberActiveTouches: 1, _accountsForMovesUpTo: 0 };
+  await act(async () => {
+    handlers.onPanResponderGrant!(event, drag);
+    handlers.onPanResponderMove!(event, drag);
+    handlers.onPanResponderRelease!(event, drag);
+  });
+  expect(onClose).not.toHaveBeenCalled();
+  if (reduceMotionChanges) {
+    await act(async () => { onMotionChange(true); });
+    expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull();
+  }
+  await act(async () => { jest.advanceTimersByTime(SHEET_TRANSITION_MS + 50); });
+  expect(onClose).toHaveBeenCalledTimes(1);
   expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull();
 });

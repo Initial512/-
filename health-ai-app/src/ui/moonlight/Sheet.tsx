@@ -32,8 +32,12 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
   }, [visible, keyboardAware]);
   const scrollHeight = useRef(0);
   const [rendered, setRendered] = useState(visible);
+  const [dragClose, setDragClose] = useState<{ duration: number; onClose: () => void } | null>(null);
   if (visible && !rendered) setRendered(true);
-  else if (!visible && reduceMotion && rendered) setRendered(false);
+  else if (!visible) {
+    if (dragClose) setDragClose(null);
+    if (reduceMotion && rendered) setRendered(false);
+  }
   const [measuredTravel, setMeasuredTravel] = useState<number | null>(null);
   const travel = measuredTravel ?? fallbackTravel;
   const measuredHeight = useRef(0);
@@ -55,6 +59,23 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
     return progress.stop;
   }, [visible, rendered, reduceMotion, progress]);
 
+  useLayoutEffect(() => {
+    if (!dragClose) return;
+    // The parent still sees an open sheet until the accepted dismissal completes.
+    const finish = () => {
+      setDragClose(null);
+      setRendered(false);
+      dragClose.onClose();
+    };
+    if (reduceMotion) {
+      progress.setValue(0);
+      finish();
+    } else {
+      progress.animate({ toValue: 0, duration: dragClose.duration, easing: 'out' }, finish);
+    }
+    return progress.stop;
+  }, [dragClose, reduceMotion, progress]);
+
   useEffect(() => {
     const closing = wasVisible.current && !visible;
     wasVisible.current = visible;
@@ -65,7 +86,10 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
 
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => !closeDisabled && visible && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-    onPanResponderGrant: progress.stop,
+    onPanResponderGrant: () => {
+      setDragClose(null);
+      progress.stop();
+    },
     onPanResponderMove: (_, g) => {
       if (!visible) return;
       const distance = Math.max(1, travel);
@@ -78,10 +102,7 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
         if (reduceMotion) { onClose(); return; }
         const remaining = Math.max(0, 1 - Math.max(0, g.dy) / distance);
         const duration = Math.max(120, Math.round(SHEET_TRANSITION_MS * remaining));
-        progress.animate({ toValue: 0, duration, easing: 'out' }, () => {
-          setRendered(false);
-          onClose();
-        });
+        setDragClose({ duration, onClose });
         return;
       }
       if (reduceMotion) { progress.setValue(1); return; }
@@ -89,6 +110,7 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
     },
     onPanResponderTerminate: () => {
       if (!visible) return;
+      setDragClose(null);
       if (reduceMotion) { progress.setValue(1); return; }
       progress.animate({ toValue: 1, duration: 200, easing: 'out' });
     },
