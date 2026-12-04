@@ -1,11 +1,10 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { TransitionView, useSlideStyle, useTransitionProgress } from '../motion/transition';
 import { useMoonlight } from '../moonlight/theme.tsx';
 import { BackScope } from './BackContext.tsx';
 
 export const PAGE_SLIDE_MS = 250;
-const enterEasing = Easing.out(Easing.cubic);
-const exitEasing = Easing.in(Easing.cubic);
 
 type Page = { key: string };
 type Layer<T> = { page: T; depth: number };
@@ -47,31 +46,24 @@ function PageLayer({ pageKey, width, active, present, reduceMotion, onExited, ch
   pageKey: string; width: number; active: boolean; present: boolean; reduceMotion: boolean;
   onExited: (key: string) => void; children: ReactNode;
 }) {
-  const [progress] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
-  const translateX = useMemo(() => progress.interpolate({ inputRange: [0, 1], outputRange: [width, 0] }), [progress, width]);
+  const progress = useTransitionProgress(reduceMotion ? 1 : 0);
+  const slide = useSlideStyle(progress.value, 'x', width);
   useLayoutEffect(() => {
     if (reduceMotion) {
       if (present) progress.setValue(1);
       else onExited(pageKey);
       return;
     }
-    const animation = Animated.timing(progress, {
-      toValue: present ? 1 : 0,
-      duration: PAGE_SLIDE_MS,
-      easing: present ? enterEasing : exitEasing,
-      useNativeDriver: Platform.OS !== 'web',
-      isInteraction: false,
-    });
-    let current = true;
-    animation.start(({ finished }) => { if (current && finished && !present) onExited(pageKey); });
-    return () => { current = false; animation.stop(); };
+    progress.animate({ toValue: present ? 1 : 0, duration: PAGE_SLIDE_MS, easing: present ? 'out' : 'in' },
+      present ? undefined : () => onExited(pageKey));
+    return progress.stop;
   }, [present, reduceMotion, onExited, pageKey, progress]);
 
-  return <Animated.View pointerEvents={active ? 'auto' : 'none'} accessibilityElementsHidden={!active}
+  return <TransitionView pointerEvents={active ? 'auto' : 'none'} accessibilityElementsHidden={!active}
     importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
-    style={[StyleSheet.absoluteFill, { transform: [{ translateX }] }]}>
+    style={[StyleSheet.absoluteFill, slide]}>
     <BackScope active={active}>{children}</BackScope>
-  </Animated.View>;
+  </TransitionView>;
 }
 
 const styles = StyleSheet.create({ viewport: { overflow: 'hidden' } });

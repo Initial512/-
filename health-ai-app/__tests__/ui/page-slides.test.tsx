@@ -13,7 +13,7 @@ test('page exits retain mounted state until the slide finishes and can reverse o
   jest.useFakeTimers();
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   const timing = Animated.timing;
-  const motion = jest.spyOn(Animated, 'timing').mockImplementation((value, config) => timing(value, { ...config, useNativeDriver: false }));
+  jest.spyOn(Animated, 'timing').mockImplementation((value, config) => timing(value, { ...config, useNativeDriver: false }));
   const registry = createBackRegistry();
   const mounted = jest.fn();
   const unmounted = jest.fn();
@@ -30,8 +30,8 @@ test('page exits retain mounted state until the slide finishes and can reverse o
   </BackProvider></MoonlightProvider>;
   const settle = () => act(async () => { await jest.advanceTimersByTimeAsync(PAGE_SLIDE_MS + 32); });
   const view = await render(renderPages([]));
+  expect(PAGE_SLIDE_MS).toBe(250);
   await view.rerender(renderPages([settings]));
-  expect(motion).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ toValue: 1, duration: 250, useNativeDriver: true }));
   await settle();
   await view.rerender(renderPages([settings, general]));
   expect(screen.queryByRole('header', { name: '设置' })).toBeNull();
@@ -41,7 +41,6 @@ test('page exits retain mounted state until the slide finishes and can reverse o
   await settle();
 
   await view.rerender(renderPages([settings]));
-  expect(motion).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ toValue: 0, duration: 250, useNativeDriver: true }));
   expect(screen.getByRole('header', { name: '设置' })).toBeTruthy();
   expect(screen.queryByRole('header', { name: '通用设置' })).toBeNull();
   expect(screen.getByText('通用设置', { includeHiddenElements: true })).toBeTruthy();

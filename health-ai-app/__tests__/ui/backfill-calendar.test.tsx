@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { useState } from 'react';
-import { Dimensions, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Animated, Dimensions, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
 import { earliestUseDate } from '../../src/features/records/albumBackfill.ts';
@@ -16,6 +16,7 @@ beforeEach(() => {
   jest.setSystemTime(new Date('2026-11-04T04:00:00Z'));
 });
 afterEach(() => {
+  jest.restoreAllMocks();
   jest.useRealTimers();
   Dimensions.set(original);
 });
@@ -191,8 +192,14 @@ test('date picker bottom sheet uses vertical slide without scale, animates exit 
   await act(async () => { jest.advanceTimersByTime(SHEET_TRANSITION_MS + 50); });
   expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull();
 
-  // Reopen resets date & meal slot cleanly, and system back (onRequestClose) closes it.
+  // Close during entry and reopen during exit. The old exit must not unmount the new picker.
   await act(async () => { setOpen(true); });
+  await act(async () => { jest.advanceTimersByTime(64); });
+  await fireEvent(screen.getByTestId('sheet-modal'), 'requestClose');
+  await act(async () => { jest.advanceTimersByTime(64); });
+  await act(async () => { setOpen(true); });
+
+  // Reopen resets date & meal slot, and system back closes it.
   await act(async () => { jest.advanceTimersByTime(SHEET_TRANSITION_MS + 50); });
   expect(screen.getByRole('button', { name: /^11月4日/ }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByRole('button', { name: '午餐' }).props.accessibilityState.selected).toBe(true);
@@ -201,4 +208,38 @@ test('date picker bottom sheet uses vertical slide without scale, animates exit 
   await act(async () => { jest.advanceTimersByTime(SHEET_TRANSITION_MS + 50); });
   expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull();
   expect(onConfirm).not.toHaveBeenCalled();
+});
+
+test('enabling reduce motion during calendar entry immediately settles the panel and backdrop', async () => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const subscribe = jest.spyOn(AccessibilityInfo, 'addEventListener');
+  const timing = Animated.timing;
+  jest.spyOn(Animated, 'timing').mockImplementation((value, config) => timing(value, { ...config, useNativeDriver: false }));
+  const today = computeStatisticsDate(Date.now(), 480);
+  const picker = (visible: boolean) => <SafeAreaProvider initialMetrics={{
+    frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 24, bottom: 24, left: 0, right: 0 },
+  }}>
+    <MoonlightProvider><DatePickerSheet visible={visible} selected={today} today={today}
+      recordDates={new Set()} onPick={jest.fn()} onClose={jest.fn()} /></MoonlightProvider>
+  </SafeAreaProvider>;
+  const view = await render(picker(false));
+  const onMotionChange = subscribe.mock.calls.find(([event]) => event === 'reduceMotionChanged')?.[1] as (enabled: boolean) => void;
+  await view.rerender(picker(true));
+
+  const style = (testID: string) => {
+    const node = screen.getByTestId(testID);
+    return { ...StyleSheet.flatten(node.props.style), ...node.props.jestAnimatedStyle?.value };
+  };
+  const translateY = () => style('sheet-panel').transform[0].translateY;
+  const opacity = () => style('sheet-backdrop').opacity;
+  const travel = translateY();
+  await act(async () => { jest.advanceTimersByTime(64); });
+  expect(opacity()).toBeGreaterThan(0);
+  expect(opacity()).toBeLessThan(1);
+  expect(translateY()).toBeCloseTo(travel * (1 - opacity()));
+  await act(async () => { onMotionChange(true); });
+  expect(translateY()).toBe(0);
+  expect(opacity()).toBe(1);
+  await view.rerender(picker(false));
+  expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull();
 });
