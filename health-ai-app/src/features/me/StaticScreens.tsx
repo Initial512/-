@@ -133,7 +133,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
   return <View style={[s.meScreen, { paddingTop: inset.top }]}>
     <BackgroundWash />
     <View style={s.meHeader}><Text accessibilityRole="header" style={s.meTitle}>我的</Text></View>
-    <ScrollView contentContainerStyle={[s.meContent, { paddingTop: 8, paddingBottom: inset.bottom + 32 }]}>
+    <FadeIn style={{ flex: 1 }}><ScrollView contentContainerStyle={[s.meContent, { paddingTop: 8, paddingBottom: inset.bottom + 32 }]}>
       <View style={s.identity}>
         <View style={s.avatar}>
           <Image source={require('../../../assets/brand/profile-avatar.png')} style={s.avatarImage} resizeMode="cover" accessible={false} />
@@ -145,7 +145,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
       <SettingsGroup>
         <SettingsItem label="设置" icon="settings" onPress={onSettings} />
       </SettingsGroup>
-    </ScrollView>
+    </ScrollView></FadeIn>
   </View>;
 }
 
