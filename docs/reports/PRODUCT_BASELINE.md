@@ -15,11 +15,13 @@
 
 目标用户仍是待真实研究验证的产品假设。健康计划只适用于当前支持的普通生活方式场景，不适用输入应明确提示，不强行生成目标。
 
-## 2. 当前 APK 与验收状态
+## 2. vc69 基线 APK 与验收状态
+
+更新的内部构建见 [APK 索引](ANDROID_APK_INDEX.md)；本节保留 vc69 基线及当时的验收范围。
 
 | 项目 | 值 |
 |---|---|
-| 最新内部 APK | [`qingshiji-0.4.8-vc69-hosted-internal.apk`](../../health-ai-app/artifacts/qingshiji-0.4.8-vc69-hosted-internal.apk) |
+| 基线 APK | [`qingshiji-0.4.8-vc69-hosted-internal.apk`](../../health-ai-app/artifacts/qingshiji-0.4.8-vc69-hosted-internal.apk) |
 | `versionName` / `versionCode` | `0.4.8` / `69` |
 | Android applicationId | `com.aihealth.mvp` |
 | ABI | 仅 `arm64-v8a` |

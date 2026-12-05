@@ -1,12 +1,13 @@
 # Android APK 产物索引
 
-更新日期为 2026-11-29（Asia/Shanghai）。最新内部候选为 `0.4.8 / vc69`。K60 从 vc68 覆盖通过，原账号、旧餐食及原图抽样、合成账号注销及冷启动均通过。 [vc69 构建与验收](ANDROID_RELEASE_HISTORY.md#vc69-build-and-signature)
+更新日期为 2026-12-05（Asia/Shanghai）。最新归档内部 APK 为 `0.4.10 / vc73`，静态核验通过，K60 验收待补。 [vc73 构建与验签](ANDROID_RELEASE_HISTORY.md#vc73-build-and-signature)
 
 
 ## 当前包名的最新内部 APK
 
 | 版本 | APK | 包名 / ABI | 大小 | SHA-256 | 静态状态 | 设备状态 |
 |---|---|---|---:|---|---|---|
+| 0.4.10 / 73 | [qingshiji-0.4.10-vc73-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.10-vc73-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 37,759,119 | `ce183c41f2db749219211b7c109af2a807143acf6b8371d55845fb593d4d56f9` | `hosted-internal`，原发行签名，ZIP 和 16 KiB 对齐通过。构建提交 `f3cd785` 已归档，父提交 `3b74140` | K60 验收待补 |
 | 0.4.8 / 69 | [qingshiji-0.4.8-vc69-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.8-vc69-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,549,622 | `994e5f417883278a64eee883cb5d4c969f652ee214175d1d0a00a9492a1229d7` | PASS，`hosted-internal`，`3105d30`，原发行签名、R8 映射 | K60 覆盖、原账号、旧餐及原图抽样、合成账号注销与冷启动通过 |
 | 0.4.7 / 68 | [qingshiji-0.4.7-vc68-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.7-vc68-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,549,450 | `859f827967a35944a6b6544b3ea351fba87775206b5f92e197dc87760a3bb24c` | PASS，`hosted-internal`，`2b6ab65`，原发行签名、R8 映射 | K60 测试用户新注册首次单步弹窗和取消通过，已由 vc69 接替 |
 | 0.4.6 / 67 | [qingshiji-0.4.6-vc67-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.6-vc67-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,549,766 | `b247e3ef71cae1db096d0ac914163d049a76bb35747484e7947a06d413a7a586` | PASS，`hosted-internal`，`bb09265`，原发行签名、R8 映射 | K60 覆盖、冷启动、原账号、R8 页面及旧数据抽样通过 |

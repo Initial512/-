@@ -1,0 +1,3004 @@
+{
+  "bytes": 28427909,
+  "count": 599,
+  "files": [
+    {
+      "bytes": 1154,
+      "path": ".easignore",
+      "sha256": "5f9899e5fdd1f6728acdd3fcb5f34de34857a94e748c5f5a41f92a85a8cfa046"
+    },
+    {
+      "bytes": 597,
+      "path": ".gitignore",
+      "sha256": "f376583a40016f7b5c3825b0eab1e791c53dd97fc3ebc51de7694634971900ad"
+    },
+    {
+      "bytes": 9269,
+      "path": "App.tsx",
+      "sha256": "1dd566089b0d17c0f76fec9a382d8998493ac8ffa26eb1d997bb09032093c1a3"
+    },
+    {
+      "bytes": 3533,
+      "path": "app.config.cjs",
+      "sha256": "e03b4f4bd97800e3bb4555f079774379fdb33aa06de4a342e19a49d38bfb1390"
+    },
+    {
+      "bytes": 2342,
+      "path": "app.json",
+      "sha256": "ebc2b9a06fd65735c258b1caa0430cac307865209009e5a10d6eb1509701ad9e"
+    },
+    {
+      "bytes": 5861,
+      "path": "assets/brand/background.png",
+      "sha256": "14ba6a1d7f2b94fdbc4011dd9b657f38ab22050a0d4251919eb0bad31f517ef5"
+    },
+    {
+      "bytes": 257442,
+      "path": "assets/brand/foreground-refined.png",
+      "sha256": "b2f706574b773a4076826d2caea8eeb75152ca56c8d1a198ff38864ab2324730"
+    },
+    {
+      "bytes": 94045,
+      "path": "assets/brand/foreground.png",
+      "sha256": "cae1bf311565521404248b5960aa9c4ba508fae27ef876251d1323c4ca6db261"
+    },
+    {
+      "bytes": 367922,
+      "path": "assets/brand/icon-refined.png",
+      "sha256": "87e3967a701206612e2ae082d6441793a1d0db92303121f41729cd410007afd7"
+    },
+    {
+      "bytes": 121009,
+      "path": "assets/brand/icon.png",
+      "sha256": "2ceb91b754e057e1b9951511b1d46de73e07c86c1a8838bcded1d9069fc2d77a"
+    },
+    {
+      "bytes": 418,
+      "path": "assets/brand/mascot.json",
+      "sha256": "8eb9a21d769f727ac2047b4dd07fe648140fe9c534ece997a5e4ee3959238d8f"
+    },
+    {
+      "bytes": 786,
+      "path": "assets/brand/mascot.svg",
+      "sha256": "842fe31b47ba4ac716845524c991f3318e8674ca02ae552e75bec054dd9f8b6e"
+    },
+    {
+      "bytes": 45410,
+      "path": "assets/brand/monochrome.png",
+      "sha256": "a783675e6df2f358a8bdb9349ba4fca5af354317b48782aa7b8d2d5941fc5f02"
+    },
+    {
+      "bytes": 62287,
+      "path": "assets/brand/profile-avatar.png",
+      "sha256": "68f3c4fb01104e76f48df34312f04971385807fd5a2f589bc30245fddaab4063"
+    },
+    {
+      "bytes": 162206,
+      "path": "assets/brand/splash-icon.png",
+      "sha256": "e2fb273ac07610c09350b0ef3c75be08e74ee4c1e48f54b5d2df8a4607fe12b3"
+    },
+    {
+      "bytes": 101,
+      "path": "assets/brand/startup.json",
+      "sha256": "dddd5a2aa001235833148fa27f1b4409fc41578655310c29cdd9c58c5c74c40b"
+    },
+    {
+      "bytes": 83212,
+      "path": "assets/recipes/r008237b0.webp",
+      "sha256": "9843dcf0d1d9586f1c8915f75b1f80e8d458a1ff0786f263891df71d6a1a99bd"
+    },
+    {
+      "bytes": 91516,
+      "path": "assets/recipes/r00cb3985.webp",
+      "sha256": "08416f7b044acb984121f3efab3236daec8f029098815de063970eb64c1778e2"
+    },
+    {
+      "bytes": 83846,
+      "path": "assets/recipes/r01dbe43f.webp",
+      "sha256": "802af7c98d701a29d708384ff4f8f4eb30fdbb38bc6fd43673951d1b70ef1f39"
+    },
+    {
+      "bytes": 64894,
+      "path": "assets/recipes/r03559d96.webp",
+      "sha256": "8d4e6139d83360573a5aaacab3fd98dbea7e5eeba8bea0463acc480b0013ed08"
+    },
+    {
+      "bytes": 85226,
+      "path": "assets/recipes/r050a9b5c.webp",
+      "sha256": "a42e3971b740256cee2e651c0f281eec64e62c5fe836b567e6583e4f76bb84fe"
+    },
+    {
+      "bytes": 93892,
+      "path": "assets/recipes/r054c8048.webp",
+      "sha256": "0bb7e0c72f72ab55af02017e3c2048e76a5960025f3e5c1ff7beda8cd8d204dd"
+    },
+    {
+      "bytes": 97506,
+      "path": "assets/recipes/r06da3ffc.webp",
+      "sha256": "daac97383ec0883d29ce91da07274836cd48c9f59abd9593ad901e171b7c0a36"
+    },
+    {
+      "bytes": 83300,
+      "path": "assets/recipes/r08b74270.webp",
+      "sha256": "b2cd9173cbc3c230752c1467aec9c0ec11741230f87dce2e2a5f4851905e113e"
+    },
+    {
+      "bytes": 104598,
+      "path": "assets/recipes/r09743675.webp",
+      "sha256": "8be26f44399d07ba2fed9e592a167878fba6c6d86bff31ee263215f7ffffb887"
+    },
+    {
+      "bytes": 86392,
+      "path": "assets/recipes/r0a288195.webp",
+      "sha256": "f5929c314226d1871f7ff1cd08e3863130bbb9421a85eead7df5cb7a7ff7ea09"
+    },
+    {
+      "bytes": 83544,
+      "path": "assets/recipes/r0a47f582.webp",
+      "sha256": "a4ae0c36fb9e159d8b3033d5de1a63f51657c6e912b5317bbc66ff54f5d25819"
+    },
+    {
+      "bytes": 75096,
+      "path": "assets/recipes/r0a5dbe21.webp",
+      "sha256": "cb1fd5e7e2f5c689329f065d580de4c8a7b30a59a1b2ffdbf842d2f6f03e6995"
+    },
+    {
+      "bytes": 84906,
+      "path": "assets/recipes/r0ae874c8.webp",
+      "sha256": "56f678cd6431c54011456189602fcf7aec359cf621e7d7f1d252a3103450547e"
+    },
+    {
+      "bytes": 79836,
+      "path": "assets/recipes/r0b90403d.webp",
+      "sha256": "cb0d7b6d36cd179e35b8bccebb4a7500154f2cd3d1e50119fb104a1ba7b5e34b"
+    },
+    {
+      "bytes": 64860,
+      "path": "assets/recipes/r0e834b1a.webp",
+      "sha256": "07f75978b09b6d58586891d5e8670ab93e28019305e62a14ec20f4ac12a3612c"
+    },
+    {
+      "bytes": 81700,
+      "path": "assets/recipes/r0e861366.webp",
+      "sha256": "7ef86ab69ddfd8ada5a08e2dec4c73e4496d96d6298e8a8fd289ab5285cf7a20"
+    },
+    {
+      "bytes": 75238,
+      "path": "assets/recipes/r0e8f62ba.webp",
+      "sha256": "33fe1ab3b63bbd89b60a0ef85c09a8854897d31e1ee3994be6e922295d4ede23"
+    },
+    {
+      "bytes": 66300,
+      "path": "assets/recipes/r0fefb0d0.webp",
+      "sha256": "b01422c7a1862bb2cf1758dd34a102dc6252d92d29dbf1b5d249430b8cb7877c"
+    },
+    {
+      "bytes": 67848,
+      "path": "assets/recipes/r10b377bd.webp",
+      "sha256": "41601d42485f8092c8081ba5f73d7164c941c5af2cbdbb6d3491fa42e2890056"
+    },
+    {
+      "bytes": 80156,
+      "path": "assets/recipes/r10f20caa.webp",
+      "sha256": "3e97be1bbf185cf58c248df3317aa5dbe104fca698c197b1d5a855eaee685ac4"
+    },
+    {
+      "bytes": 84484,
+      "path": "assets/recipes/r11df15b1.webp",
+      "sha256": "98ecf11696cbea2416935f447ce02e6269819d8717365406d81c8be15e08e0fe"
+    },
+    {
+      "bytes": 80768,
+      "path": "assets/recipes/r12211bc9.webp",
+      "sha256": "32b0f53fd67490fa10d01d0063c576c9ea6a7aada04f5c67e5915e8e08584d47"
+    },
+    {
+      "bytes": 66398,
+      "path": "assets/recipes/r1347e2c2.webp",
+      "sha256": "87efad55653cc2542bd4de7007f8e8cc6cc9be703bf37592aa7c8b249fe443ba"
+    },
+    {
+      "bytes": 56040,
+      "path": "assets/recipes/r14e492b7.webp",
+      "sha256": "f58d5148b1bc92d994481a3b17d9ab25d550e80065877e427c44fdb8fc190abf"
+    },
+    {
+      "bytes": 47556,
+      "path": "assets/recipes/r1567a88f.webp",
+      "sha256": "f8273f8d69774a43a0549642a53084f6882f09330438b2992d36bd7569d1f9c8"
+    },
+    {
+      "bytes": 58394,
+      "path": "assets/recipes/r18312660.webp",
+      "sha256": "78c715e07b83995309bb9f908d3a7939ac1e78e649a93a3d32b8fa121e6c3713"
+    },
+    {
+      "bytes": 68660,
+      "path": "assets/recipes/r187ad485.webp",
+      "sha256": "2f182fcbd4957213bd7634108924242ffc297f71c6b24c293954073c35da805d"
+    },
+    {
+      "bytes": 38992,
+      "path": "assets/recipes/r19f0f2e9.webp",
+      "sha256": "0aca97b2160c00f5ce4bc39ba53d1dfa02d2cc6bffb013647b994141965184a8"
+    },
+    {
+      "bytes": 71066,
+      "path": "assets/recipes/r1a44944a.webp",
+      "sha256": "b1a08e5694aaa04286c2c7281261dc455a27d333b71cf3e4fd4c5c3586806727"
+    },
+    {
+      "bytes": 76670,
+      "path": "assets/recipes/r1a8ee3d9.webp",
+      "sha256": "1c4915f490234e69fa2c957b4c13bd82843aef16c8235507521a4686ae776b06"
+    },
+    {
+      "bytes": 88690,
+      "path": "assets/recipes/r1a994fd3.webp",
+      "sha256": "52912a82a197364c7d9f4047218a4297b0f1ea4a96db79ff8e19095e0064ace2"
+    },
+    {
+      "bytes": 80126,
+      "path": "assets/recipes/r1b98d9c2.webp",
+      "sha256": "319329150a2d755a3ffd93aaf80b43bdbcaf764ad3929a3cf19758b7231a447c"
+    },
+    {
+      "bytes": 84238,
+      "path": "assets/recipes/r1ce3045e.webp",
+      "sha256": "6a8ea89400e5039cbccb5b124400a0bf1c8938724f57c74e7ef0d71b2182b585"
+    },
+    {
+      "bytes": 79962,
+      "path": "assets/recipes/r1d0f6da4.webp",
+      "sha256": "1891572775c4b33c62f2d81e3d31a88286894e7ca654b2751f134f80a7bce104"
+    },
+    {
+      "bytes": 85544,
+      "path": "assets/recipes/r1d7ae688.webp",
+      "sha256": "476f2389c2e0886ba9250ec48f68216e2c4842cc631d9e5589266d0276d1edeb"
+    },
+    {
+      "bytes": 84628,
+      "path": "assets/recipes/r1eacc424.webp",
+      "sha256": "75a43bf2a24d7b68c1aebe246a058845c43890102f2dffe39e8c1d435df689ad"
+    },
+    {
+      "bytes": 102998,
+      "path": "assets/recipes/r1fa18318.webp",
+      "sha256": "b4024e2df471f59b42e9ef16872a0724ad4e78e7da70c66f670dcc88741da9bd"
+    },
+    {
+      "bytes": 75760,
+      "path": "assets/recipes/r21677323.webp",
+      "sha256": "7989a142c952ea773a33bb18fc5e4579586c12a935bf828e6fa025b6a0109103"
+    },
+    {
+      "bytes": 83292,
+      "path": "assets/recipes/r21ee1e4b.webp",
+      "sha256": "81b469ff906cda4fad9984be4cb501a671bd3445d011d28549f2f4a28754a2d4"
+    },
+    {
+      "bytes": 50980,
+      "path": "assets/recipes/r22384712.webp",
+      "sha256": "fc4d9afe5554e6150b8b5b3abe919c67b83787332930b143ec55daf6e08aae7e"
+    },
+    {
+      "bytes": 50066,
+      "path": "assets/recipes/r22b7bbb1.webp",
+      "sha256": "2bc63cd39bac3a6c6841d802b6661f35ff6e5ec3ac019198ecef7580da448c19"
+    },
+    {
+      "bytes": 73822,
+      "path": "assets/recipes/r236724b6.webp",
+      "sha256": "cc7573d2b022e160c7fc348cb906a1913e7f7c49a796a8bf46a16cedf0c64879"
+    },
+    {
+      "bytes": 84098,
+      "path": "assets/recipes/r246f1133.webp",
+      "sha256": "b6aef9391736014755d228f2510b824322b0b4df952af0cf5e1522d753e51f03"
+    },
+    {
+      "bytes": 51826,
+      "path": "assets/recipes/r24d1e7a8.webp",
+      "sha256": "7df03be4a718c70debbaaf85c4434644bc2fda1028d1a49eee219ab3c8f408b4"
+    },
+    {
+      "bytes": 89372,
+      "path": "assets/recipes/r25d606e6.webp",
+      "sha256": "198e0e5a8eb83769b1318b511726708bfc13caff628902154a1e9b2cf8c708cb"
+    },
+    {
+      "bytes": 64526,
+      "path": "assets/recipes/r2774624e.webp",
+      "sha256": "74224027535b91f9673561a5fea2057e90ea599dcc1b3154ad5766abc8d160af"
+    },
+    {
+      "bytes": 95004,
+      "path": "assets/recipes/r281d4487.webp",
+      "sha256": "f38cfcbf8f7c3096498757d552da7c0a87905805631090b2dee38dc269077296"
+    },
+    {
+      "bytes": 57346,
+      "path": "assets/recipes/r29c73adc.webp",
+      "sha256": "b7b099997c458b062f7f8eb163a3cc118d8d4bade1fff8093617c0b9fb536d7d"
+    },
+    {
+      "bytes": 61026,
+      "path": "assets/recipes/r2a045eef.webp",
+      "sha256": "1f5d4caae112350b7eeab603a313e096d9acbf6648d32e9be92de5c8fb927cf3"
+    },
+    {
+      "bytes": 76968,
+      "path": "assets/recipes/r2a4514dd.webp",
+      "sha256": "1e316bbed7ffd98e6b59ac9f877993e564f7e8b1f487805fc14ee12af8863d8c"
+    },
+    {
+      "bytes": 66550,
+      "path": "assets/recipes/r2af81421.webp",
+      "sha256": "62a34c4a747c7f6327d1282b93488debf7bfb12c7404f6c6da20220f4082da45"
+    },
+    {
+      "bytes": 86350,
+      "path": "assets/recipes/r2c5149f6.webp",
+      "sha256": "c6691f53fad1edb553d10b26b21400bbd3f9728718e5cd17b89f1bb46689c21e"
+    },
+    {
+      "bytes": 70330,
+      "path": "assets/recipes/r2c83c1a4.webp",
+      "sha256": "e9b18f92b9be71f11ff5eafc4466c2cb3a9bc98a7250eb267a025d7ec7cf88c2"
+    },
+    {
+      "bytes": 67540,
+      "path": "assets/recipes/r2e6eae5a.webp",
+      "sha256": "fed3fa7b37bb0674b6095566233694976aa21cd05b0fbaddfccd727a05f7bbb2"
+    },
+    {
+      "bytes": 76794,
+      "path": "assets/recipes/r2e7123ca.webp",
+      "sha256": "4f6405464935f862b7c35f6973fdf4b8e9061cae8ccaaa4c813b30570d0610f7"
+    },
+    {
+      "bytes": 78806,
+      "path": "assets/recipes/r2e75b679.webp",
+      "sha256": "ef511e44e47edfdfd256b314e44c4df42c68a97cde2fe80c3ccf6793595a3548"
+    },
+    {
+      "bytes": 80320,
+      "path": "assets/recipes/r2f541e67.webp",
+      "sha256": "ab7e1f8a655484d50c6f73dc52cda5b34b366c49b84217f9ce019d96cb65f1f9"
+    },
+    {
+      "bytes": 58992,
+      "path": "assets/recipes/r31295a5d.webp",
+      "sha256": "ebdd746c259fbcde5838c7c633a726ad6515e8b3307669dfa87c94b8d8ecfbf2"
+    },
+    {
+      "bytes": 74350,
+      "path": "assets/recipes/r34ead67e.webp",
+      "sha256": "80438c750da453afa02ed1d65a196672059efa28b5ca560f022b4a39cde1aac0"
+    },
+    {
+      "bytes": 74538,
+      "path": "assets/recipes/r367f32c5.webp",
+      "sha256": "2a15da298b86b2774270332e397bc9c8ffe53f0b4fd549331d0c662e90a03977"
+    },
+    {
+      "bytes": 88206,
+      "path": "assets/recipes/r37bcb8a8.webp",
+      "sha256": "8f7a58bc7bcf1f52e59355abccd0a650de1fa7deff95745201be3dd0cebb7617"
+    },
+    {
+      "bytes": 73604,
+      "path": "assets/recipes/r37f0f4c9.webp",
+      "sha256": "708bf5dd718200c374f463a28139c1caa97d0686860b7ce05c5cdb413d3efb6c"
+    },
+    {
+      "bytes": 80324,
+      "path": "assets/recipes/r38174529.webp",
+      "sha256": "8b1ff7f8e488b964b8f73e698b53fd9be4637807b8c47410c10e07992c73745c"
+    },
+    {
+      "bytes": 80674,
+      "path": "assets/recipes/r384fd9af.webp",
+      "sha256": "5c3a1dfb15a599d2f7dcb984fe536ce154631fb1f1dc67125a809f12b0b5b4c9"
+    },
+    {
+      "bytes": 90740,
+      "path": "assets/recipes/r388ebeab.webp",
+      "sha256": "44991d5479461e7428d9c9030f069b3ee09a3cff548c715b8c82480602389e5f"
+    },
+    {
+      "bytes": 41240,
+      "path": "assets/recipes/r393371cd.webp",
+      "sha256": "58033c8671b99dc48ef930a2043dfdc13e5caf5fe7a3ccd347125a52ca820fda"
+    },
+    {
+      "bytes": 94002,
+      "path": "assets/recipes/r3a35d601.webp",
+      "sha256": "3d5c48b2ef3e8b2ecf39e2dbae370bc043c168d2d527c58ea216310c7e567852"
+    },
+    {
+      "bytes": 70942,
+      "path": "assets/recipes/r3ad53dcb.webp",
+      "sha256": "88c2cbb1f6850410cc5fe9c52e1b8f7e25bf1fec6776373cd9f62e3eee02c09b"
+    },
+    {
+      "bytes": 68934,
+      "path": "assets/recipes/r3cce2119.webp",
+      "sha256": "c379ef3e14a11f835a36ca5415e7757eade25340a94f4017fc7d579ec8c8a947"
+    },
+    {
+      "bytes": 65486,
+      "path": "assets/recipes/r3d1fad00.webp",
+      "sha256": "2c6c7ebda542b0edba7a5fc602b8669d15b25f35d13a8fb92148187da4dbb9da"
+    },
+    {
+      "bytes": 69086,
+      "path": "assets/recipes/r3e29cf16.webp",
+      "sha256": "41c1e77ae04d5c1bdd35a23bf805fc787d12e01c959756605b26ede16a3afaba"
+    },
+    {
+      "bytes": 86030,
+      "path": "assets/recipes/r3e4c388e.webp",
+      "sha256": "bf948c217618b3dd45658576f225d0ac885df972642822f29f33a2613918b00a"
+    },
+    {
+      "bytes": 85828,
+      "path": "assets/recipes/r3eacc4af.webp",
+      "sha256": "70da478eee502fe2dfce6f9f9c397da7a494b2eacfd2ea83221b019fdc07a56a"
+    },
+    {
+      "bytes": 81512,
+      "path": "assets/recipes/r3eca0aeb.webp",
+      "sha256": "9139da95bcade647880394e34e62160cc5ed1a65340155b508ed99718deea9a4"
+    },
+    {
+      "bytes": 83816,
+      "path": "assets/recipes/r405345dc.webp",
+      "sha256": "a6621fee30656e8fd2254602fef96fcabb5caf7dc7b9c6f431949959b9eda968"
+    },
+    {
+      "bytes": 65174,
+      "path": "assets/recipes/r40ce7a6c.webp",
+      "sha256": "95f41967707cd37f1dfa3b27ebfa124d2ab46001e3bab5bb660d7b3fae9c7f5a"
+    },
+    {
+      "bytes": 82146,
+      "path": "assets/recipes/r4177a502.webp",
+      "sha256": "e805a6f2a7b12280cd727d95b433f452d7464c3444bd2f737f2883b49eded86a"
+    },
+    {
+      "bytes": 73066,
+      "path": "assets/recipes/r4220a54e.webp",
+      "sha256": "6230ad31f29b630db1cc95744aad59699d3593b27546d45df20d400fce5875b9"
+    },
+    {
+      "bytes": 74848,
+      "path": "assets/recipes/r42339891.webp",
+      "sha256": "393b6b3c45e84db416bb168a73e719a790e09c9ce16e231ffa1a71f565ae2ce2"
+    },
+    {
+      "bytes": 62326,
+      "path": "assets/recipes/r426663a9.webp",
+      "sha256": "81caa73c1fa9d653ad50b68b8a0f660093aa37a35beab94529e01b6b05708de5"
+    },
+    {
+      "bytes": 59608,
+      "path": "assets/recipes/r42cdc85d.webp",
+      "sha256": "435d0a60d08aa32131bab0e7afa8135e9f312b5f528fc270b52069f256cb52b7"
+    },
+    {
+      "bytes": 56604,
+      "path": "assets/recipes/r42f3f71c.webp",
+      "sha256": "fb6cf473d8ec41d0afe0c202b2b38641ef242cc35ef91be73e17db02eea76adf"
+    },
+    {
+      "bytes": 66482,
+      "path": "assets/recipes/r43224a6e.webp",
+      "sha256": "0f28b37638bdd45da025797666103f68260f232fc58791f49689fa93dc33fb5d"
+    },
+    {
+      "bytes": 42464,
+      "path": "assets/recipes/r44a4297a.webp",
+      "sha256": "b6fad8fcee655596d2f5f5bbda1ad6b7637205959fa434ffcb4dbafd722d672c"
+    },
+    {
+      "bytes": 85696,
+      "path": "assets/recipes/r4771ff03.webp",
+      "sha256": "d65f8522f5674557bb1180c2a22b472547382a1245d0996524725a36fb3e6735"
+    },
+    {
+      "bytes": 97742,
+      "path": "assets/recipes/r4868fa8a.webp",
+      "sha256": "99b52a6cb65c5be7d66706a5f96db0c3443cd054b60f0cdc9c6202644ad559e3"
+    },
+    {
+      "bytes": 76474,
+      "path": "assets/recipes/r4905596d.webp",
+      "sha256": "82c088abde85cd35064cafa823a4eee7e8344d1fbe4039355be6cd7eba2958cb"
+    },
+    {
+      "bytes": 80624,
+      "path": "assets/recipes/r4a302c52.webp",
+      "sha256": "e7e447f59935c91c3b5264f4d165157fad69469d6d186b612795ff1ce098f472"
+    },
+    {
+      "bytes": 98504,
+      "path": "assets/recipes/r4a73010b.webp",
+      "sha256": "878dff212fa7e56acdfb372f01543d89d6790adc6083ce17fa0d4211b95f8611"
+    },
+    {
+      "bytes": 62304,
+      "path": "assets/recipes/r4bd3eb5e.webp",
+      "sha256": "e06368a535f943571b0ee09bcb05e85f3534c82deafa62726c3c85835ea83d26"
+    },
+    {
+      "bytes": 64988,
+      "path": "assets/recipes/r4c3b158d.webp",
+      "sha256": "fed9ee195fb507a11821dfd027fc4e5278fd60b2bb93c95d243ecba2535550cf"
+    },
+    {
+      "bytes": 81552,
+      "path": "assets/recipes/r4d6cdc24.webp",
+      "sha256": "e50e30be47d293c4233591542488f3f332dcbcf16c4cfc787d323bb8c5246530"
+    },
+    {
+      "bytes": 50796,
+      "path": "assets/recipes/r4d887aeb.webp",
+      "sha256": "1e1db9e69904911bd6ecbbf90b5ea6a12e360f9b406962876f349270fbb9614b"
+    },
+    {
+      "bytes": 95650,
+      "path": "assets/recipes/r4df3ef20.webp",
+      "sha256": "f5ba80a30e9fa887a4d0ec1c6f681267d83c156da202b6d454e23abc7548bad3"
+    },
+    {
+      "bytes": 51016,
+      "path": "assets/recipes/r4ed9df1d.webp",
+      "sha256": "8771de8e0630b91321a37b01e7fc65fbbce0a197cb4dff8cef0c956f8f7ff77d"
+    },
+    {
+      "bytes": 96934,
+      "path": "assets/recipes/r50873799.webp",
+      "sha256": "a32a13ddb329788ba20f7b694b768f6e16897a6dde241293767c202e053f0736"
+    },
+    {
+      "bytes": 89492,
+      "path": "assets/recipes/r50d60bfa.webp",
+      "sha256": "4622ae589cfbd1ed74c35853207209284dbb839a5f2b5aa1962fbb2490b4d7de"
+    },
+    {
+      "bytes": 81688,
+      "path": "assets/recipes/r529ea7a9.webp",
+      "sha256": "75c6cacade1ad27ddd9dc27291a99f8c9abbb9f5800dfa3d325a15b04695c2ea"
+    },
+    {
+      "bytes": 81098,
+      "path": "assets/recipes/r529eb3e9.webp",
+      "sha256": "e3b71817a371b7376ceb4dda99ce0559501f2f3715e0041de3758dbdda0668cd"
+    },
+    {
+      "bytes": 96350,
+      "path": "assets/recipes/r5333505f.webp",
+      "sha256": "48b125d6e10b7a1a693047fe5b1857c4122d2f34ab984d04ca4e3cd16901a8af"
+    },
+    {
+      "bytes": 72326,
+      "path": "assets/recipes/r534c6dce.webp",
+      "sha256": "7572fc421a97d3e49800214076a69b6f16850efc36ff33ce9193788d92a3f70e"
+    },
+    {
+      "bytes": 77072,
+      "path": "assets/recipes/r534ccd70.webp",
+      "sha256": "a745c8ffc40711f27e9953cdb310e18c35d90e949ba8f7a56cb476a54efae2ce"
+    },
+    {
+      "bytes": 82684,
+      "path": "assets/recipes/r53d4d572.webp",
+      "sha256": "097b339de26974ab16a33791a1dcaed8d074ac5edf8a4686dd7172ffc82a5f9a"
+    },
+    {
+      "bytes": 84432,
+      "path": "assets/recipes/r548c1038.webp",
+      "sha256": "2ade0736fdeac190f3c107dd21b44a001dfbac33e7bd97868763188053c81199"
+    },
+    {
+      "bytes": 64348,
+      "path": "assets/recipes/r54de563a.webp",
+      "sha256": "7e5507954d31183ec3d640186b1b4708a45bcacdfd39a75ac28cc16ea440f5bc"
+    },
+    {
+      "bytes": 52132,
+      "path": "assets/recipes/r557a0007.webp",
+      "sha256": "c9507e0e1019015195006d8d43e6891e55a6facd8ba637634cbb2a3a5f088218"
+    },
+    {
+      "bytes": 102852,
+      "path": "assets/recipes/r576485b3.webp",
+      "sha256": "b86ffdeb450d8e8786546962157a5a2ad19d9dfe8b129d14ff5c1f2133c21a1c"
+    },
+    {
+      "bytes": 61648,
+      "path": "assets/recipes/r584bb6e1.webp",
+      "sha256": "a626e57e9b31956a1a0d5e4c34a4c445d3cd911f934a36b3e84b7cab40677f4e"
+    },
+    {
+      "bytes": 74904,
+      "path": "assets/recipes/r58d6ca33.webp",
+      "sha256": "7f500a7273f94531657720d9125c0d054370a2422c3d7819a2acdb8b5e1ef0e0"
+    },
+    {
+      "bytes": 82820,
+      "path": "assets/recipes/r58dce3c0.webp",
+      "sha256": "e1ab50b07321b8e4998c37d2d026d80bf633d93c367fd09c75c0c2745125a929"
+    },
+    {
+      "bytes": 74126,
+      "path": "assets/recipes/r597756b8.webp",
+      "sha256": "d5c669b58f3545bac96cee24dccba02c34bfb0df849f4b5b78b11f32f5bc19b8"
+    },
+    {
+      "bytes": 90244,
+      "path": "assets/recipes/r59c05bb3.webp",
+      "sha256": "275a5ff5a10657edd9c19e5a856951a787a0234284bf36e9efa347208651f4b8"
+    },
+    {
+      "bytes": 69498,
+      "path": "assets/recipes/r59fbd751.webp",
+      "sha256": "fb5cfbce21ae19b2eeabdd3fc242e8977560f30d1bff56c6f2d9bdafb7b79751"
+    },
+    {
+      "bytes": 86732,
+      "path": "assets/recipes/r5a00a420.webp",
+      "sha256": "0e47045f09316a9b750e1d4b4f732b4938d7c9f12270c86c65f8d492465fdec2"
+    },
+    {
+      "bytes": 71006,
+      "path": "assets/recipes/r5a0c1896.webp",
+      "sha256": "60395025978b4e7e390c9e455a671f6bb7b1ab3800cdb2290f194b81dd98a173"
+    },
+    {
+      "bytes": 39754,
+      "path": "assets/recipes/r5a8f0027.webp",
+      "sha256": "57a8c98274dba0809187495e2360599e752839e1d0db6fe0bc95bc3aadb623ab"
+    },
+    {
+      "bytes": 65170,
+      "path": "assets/recipes/r5ad57a83.webp",
+      "sha256": "e6d6b2020f87755666f47bbab4af184b11d688d03781f072ed23b3f2f1c2f4d6"
+    },
+    {
+      "bytes": 60508,
+      "path": "assets/recipes/r5b0e0f6e.webp",
+      "sha256": "52f5c99b8e8bca909bcf498d86a51d71bbe589fd6cd1b056483180a63a86867c"
+    },
+    {
+      "bytes": 50788,
+      "path": "assets/recipes/r5ba1ea77.webp",
+      "sha256": "b5f3c4c972632ef0e877486c138951480706023efbebf3ad750a657ff0086f6e"
+    },
+    {
+      "bytes": 64326,
+      "path": "assets/recipes/r5d390458.webp",
+      "sha256": "0ab4c37d05124099835250e3d61d548ddda824def927965c48ae130aec8bc47d"
+    },
+    {
+      "bytes": 84966,
+      "path": "assets/recipes/r5ee5cfd9.webp",
+      "sha256": "b0e0c1244790107d94fc31851c89d780afded89e0df5731d9877f796f95a2c39"
+    },
+    {
+      "bytes": 52846,
+      "path": "assets/recipes/r5f3f1a89.webp",
+      "sha256": "ad5e574fb91cdb0628384f513c589852e748b49b72cb3f69fcbbff2300ad6891"
+    },
+    {
+      "bytes": 64562,
+      "path": "assets/recipes/r5f42688b.webp",
+      "sha256": "2cf2d1f148a9be66e8d68edd3909cdce3feae6bf71d3c41af8bc450d727c7235"
+    },
+    {
+      "bytes": 79550,
+      "path": "assets/recipes/r5f585c13.webp",
+      "sha256": "49a509f8e6ce861f6025f3ddb70f73637e17e066d2f348ff8d1c7bf09a50859a"
+    },
+    {
+      "bytes": 95678,
+      "path": "assets/recipes/r602db321.webp",
+      "sha256": "8ee02e6b4a5d57ccb8813ba5542cb66940fddeed499b80100344c9299d34fcd7"
+    },
+    {
+      "bytes": 89092,
+      "path": "assets/recipes/r60562056.webp",
+      "sha256": "07862e746e1f0cda23f06547e28a73debb4f9db1b7b841718b8f8c7d7dfa8807"
+    },
+    {
+      "bytes": 90382,
+      "path": "assets/recipes/r60d02133.webp",
+      "sha256": "605e96826cb44c42cee21effb89e13351f09f5c53810fb035434cf766125ee7d"
+    },
+    {
+      "bytes": 76202,
+      "path": "assets/recipes/r611fdcf0.webp",
+      "sha256": "d8d8b1f6f5a5b27b1cd9f01a8b4c9dba48a4025b26a27a76a873b95835775611"
+    },
+    {
+      "bytes": 73344,
+      "path": "assets/recipes/r63c52767.webp",
+      "sha256": "1c684b667ad120a59097cb36fd4c9aba39200b96ec6d213d793c9593968b31b5"
+    },
+    {
+      "bytes": 87448,
+      "path": "assets/recipes/r64285b98.webp",
+      "sha256": "26f09286555cbae16dd62ab487b2758db14bbd38b004cb12fd72ef1bdb68db86"
+    },
+    {
+      "bytes": 78998,
+      "path": "assets/recipes/r64cbe4ad.webp",
+      "sha256": "1dbc07590adabd65d2a94f704d3014e5c0ede98ce6fe1629867cf0f02e5a7313"
+    },
+    {
+      "bytes": 44710,
+      "path": "assets/recipes/r66a31d67.webp",
+      "sha256": "45f0fbebd5e1dc4524efb5f2b19d62ec7e142b99eb5e8fac3de44a66d46fa3de"
+    },
+    {
+      "bytes": 80364,
+      "path": "assets/recipes/r6795fe94.webp",
+      "sha256": "795484695d07d757893d08f26cf20c3af6fd6db7aef34a6665f95ab63794289f"
+    },
+    {
+      "bytes": 98800,
+      "path": "assets/recipes/r67d2f214.webp",
+      "sha256": "56232adac1421d7e5ae09f3b7b2f709701ff9ee6feea0bc1e64c48b6c952dec9"
+    },
+    {
+      "bytes": 81828,
+      "path": "assets/recipes/r6816872d.webp",
+      "sha256": "dd057ed40d776596e759f92ad28b60d1b8826f151a8d59664818da8b80869056"
+    },
+    {
+      "bytes": 105818,
+      "path": "assets/recipes/r6d3b9d5c.webp",
+      "sha256": "6eff627a7e3fe0bad7598e429a5915e1ad68e577230c6102f069726c4d53497d"
+    },
+    {
+      "bytes": 101166,
+      "path": "assets/recipes/r6d42bf96.webp",
+      "sha256": "5ae708171497e90d245902c5b49234097a3b79d2003e66a229677d93b6960de6"
+    },
+    {
+      "bytes": 56770,
+      "path": "assets/recipes/r6df3317b.webp",
+      "sha256": "b2363d237dff6eb2a62736ea802c9cd66666033d9ad48982e6938cac6a70fc0f"
+    },
+    {
+      "bytes": 54022,
+      "path": "assets/recipes/r6f57272e.webp",
+      "sha256": "7e8627408f181e729ae2d1903d89f354d45518253ee9d3b3c76704155de4f5c8"
+    },
+    {
+      "bytes": 81244,
+      "path": "assets/recipes/r72309935.webp",
+      "sha256": "c2be8443b26be6c8ba5a20a0a974f20fcac347349f18e3b48e13ee96dac18828"
+    },
+    {
+      "bytes": 89774,
+      "path": "assets/recipes/r73cdda27.webp",
+      "sha256": "0b33f540c040ddf8bf5b2b9ad1dfb6c0adef34856a1ced738e519f5b8155de15"
+    },
+    {
+      "bytes": 57434,
+      "path": "assets/recipes/r74730b07.webp",
+      "sha256": "f8c5ab8501bda3da33a5b23017cb8f87b5471ff11c7c6863418e45baed0d9de6"
+    },
+    {
+      "bytes": 89022,
+      "path": "assets/recipes/r76830b0e.webp",
+      "sha256": "6c2df03854778d1fb2c819d1f0cf6ed336c44d5bb23ad50c2267121c75d2d8a3"
+    },
+    {
+      "bytes": 74602,
+      "path": "assets/recipes/r76d15eb6.webp",
+      "sha256": "663a5bb8bc14779d2142af63ebaef1a405b5c383131b67c70ecbb2bbe991ab96"
+    },
+    {
+      "bytes": 79820,
+      "path": "assets/recipes/r76de67df.webp",
+      "sha256": "731d744a8839c9267c5ec4f037f4622cb9f988c9a85bf1f45fcce052a4d5f7a3"
+    },
+    {
+      "bytes": 84832,
+      "path": "assets/recipes/r76e11bc1.webp",
+      "sha256": "16796cfefb56685c7fe3ea80b4e5ecd33ccdc19ceda46a8bf22398ad672bf9e0"
+    },
+    {
+      "bytes": 82362,
+      "path": "assets/recipes/r781cbb8c.webp",
+      "sha256": "fe66eaae8c442823cdd7904e0c04196794b624adf3dc393d9b187a46460af99b"
+    },
+    {
+      "bytes": 68300,
+      "path": "assets/recipes/r78efb4bc.webp",
+      "sha256": "a182148eb9c1d631b65599d6b0ebe07edb25fb4bedc7fe5fffcbd75d042a9468"
+    },
+    {
+      "bytes": 70536,
+      "path": "assets/recipes/r78efee01.webp",
+      "sha256": "01e8320bebe2553f574779b2819feed60a2c1ab4403f307747864b6964889496"
+    },
+    {
+      "bytes": 82696,
+      "path": "assets/recipes/r790aeb55.webp",
+      "sha256": "94060266ec00bb15667373e113a323e04841a2353007574e53d88397e7ee99e0"
+    },
+    {
+      "bytes": 97834,
+      "path": "assets/recipes/r7a2ba766.webp",
+      "sha256": "b25b0ef161e930f24017d3be3740e767ba94dc1861c8f2309964c86345f60993"
+    },
+    {
+      "bytes": 86864,
+      "path": "assets/recipes/r7bb0407c.webp",
+      "sha256": "270451a5cf7fc91e752294a49123d311acb8c7d020ebc83ae99cb50d2af55525"
+    },
+    {
+      "bytes": 92790,
+      "path": "assets/recipes/r7d755806.webp",
+      "sha256": "3ff013388e3d785698055b57619763ed99e5630010332a8c0ee805c7362994c7"
+    },
+    {
+      "bytes": 72632,
+      "path": "assets/recipes/r7e173eb2.webp",
+      "sha256": "cfdb330f63a7776802e24845cece4b314c303ae8d1494c86e8882d0836af28c8"
+    },
+    {
+      "bytes": 63466,
+      "path": "assets/recipes/r7f49828e.webp",
+      "sha256": "073910d1729377f7f22256def55f68191b53f925ca7a3b4028d62cc56924a0b6"
+    },
+    {
+      "bytes": 72724,
+      "path": "assets/recipes/r7fcd0a58.webp",
+      "sha256": "f2dc75e4ba0b9d548aab1028bf944d56456342ef7d1cee44ce39b72f5b6351c3"
+    },
+    {
+      "bytes": 72698,
+      "path": "assets/recipes/r81f89f80.webp",
+      "sha256": "3079e8906edaf3373df64694ed808b51356cd457d6e69032fa5f76f9cacba679"
+    },
+    {
+      "bytes": 74610,
+      "path": "assets/recipes/r82e16bc1.webp",
+      "sha256": "546931882adcc3306661b6834f14d33570909b23efa3bc5d11bf1b2fd472e859"
+    },
+    {
+      "bytes": 71384,
+      "path": "assets/recipes/r8302fa7a.webp",
+      "sha256": "50f1ff3f412e95a8f66b77d7cba27364b16236ca9e7e16cb3e1a02094ab9629a"
+    },
+    {
+      "bytes": 42620,
+      "path": "assets/recipes/r83f5faa5.webp",
+      "sha256": "b471036b5353075380cff71ec85e026636b594d86cd9e99c0829bf58228cc103"
+    },
+    {
+      "bytes": 76038,
+      "path": "assets/recipes/r85d00db6.webp",
+      "sha256": "268f8501865851452701da5018c270efef7928fb921072bcf72125c59141c259"
+    },
+    {
+      "bytes": 68436,
+      "path": "assets/recipes/r86763d40.webp",
+      "sha256": "9ce514f12342d0a4a599e6ebbe05cd53901f1e7f0c259a351d7592fc12b5928e"
+    },
+    {
+      "bytes": 60336,
+      "path": "assets/recipes/r86b91445.webp",
+      "sha256": "fcff6a5368f714084cd1cb3e245acb621a11ce756d5957f4d4e080bc307b9f66"
+    },
+    {
+      "bytes": 78626,
+      "path": "assets/recipes/r87072fdb.webp",
+      "sha256": "df6903ff58960cbde77819662f007fd87a2a6a27d1fc47876f200aaea522bb7f"
+    },
+    {
+      "bytes": 63416,
+      "path": "assets/recipes/r871a6c3c.webp",
+      "sha256": "bdfc11fa8da2973970f67773e1a867e7c61e8385af64b4f00cef00688cfb0db0"
+    },
+    {
+      "bytes": 88208,
+      "path": "assets/recipes/r878280e9.webp",
+      "sha256": "d211a26fedc52a7f15117172276067001f5d9838cd7ba75820254f47ef4303aa"
+    },
+    {
+      "bytes": 72576,
+      "path": "assets/recipes/r87cb9997.webp",
+      "sha256": "6d7f0d872eaec3d406ac6e6c2bc8ed528a8b75536ab27b60ac27368d40d82eb9"
+    },
+    {
+      "bytes": 59796,
+      "path": "assets/recipes/r8a2b7d87.webp",
+      "sha256": "78a22af050b93569d049b52151cb46306fc90c93abf8774c85452e5f2a4ed872"
+    },
+    {
+      "bytes": 71536,
+      "path": "assets/recipes/r8a39e22c.webp",
+      "sha256": "9a9aaedc268a0d2f9b0468ad944fcd2532605a4e6380fa645e24e98be7014d6a"
+    },
+    {
+      "bytes": 89992,
+      "path": "assets/recipes/r8b4ebc01.webp",
+      "sha256": "22c92a0c91207ba35443996c9081d06295f7a84abd31632beb16030ccb39b630"
+    },
+    {
+      "bytes": 42050,
+      "path": "assets/recipes/r8b7edc35.webp",
+      "sha256": "011cb2b7b88c752de76dff89fc1972a4cc323718b30a876a8d2c53d4544adf1f"
+    },
+    {
+      "bytes": 75854,
+      "path": "assets/recipes/r8cb6035f.webp",
+      "sha256": "f946861ccea8e6330ec41073a949dc6e4ce51031e093a59d20ff91b8479a156e"
+    },
+    {
+      "bytes": 82112,
+      "path": "assets/recipes/r8cb6224e.webp",
+      "sha256": "4a618eb4246bef7736f275a89182d721c8d277413c4bd524ff97cfcc866bf3f4"
+    },
+    {
+      "bytes": 75020,
+      "path": "assets/recipes/r8e6b5f93.webp",
+      "sha256": "b43d8ab4b44071afadb9dcf07d5d9b4914dea6894a189f54185331a6358b773d"
+    },
+    {
+      "bytes": 59164,
+      "path": "assets/recipes/r8eef0fdb.webp",
+      "sha256": "737b21ca1450aa869abb4f781e1a06f593b529633af05c21bc06b4c5243dceb0"
+    },
+    {
+      "bytes": 85800,
+      "path": "assets/recipes/r8f5b3c33.webp",
+      "sha256": "f92f2143b39a0b077779bfb3c3aeced7314cf087344f86a528b042b1bd5a46fc"
+    },
+    {
+      "bytes": 80418,
+      "path": "assets/recipes/r8f8f2e03.webp",
+      "sha256": "470bb3ab2564c770577c4002cfa0650ac719dcd34b33fcf68587637006404461"
+    },
+    {
+      "bytes": 89904,
+      "path": "assets/recipes/r8f983c1a.webp",
+      "sha256": "31a11f64da47edb4ada5111b217bbde8f140b97444194703b5d3db3dea653573"
+    },
+    {
+      "bytes": 89602,
+      "path": "assets/recipes/r9307ca7c.webp",
+      "sha256": "0f535ed5ef8f7e2924efbfbe8347e9e693c360d333635e9708013dd5284c113a"
+    },
+    {
+      "bytes": 73750,
+      "path": "assets/recipes/r932f154c.webp",
+      "sha256": "4802bc62bc93b9c4dbc5e3cbb984bcd8e2f641c02954a421c973e1a7e99046f9"
+    },
+    {
+      "bytes": 96490,
+      "path": "assets/recipes/r9389d29b.webp",
+      "sha256": "7e723bbf414d4e04e03ac4637bd62d9f99d3dcffc60f9d92359f199b04c88676"
+    },
+    {
+      "bytes": 67954,
+      "path": "assets/recipes/r938b0eab.webp",
+      "sha256": "beaf6259da0fde2b6e09fefa8f8044bd22d1dc3152d2746f7dd7a0a7e6cafa01"
+    },
+    {
+      "bytes": 73944,
+      "path": "assets/recipes/r93ee7ae9.webp",
+      "sha256": "59c2822ffd0a6ba7128cac01898e87b977449a8d34b0f4961357e2a36e10ba98"
+    },
+    {
+      "bytes": 71644,
+      "path": "assets/recipes/r9418cba2.webp",
+      "sha256": "c6c70c3a96940d1379a5e63129468082cf7e6196a2568d1b5b1eb5cfe0ca060f"
+    },
+    {
+      "bytes": 79366,
+      "path": "assets/recipes/r945ad053.webp",
+      "sha256": "abb4ada464654c75f70d9812b7fd929d50f3121b31b816f11766bb42d3efefee"
+    },
+    {
+      "bytes": 82350,
+      "path": "assets/recipes/r963794bb.webp",
+      "sha256": "7d2f8af41343074f1bd0bfd6baeb0da64090e9e0fc37e1090c01f3cd01012720"
+    },
+    {
+      "bytes": 74450,
+      "path": "assets/recipes/r974631c3.webp",
+      "sha256": "c8438ab3c4671b9af4fc9de1b070aa9f7337be701c526d4862ee2a850a77ac0b"
+    },
+    {
+      "bytes": 89796,
+      "path": "assets/recipes/r986c83ca.webp",
+      "sha256": "e9224e1b40f2d765e6762ac60803cebd79b10274631c329d43fb8db34504f3b4"
+    },
+    {
+      "bytes": 81366,
+      "path": "assets/recipes/r98ee0c6a.webp",
+      "sha256": "ee0df88daba0d42c34d5f2e15ba430ecc2f200e76a9f6a33f7ccf09515ec3816"
+    },
+    {
+      "bytes": 79544,
+      "path": "assets/recipes/r9a5c5db1.webp",
+      "sha256": "00356f5000b48660777d809c4ae007b170f4b133917a1ae04311a062a5d2c33a"
+    },
+    {
+      "bytes": 67866,
+      "path": "assets/recipes/r9b0b303e.webp",
+      "sha256": "bf658e70056a49a3e0a9c99c8106cd93c06a9cc65e88e1d846e8885a74e211de"
+    },
+    {
+      "bytes": 68092,
+      "path": "assets/recipes/r9c11e482.webp",
+      "sha256": "d6fb061a6339bfe24616d1620b10e33cb8aaa109380d05ff75cfb16d3e2660c4"
+    },
+    {
+      "bytes": 79192,
+      "path": "assets/recipes/r9e069541.webp",
+      "sha256": "bf03b6de55a3fc4a3d03e387874ea92e92d05f37600d1304cebbee661d1f28d3"
+    },
+    {
+      "bytes": 87408,
+      "path": "assets/recipes/r9ee07b80.webp",
+      "sha256": "bdfd496b2909b485f93bc2aedea6ebf70d709fdb40d3af687c7b6a539a2a06e7"
+    },
+    {
+      "bytes": 42580,
+      "path": "assets/recipes/r9f139e8f.webp",
+      "sha256": "d6ecf2a9b81f7861b182510f2374b5b81e51a97e4fa59162ce487a43ea8593a4"
+    },
+    {
+      "bytes": 79754,
+      "path": "assets/recipes/ra0622a83.webp",
+      "sha256": "300b3b20f47fe276a66d8f0f87f6e51cbd87f315ec43a97f9259fe483ef63bbf"
+    },
+    {
+      "bytes": 82852,
+      "path": "assets/recipes/ra0a566b0.webp",
+      "sha256": "9dd4cc92b7e61afc69d1c995b525aa1eac4fcef9cfc33d7b91320e792028559e"
+    },
+    {
+      "bytes": 68350,
+      "path": "assets/recipes/ra0be5e36.webp",
+      "sha256": "1444c59ea00b791729e84e1165604dc2738712797c164d455efc700c98ab547e"
+    },
+    {
+      "bytes": 77658,
+      "path": "assets/recipes/ra2613d7e.webp",
+      "sha256": "98c70bce3e852d9cf2390e58addd0a2eaf0e59f72b21fed1fc2645e3b0bbad82"
+    },
+    {
+      "bytes": 98234,
+      "path": "assets/recipes/ra2b8f469.webp",
+      "sha256": "de9ac10b47f47d1c7d2779b63863b4007383a30d5c42a3e3d443c00b92ef38c0"
+    },
+    {
+      "bytes": 37220,
+      "path": "assets/recipes/ra475e9dd.webp",
+      "sha256": "2258316f0f2f3c1d064c451e2c83f797c6c8657fd1995b505e4ded8582aa5112"
+    },
+    {
+      "bytes": 74042,
+      "path": "assets/recipes/ra551f321.webp",
+      "sha256": "7b0541005ce5e162e85df1db8d19d53b7ff00be8f39af334a50a73decd4c59d2"
+    },
+    {
+      "bytes": 85530,
+      "path": "assets/recipes/ra5f885d6.webp",
+      "sha256": "d38dc2c97721c864df81ee9dbb3e7fb05666b770094f7c032824e5a0aa239b65"
+    },
+    {
+      "bytes": 77064,
+      "path": "assets/recipes/ra94e3df5.webp",
+      "sha256": "2018367901b2f2503db1f7356a0eb6d6299880fcd9540172c30f452850152dfd"
+    },
+    {
+      "bytes": 72598,
+      "path": "assets/recipes/ra94f2618.webp",
+      "sha256": "75947d3e1a4d3a18748ce3d9ad22aa775bd299c278ac8cb960d187557339ebfa"
+    },
+    {
+      "bytes": 73616,
+      "path": "assets/recipes/rab25cab5.webp",
+      "sha256": "427a09f0c4f3e3c5f4efaa8d708c208464409d19f99988692432584436d79090"
+    },
+    {
+      "bytes": 78904,
+      "path": "assets/recipes/rabf9e0aa.webp",
+      "sha256": "18444bcf28962100c193abcf4095a7e560fa9ffd6eeb95adaf3f4f52b571ff6e"
+    },
+    {
+      "bytes": 51640,
+      "path": "assets/recipes/rac85bda4.webp",
+      "sha256": "e304e72f75082ab9053c428f43effde7cebc04a082df676d7f52f68910c6dbe2"
+    },
+    {
+      "bytes": 79718,
+      "path": "assets/recipes/rae37db2d.webp",
+      "sha256": "d24ff4d0ef54f73571cf8d1781556089f7ca4bec4770852cc8815729c2335918"
+    },
+    {
+      "bytes": 73110,
+      "path": "assets/recipes/rae643d42.webp",
+      "sha256": "0856bb68466a948b6459cd59423422307aa12cd58de3b4d9ed39387584729b6c"
+    },
+    {
+      "bytes": 73466,
+      "path": "assets/recipes/raebb7157.webp",
+      "sha256": "4a8e7769802862802a58d5a868d58e9c1266ac9ca7db6b784273ffd89158e9a7"
+    },
+    {
+      "bytes": 91712,
+      "path": "assets/recipes/rb003846c.webp",
+      "sha256": "a5c3b7fe66d91fdcc16f51df4fbc94b0c6719040e231673efca4aed4e2684fab"
+    },
+    {
+      "bytes": 61934,
+      "path": "assets/recipes/rb088a0d1.webp",
+      "sha256": "d907fecbeba5bf46ab9df5afa6de495532d0a9813ee93d7cdb39b271212eb583"
+    },
+    {
+      "bytes": 92066,
+      "path": "assets/recipes/rb149e941.webp",
+      "sha256": "96952ea814b70d5151e09085c809ada2a8d1c2ae46300f01c6ce67f0b3b44eda"
+    },
+    {
+      "bytes": 91964,
+      "path": "assets/recipes/rb23ce093.webp",
+      "sha256": "0f1383d73ce8ef5a8c6e8b10d83c59da5f3be84da5c004d8bcec36a6f7cf8ba5"
+    },
+    {
+      "bytes": 78344,
+      "path": "assets/recipes/rb38d2d08.webp",
+      "sha256": "f16b120aaa773ca950e508523f5d41c3ac62da298aad98d2929de651e4d9aa0e"
+    },
+    {
+      "bytes": 88292,
+      "path": "assets/recipes/rb3bd267c.webp",
+      "sha256": "960e6871222543c133fe3ce98395f887123957b5548200503e5ccfc85a826055"
+    },
+    {
+      "bytes": 82304,
+      "path": "assets/recipes/rb4691c7a.webp",
+      "sha256": "3628478ebab0f3bbd0a5b01f5f9737e7b6bd902bfc914cc624e9e0b991ec4816"
+    },
+    {
+      "bytes": 82438,
+      "path": "assets/recipes/rb5185561.webp",
+      "sha256": "ac3d5aa76b37ef986abc3eec3f827b0a5c09b963ae7ac14a649eb36dbaf71327"
+    },
+    {
+      "bytes": 65742,
+      "path": "assets/recipes/rb6a03999.webp",
+      "sha256": "688c284cfd9ced45229be7a9b8b36d6fa12791da96433f9b3a0b69d0faa5184a"
+    },
+    {
+      "bytes": 83360,
+      "path": "assets/recipes/rb6f840c5.webp",
+      "sha256": "5728396a4a7fd6cf65111813ac13c53e1914b7acb790211de17592ede029200d"
+    },
+    {
+      "bytes": 84590,
+      "path": "assets/recipes/rb798f8fb.webp",
+      "sha256": "8422a8fd676cfa5a5b98cea81edee6250d75b532e49b14885c53ad96d8199ec4"
+    },
+    {
+      "bytes": 76572,
+      "path": "assets/recipes/rb85991c2.webp",
+      "sha256": "c41321c596b9fd2bb36620aac5d09eb754070208c4b1c5e523f94130f9a07490"
+    },
+    {
+      "bytes": 79362,
+      "path": "assets/recipes/rb8ed2b83.webp",
+      "sha256": "391bbf2f5242d0fc3dda9c22f699c4a27901121b19cb8593fe0e4f94ca4a525f"
+    },
+    {
+      "bytes": 84486,
+      "path": "assets/recipes/rb98a83db.webp",
+      "sha256": "6740d3f46ae70fe5b813e2417337d0e57cafe3ab086791bbaa52841cb94ef65a"
+    },
+    {
+      "bytes": 74396,
+      "path": "assets/recipes/rb9959305.webp",
+      "sha256": "66386792e8e1a66b15ba64154af9de239ffefabebd3b8068588ce4e44d7998f7"
+    },
+    {
+      "bytes": 98398,
+      "path": "assets/recipes/rb9c6d1e4.webp",
+      "sha256": "fa1734be418f90762f49e10c1f71097e1e2c80463838699221f67c1a1cde61a0"
+    },
+    {
+      "bytes": 91566,
+      "path": "assets/recipes/rb9d764f3.webp",
+      "sha256": "b52452fb6cdac66901749e5154944552489be97bfa4f17ccdf661616dd7ba0b3"
+    },
+    {
+      "bytes": 76204,
+      "path": "assets/recipes/rba266807.webp",
+      "sha256": "f8772ab40b9a13d43e7103701182df6629c81b65c68243e348ac6c1213ea1da3"
+    },
+    {
+      "bytes": 105942,
+      "path": "assets/recipes/rbae396af.webp",
+      "sha256": "9ee121e9ef210e71630c8b8c10595386d7dd4a39dde48078d879f04a9dad384b"
+    },
+    {
+      "bytes": 79590,
+      "path": "assets/recipes/rbb2f098a.webp",
+      "sha256": "ac3d5dfaa0e0f7679b382a763dc412cce8104c8ae98dcaa1c1291e07f3d2b728"
+    },
+    {
+      "bytes": 76832,
+      "path": "assets/recipes/rbb545f99.webp",
+      "sha256": "1f6eb52c5d98954ebe8b7e1f9af1f20eec3945226e6574f24027d47f5bb8e812"
+    },
+    {
+      "bytes": 87956,
+      "path": "assets/recipes/rbc6f6123.webp",
+      "sha256": "296cba6155d2b4666faea2fc778e1240e1250b0a3bd471e43029a3fd369c001c"
+    },
+    {
+      "bytes": 56008,
+      "path": "assets/recipes/rbc8897ba.webp",
+      "sha256": "6c464c8d750c3134936801889e25a4fdca8221aa1710d65f3b737b5d381c5568"
+    },
+    {
+      "bytes": 77774,
+      "path": "assets/recipes/rbef8fcc4.webp",
+      "sha256": "d336375f1bed72647768fb1be3eaf8ba026fbc0596b33f9412271b4a71d7126a"
+    },
+    {
+      "bytes": 74970,
+      "path": "assets/recipes/rbfac60fb.webp",
+      "sha256": "184adec8b3e758db7daf50ec831d8856eb74366e79f4efe74f66872df51b44c0"
+    },
+    {
+      "bytes": 103476,
+      "path": "assets/recipes/rc08a0451.webp",
+      "sha256": "23ef3bff1e215b18b31e3b427d30176ffc577cb1e711e07e4cac7bb061932625"
+    },
+    {
+      "bytes": 74344,
+      "path": "assets/recipes/rc09745d9.webp",
+      "sha256": "3b26b5cb7e46856816d0e70a0d0198e7f80e079d65c4d72cfdcfe61318625b69"
+    },
+    {
+      "bytes": 44686,
+      "path": "assets/recipes/rc097a771.webp",
+      "sha256": "c5389e674f05d9d6afb89a352656953fb754c1124a23a9faed0d086e94c385cd"
+    },
+    {
+      "bytes": 80024,
+      "path": "assets/recipes/rc0a893f9.webp",
+      "sha256": "252c25a31f97dbc4de80630d60fbacb02172a073d6021d7ab0a888776503763a"
+    },
+    {
+      "bytes": 98882,
+      "path": "assets/recipes/rc0d2855b.webp",
+      "sha256": "7e0f63b371277cc5acb642818efd939019cb4f3d718ff449cd889d1900844615"
+    },
+    {
+      "bytes": 78736,
+      "path": "assets/recipes/rc1e6c591.webp",
+      "sha256": "7a60d35de4654c6d151a4d0a44e409d2a88e43ec45c29eb3619eaf43b3c912a2"
+    },
+    {
+      "bytes": 86318,
+      "path": "assets/recipes/rc277b7d0.webp",
+      "sha256": "bce6d6c6487126c7cfa948d9c16a595729ca2db612e3b342606e461c0c1b38b7"
+    },
+    {
+      "bytes": 91592,
+      "path": "assets/recipes/rc3422d10.webp",
+      "sha256": "e13b2d4724526bca85af1ce8b794b60b737a69b7099ec3238ca3f54d55ec5052"
+    },
+    {
+      "bytes": 83392,
+      "path": "assets/recipes/rc362387d.webp",
+      "sha256": "378eeb2cc401fc4bfa0bb49db5bb9e7c353c206b80e052f8a46013e7dba34cae"
+    },
+    {
+      "bytes": 54260,
+      "path": "assets/recipes/rc3f0d67e.webp",
+      "sha256": "758bf39c0b412a0c379b1ad0fb1627ff80c04ec37bb1570df1d976dab562b7a9"
+    },
+    {
+      "bytes": 88266,
+      "path": "assets/recipes/rc3f67868.webp",
+      "sha256": "18add5b15b2b44dee4e6594493b921b5db7112cad5934a31e3da01d468c4bef4"
+    },
+    {
+      "bytes": 88418,
+      "path": "assets/recipes/rc4685457.webp",
+      "sha256": "a12c1e6b008dac79d4c802af8fc4e38de67288a0cf29687dff87e873c83d976a"
+    },
+    {
+      "bytes": 63998,
+      "path": "assets/recipes/rc474dd65.webp",
+      "sha256": "04338b54cccae45ce17241a7137899ded10d86bd76a66f286b3eb98dc3be890f"
+    },
+    {
+      "bytes": 72282,
+      "path": "assets/recipes/rc5e4d218.webp",
+      "sha256": "5b45a846b829f128440ecda685182ceb72b3dfb699d93350388139776c22bd00"
+    },
+    {
+      "bytes": 93940,
+      "path": "assets/recipes/rc7005f95.webp",
+      "sha256": "9c180af4f37bd342d05342aa27d0abb58a78d10eca5200c3ce16511aa8cd4d74"
+    },
+    {
+      "bytes": 73490,
+      "path": "assets/recipes/rc8082abf.webp",
+      "sha256": "7e5bac3c7aabcb01b0b2c05b35ea20a146396e02f0a39dba7e1e8c7883ceddc0"
+    },
+    {
+      "bytes": 64070,
+      "path": "assets/recipes/rc9ba6cfa.webp",
+      "sha256": "ab4f6fa15e7fa1159934dae1fcb22cab6141b1f7642cbd80cc1f246229459911"
+    },
+    {
+      "bytes": 73424,
+      "path": "assets/recipes/rc9c5f339.webp",
+      "sha256": "bd2eb3857c69de27ecbd08116ee7f7f9a7c3c6a410216f683fab61da75d28ce2"
+    },
+    {
+      "bytes": 86930,
+      "path": "assets/recipes/rc9dcfd9d.webp",
+      "sha256": "ed0b41900ce71f9fcc243352f6f6eeb488761136ac1237f4f291dc5bde9ba161"
+    },
+    {
+      "bytes": 80874,
+      "path": "assets/recipes/rcae27631.webp",
+      "sha256": "213a813eb91f6f4f1b8fe98f4a7be84131da3e428387974ca61605ed1fc5ee58"
+    },
+    {
+      "bytes": 86464,
+      "path": "assets/recipes/rcaf85a18.webp",
+      "sha256": "165247f8918a3c17a8c9e418f6a737c999c8397728b4daa90f5fdc4b74125cf1"
+    },
+    {
+      "bytes": 75432,
+      "path": "assets/recipes/rcd4ef5bf.webp",
+      "sha256": "1b47ac98ea26f9ea18ff83a8acf53b946cdce8561e5be0c9494a7cec68e06cb4"
+    },
+    {
+      "bytes": 89060,
+      "path": "assets/recipes/rce8b6bdc.webp",
+      "sha256": "af7e59631d22d08d00efb129484cbe1c292602930ffdd96e0c5f7e008b0c5e02"
+    },
+    {
+      "bytes": 73984,
+      "path": "assets/recipes/rceb83b49.webp",
+      "sha256": "4cb0ec9f46bb57140de4ada4d9057f4010e497ab20ca5513bda196368c8966a9"
+    },
+    {
+      "bytes": 96576,
+      "path": "assets/recipes/rcf347270.webp",
+      "sha256": "7e831964467a680b155e34cee0748337338a86e6c13e633fe70d2c090f9937fb"
+    },
+    {
+      "bytes": 72918,
+      "path": "assets/recipes/rcff05170.webp",
+      "sha256": "9ce910108988a274c3a8ca22c70a9798d2240b80f9f6fc835c2d5b2105049d40"
+    },
+    {
+      "bytes": 44154,
+      "path": "assets/recipes/rd0921ad2.webp",
+      "sha256": "6cb55d8dbd5692f08283c0a64e55fc5e4542714a8cfddf8279799fb893981a4d"
+    },
+    {
+      "bytes": 69440,
+      "path": "assets/recipes/rd207a044.webp",
+      "sha256": "e9dae652a99037135e41f8e863b988235224addfb0ea8c3bcb4bf52e9eeeae09"
+    },
+    {
+      "bytes": 61414,
+      "path": "assets/recipes/rd2451be0.webp",
+      "sha256": "80068758a620db4d1e8e81baee8df7431d573909b99f96b796a07e8ba4ce54cc"
+    },
+    {
+      "bytes": 97644,
+      "path": "assets/recipes/rd24ba476.webp",
+      "sha256": "e43e9e44e3ebabfe7d0087e5020c7a214068e064d28c72bd020d556a71456d0a"
+    },
+    {
+      "bytes": 70986,
+      "path": "assets/recipes/rd56a5e0b.webp",
+      "sha256": "5d7026f61e43a88e17e58f5a7c8e07425ddda8277239237fefa6f5ffc5940ea0"
+    },
+    {
+      "bytes": 91870,
+      "path": "assets/recipes/rd6bc2662.webp",
+      "sha256": "6f7141a62965e4e09b16c6cd1ebb9b63a1479fc9211c8f767b765bf683b0edc5"
+    },
+    {
+      "bytes": 89226,
+      "path": "assets/recipes/rd6d6c986.webp",
+      "sha256": "af3638b4d669520b77cd7dbd80610879f82d3cf4c64db2e9ec8fab566de530e4"
+    },
+    {
+      "bytes": 74896,
+      "path": "assets/recipes/rd72c1cd7.webp",
+      "sha256": "63361636f91bc5b441f090e7a421f4a6ae17c4bd3bf282996644c91e94be1049"
+    },
+    {
+      "bytes": 74228,
+      "path": "assets/recipes/rd74ec646.webp",
+      "sha256": "329d6dc81032860589de240e1c0de1ab01f9224f41afcd1ff17ee750b23b40a5"
+    },
+    {
+      "bytes": 51420,
+      "path": "assets/recipes/rd755610c.webp",
+      "sha256": "9ceb059b3e03b40c8a3c523eb841704dd434e52c6c9930e27a08cbf305704428"
+    },
+    {
+      "bytes": 63558,
+      "path": "assets/recipes/rd7f7e57a.webp",
+      "sha256": "e130966045bf3de1ae8559b44162f55c640c835be7c30ad5863926ea68c68723"
+    },
+    {
+      "bytes": 60792,
+      "path": "assets/recipes/rd831d15b.webp",
+      "sha256": "20e05d09d0761899586a110e1275024fd7cd74754920e0e11ffff468fbaf7c7f"
+    },
+    {
+      "bytes": 94816,
+      "path": "assets/recipes/rd86abfe7.webp",
+      "sha256": "c692a8353c03a9599649af33248398ba5478e88985cd480eff5317284729ffb9"
+    },
+    {
+      "bytes": 68784,
+      "path": "assets/recipes/rd90a32c7.webp",
+      "sha256": "890c729573ed095305bb7475d9c339e3ca40fff25d1cc4156e112aefb573f4df"
+    },
+    {
+      "bytes": 67500,
+      "path": "assets/recipes/rd9f333b5.webp",
+      "sha256": "6f6162dcf087dcc5f2d247d7f6eb81f650ee0281e75073c1123b3ad34bf630ae"
+    },
+    {
+      "bytes": 67158,
+      "path": "assets/recipes/rd9faeff0.webp",
+      "sha256": "4fe23d17f5706e3299e76bac615a6c61ee201bbfbc7f7485783293a1e8277b18"
+    },
+    {
+      "bytes": 105672,
+      "path": "assets/recipes/rdb18bec0.webp",
+      "sha256": "31e1dd73ac0521f0498ba747ca241999ec28525b93878a169ed5f3600d4435f1"
+    },
+    {
+      "bytes": 101976,
+      "path": "assets/recipes/rdedb00dc.webp",
+      "sha256": "378435bce95836a274d1073be847640067a528a6daf6e51c108bc6ba2fcdccaa"
+    },
+    {
+      "bytes": 85344,
+      "path": "assets/recipes/rdf49a285.webp",
+      "sha256": "f79ebd286035519a818f57876e04e2590749fe2e6ea731c8b95eb14c6dc6ce06"
+    },
+    {
+      "bytes": 86164,
+      "path": "assets/recipes/rdf4c16b7.webp",
+      "sha256": "071e69ca61984c59d0d5dd57eccb1c101733c41e05fecbe7f0184f56cf25dcc3"
+    },
+    {
+      "bytes": 88170,
+      "path": "assets/recipes/rdf6a5e52.webp",
+      "sha256": "02a4d0a8bc11fc81a51e1b11c2fd9af56625979e583c9dbbf9eb1c9cc4c22cb1"
+    },
+    {
+      "bytes": 80484,
+      "path": "assets/recipes/rdf727e8e.webp",
+      "sha256": "152e08c9ee9b410df5fe068a20c9056895c4ab0887496aa3dcb212487d488759"
+    },
+    {
+      "bytes": 79936,
+      "path": "assets/recipes/re0669f3e.webp",
+      "sha256": "d1e4ea8a970ee669a09ec12486712e6b8f7d1d1a3c64f51e79e676bb7d115e3b"
+    },
+    {
+      "bytes": 86340,
+      "path": "assets/recipes/re0773203.webp",
+      "sha256": "04437c584b754f5bcb463457ceeb87034215f0877ab42e192ed680e82f1876ea"
+    },
+    {
+      "bytes": 89446,
+      "path": "assets/recipes/re0e5fc48.webp",
+      "sha256": "a61e470631367c6ba5cd1c55f6fdef536d1c9891f465f9b5e2cda7e63a5e28cb"
+    },
+    {
+      "bytes": 56296,
+      "path": "assets/recipes/re1a335b3.webp",
+      "sha256": "e4416e4a13da51d91d9293c8cfe74b7273611979b76263af536c84670985f796"
+    },
+    {
+      "bytes": 51388,
+      "path": "assets/recipes/re206ce2e.webp",
+      "sha256": "c3cf9ef59ebd3f80c29c55e20f0d1efa93a94ea4239c39d793d325734a37e1a9"
+    },
+    {
+      "bytes": 78978,
+      "path": "assets/recipes/re29c1700.webp",
+      "sha256": "8c1c281c6175fc67810d6463b24f1c8ef01ff84b7723dc2b423f11af4c4c27ff"
+    },
+    {
+      "bytes": 85112,
+      "path": "assets/recipes/re2fc3e9e.webp",
+      "sha256": "999d5631050d90b56de92002ac9be048dd719cdaccc536ba055b130d41e7ce8b"
+    },
+    {
+      "bytes": 87708,
+      "path": "assets/recipes/re3cf686b.webp",
+      "sha256": "e3950cfe47b666c5387b59e6ae0c42d209fd62c4eeb4f422fbe73e06d4fdc3c2"
+    },
+    {
+      "bytes": 73454,
+      "path": "assets/recipes/re3ea1f87.webp",
+      "sha256": "418baedba15f4ed76bd878c5b0b6314df16c32bc853b897b0b37f3d7ed6e2a07"
+    },
+    {
+      "bytes": 56438,
+      "path": "assets/recipes/re46db9a9.webp",
+      "sha256": "13a4fe824570fedd3fff8f0ef5dca4cfb352080cdaa6829f7c01193d4a5d523b"
+    },
+    {
+      "bytes": 62032,
+      "path": "assets/recipes/re5a801e4.webp",
+      "sha256": "796aeabc7eccf7ff43892ecbb2972aa24eec00f79ae8b0a97cb534b6e8fa9629"
+    },
+    {
+      "bytes": 83440,
+      "path": "assets/recipes/re5e8d134.webp",
+      "sha256": "56f60e70e9e2e0c39c0d9046b1a5ac728bad09a0834443188c3605eb3e508d10"
+    },
+    {
+      "bytes": 102618,
+      "path": "assets/recipes/re5f67d0f.webp",
+      "sha256": "20b25338bf1a1405e170819f1bbde6870a56e4f40fde601cf56d782a4482757e"
+    },
+    {
+      "bytes": 97464,
+      "path": "assets/recipes/re6bffc5b.webp",
+      "sha256": "487cd964b3dcc4547ad193066857d9a8d791fffd77f440c0b56e7e60cc64a6c0"
+    },
+    {
+      "bytes": 47338,
+      "path": "assets/recipes/re8af74d4.webp",
+      "sha256": "2f808a71a50a8c5dbae747403d25513a90bc90d2e5d78d2a926bac7e785f6811"
+    },
+    {
+      "bytes": 80580,
+      "path": "assets/recipes/re94eca89.webp",
+      "sha256": "f0eb4574f277a8202d48bea44e029eaf60a5d78cc4f92b169c1dcecf5fb1798b"
+    },
+    {
+      "bytes": 92840,
+      "path": "assets/recipes/rea6f835f.webp",
+      "sha256": "6fc48b099e2a75e8cf38ce9d889d3895f18133fbe4427bf31f4774d2ec7e67d0"
+    },
+    {
+      "bytes": 72660,
+      "path": "assets/recipes/reb851c81.webp",
+      "sha256": "aef229681681c27c32e936f93fce93009cf72a67afc1c38f357e0bebc81de736"
+    },
+    {
+      "bytes": 84716,
+      "path": "assets/recipes/recc2f1f6.webp",
+      "sha256": "e006d1a3a77ba0c06f0f365e4cd15580966a3d2f62adbb283f9f4f2c4035c77d"
+    },
+    {
+      "bytes": 49118,
+      "path": "assets/recipes/red92fd44.webp",
+      "sha256": "589f0e1ea724fdbe5eaaca904582bc90d510df09e18d724f6a25fa9e630928d0"
+    },
+    {
+      "bytes": 70202,
+      "path": "assets/recipes/ref0f72ba.webp",
+      "sha256": "f5d0d083e7ff4796feeb7c4e5db9c60663f75e1eea174fb010bbd8323e08b940"
+    },
+    {
+      "bytes": 88484,
+      "path": "assets/recipes/ref0fdcd5.webp",
+      "sha256": "7abe67667002229a61244b11c156d2ab33d080f9c7f5eb3eb8f7af9368856f6a"
+    },
+    {
+      "bytes": 66482,
+      "path": "assets/recipes/ref9cf9d5.webp",
+      "sha256": "8c688a1557cac5d2d4fa6fae5c72a79c482617369d015e615386c907531a37a4"
+    },
+    {
+      "bytes": 61596,
+      "path": "assets/recipes/rf1fca68a.webp",
+      "sha256": "0aa8dfc6c8a85a6bc503883d93305f0fac0b834305f19702609d444243968cf0"
+    },
+    {
+      "bytes": 71260,
+      "path": "assets/recipes/rf34e3394.webp",
+      "sha256": "cec5d3b413cae833ae76c0fdea52d51875165739ce73bbf5f31fd11949be90c5"
+    },
+    {
+      "bytes": 75342,
+      "path": "assets/recipes/rf3a8a32f.webp",
+      "sha256": "acecf56dbfc831406fc161592f5b710182fd5e26cb97194f0cc5fb815516b144"
+    },
+    {
+      "bytes": 60598,
+      "path": "assets/recipes/rf41bd790.webp",
+      "sha256": "4499930d9cceaef43260e43ada4392574c915827ed3f0a611b8d55161d0854eb"
+    },
+    {
+      "bytes": 46166,
+      "path": "assets/recipes/rf4917a9d.webp",
+      "sha256": "fc13eda66ce1812b60cd88a54d8fa9ad55600a05e1af62242d103dcf519bc800"
+    },
+    {
+      "bytes": 86982,
+      "path": "assets/recipes/rf4a2234c.webp",
+      "sha256": "cf0d2f814a94c6782e7553caf11005393ff9ef3d7522593335dacea80f9f5bcf"
+    },
+    {
+      "bytes": 85514,
+      "path": "assets/recipes/rf5489fc8.webp",
+      "sha256": "f4aa353e5116158820114b4cdb752697bf0a048f50d00c123576ff979856222d"
+    },
+    {
+      "bytes": 80034,
+      "path": "assets/recipes/rf54aea3d.webp",
+      "sha256": "c54efa64dbd65ed252725915cf80d7f069bb9419a0a7b065e663a50e61ddd7a4"
+    },
+    {
+      "bytes": 44326,
+      "path": "assets/recipes/rf61d3a30.webp",
+      "sha256": "28d75f508eacccdcf32c0a006a4fa2a3357a5be60e4383d059692096f0097f39"
+    },
+    {
+      "bytes": 70408,
+      "path": "assets/recipes/rf8e54c41.webp",
+      "sha256": "38e7c5ed016da36737f712d890b0721145b8a0adebdda40b5f34bcb94d1606fb"
+    },
+    {
+      "bytes": 98404,
+      "path": "assets/recipes/rfd5fe175.webp",
+      "sha256": "4c5894e78f750c37ddf20266b5444db40a23250f185e6e9631b952eae43d4cfd"
+    },
+    {
+      "bytes": 81448,
+      "path": "assets/recipes/rfea7f699.webp",
+      "sha256": "77eb7325d19157db250c77b011cd3e5908ede006ee7fe33068b13c629c9f53b6"
+    },
+    {
+      "bytes": 76544,
+      "path": "assets/recipes/rfed468a2.webp",
+      "sha256": "fbf107b04e9eaca81f233888ff4deac0f616dcff77db4a9be68bf334c8255a26"
+    },
+    {
+      "bytes": 71240,
+      "path": "assets/recipes/rff9113fd.webp",
+      "sha256": "0925d87ffeeefde3891f538c3c88b8f068a6a9a107b293647622fc83767828bc"
+    },
+    {
+      "bytes": 1524,
+      "path": "eas.json",
+      "sha256": "67acf4b5eea0ad5206777ae95e29420180b51fde8d2accfb89045d2c5f66b64b"
+    },
+    {
+      "bytes": 1354,
+      "path": "eslint.config.js",
+      "sha256": "9efcc6bcbf36dd46c256e7f3a8bd41cfcbcf2bb933d923e4c38bea199efaf491"
+    },
+    {
+      "bytes": 169,
+      "path": "index.ts",
+      "sha256": "278c0813098e79386f9eb39cefa8344befa18bcabce85e8289a5da683dd3e8f0"
+    },
+    {
+      "bytes": 3200,
+      "path": "metro.config.js",
+      "sha256": "cf1cda6fc2355c77b7356b6cb03f3ffde2fddafa3f036d947ad1e9437e837ea6"
+    },
+    {
+      "bytes": 242,
+      "path": "modules/native-config/android/build.gradle",
+      "sha256": "7e99fb4a0ac801c630d0c8b64259abe992836a780fcd27b1c09a2897da70f895"
+    },
+    {
+      "bytes": 72,
+      "path": "modules/native-config/android/src/main/AndroidManifest.xml",
+      "sha256": "343d5be1ac17cdd45d1a2f2ddc616c509290e655869125a9422a96d88aa66066"
+    },
+    {
+      "bytes": 1320,
+      "path": "modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigModule.kt",
+      "sha256": "e99ac7de699838cd0a4822a016844e4b8da11b18564ebcb7337755daa7770104"
+    },
+    {
+      "bytes": 1203,
+      "path": "modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigPackage.kt",
+      "sha256": "8380ca4006c3d6da5dae4f0b499f7a2a48d267b02ee192d04307c32687a90c82"
+    },
+    {
+      "bytes": 3123,
+      "path": "modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigState.kt",
+      "sha256": "9277ceaa3bcb0a1063f91b548c23b71404003485abca0329e89caf0544333441"
+    },
+    {
+      "bytes": 97,
+      "path": "modules/native-config/expo-module.config.json",
+      "sha256": "85c230d2a3995c74f3cfe35455faeb107eeee0f201eaf422c5884687bedcc8df"
+    },
+    {
+      "bytes": 924,
+      "path": "modules/native-config/index.ts",
+      "sha256": "c08a03d6eb9f2a159a7282cf7367ef27074b007c4d9b6b5dd2f73bd139e664ec"
+    },
+    {
+      "bytes": 87,
+      "path": "modules/native-config/package.json",
+      "sha256": "55ce54f17337c3a57e10de3d6d81b00a0b3261467e6a7a3420ad8fc20a08f8da"
+    },
+    {
+      "bytes": 1349,
+      "path": "modules/photo-temp/android/build.gradle",
+      "sha256": "2b9a0f1891bdd23bc6a039210de45fb426a120cad6dc297a1a4e3b4a139f0a27"
+    },
+    {
+      "bytes": 249,
+      "path": "modules/photo-temp/android/consumer-rules.pro",
+      "sha256": "f5518c126c2d1a55803d7099a84783be61b20b4a43fac96f8faf6c1ab984a78a"
+    },
+    {
+      "bytes": 72,
+      "path": "modules/photo-temp/android/src/main/AndroidManifest.xml",
+      "sha256": "343d5be1ac17cdd45d1a2f2ddc616c509290e655869125a9422a96d88aa66066"
+    },
+    {
+      "bytes": 2040,
+      "path": "modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoDirectory.kt",
+      "sha256": "a47978c35d717d1fd230726461e59f1ef612b6efa3a3b89950e6e674bb5fb9b8"
+    },
+    {
+      "bytes": 1123,
+      "path": "modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoPickerContract.kt",
+      "sha256": "929a48e5e4a667d99234556570d8feaeba837e4c57f0da880fe386bcde4c752c"
+    },
+    {
+      "bytes": 4834,
+      "path": "modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoPickerRequests.kt",
+      "sha256": "6cdc5f505552772566c7ebbe8a5a841b0ea42fb570c4369a87cd26e8ea256e46"
+    },
+    {
+      "bytes": 4123,
+      "path": "modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoPickerSession.kt",
+      "sha256": "c2a980934cf02cf889e56ca858bc58e2d954e5f459f7ce97cafd6f0d81179a1f"
+    },
+    {
+      "bytes": 4067,
+      "path": "modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempModels.kt",
+      "sha256": "25e537636ab0547850864ee9a5aec8ff5298ca93577f298186c461494f02dcc3"
+    },
+    {
+      "bytes": 8933,
+      "path": "modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempModule.kt",
+      "sha256": "06c5c24067ce481eaf29b4958d02fb2706fa5fd88aa55fdf6b8f6c8fa2eab75b"
+    },
+    {
+      "bytes": 34599,
+      "path": "modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempStore.kt",
+      "sha256": "91cd31a883dcc43fcc342866dd2e720bda3e0afb8476c52011d9b43aee70d949"
+    },
+    {
+      "bytes": 91,
+      "path": "modules/photo-temp/expo-module.config.json",
+      "sha256": "6d4e2c1e63efac09cc34e4ad64555322f0f5485fe178f27b39b06dca1ad070f1"
+    },
+    {
+      "bytes": 2392,
+      "path": "modules/photo-temp/index.ts",
+      "sha256": "8dc5db75d4c2303ad79529d63fe2f1f4a04aea6b99aa44c986a54789696f4df5"
+    },
+    {
+      "bytes": 84,
+      "path": "modules/photo-temp/package.json",
+      "sha256": "b08de0d7a7677fac972612d9a5c4ffc5131abfb42aeb287ab8904fcef9f48206"
+    },
+    {
+      "bytes": 708757,
+      "path": "package-lock.json",
+      "sha256": "8d5ed798b8bc09b2b82940de59be963f283ebfcff470e763df0dd0f9c4c2cdf2"
+    },
+    {
+      "bytes": 2949,
+      "path": "package.json",
+      "sha256": "875fb1a66bcb8730de2f080fcfc80f78667ef695a1b649be9331a2bb227ae24c"
+    },
+    {
+      "bytes": 4329,
+      "path": "plugins/androidBuildProfile.cjs",
+      "sha256": "46877800be0332724a31174c43c51c891483279eabf5a84d9095976f6da0ff53"
+    },
+    {
+      "bytes": 881,
+      "path": "plugins/withAndroidBuildMetadata.cjs",
+      "sha256": "f5d086c1813c9cf8996fc8de7e788bbd0ea6340e22fdc72b89191b5727920ded"
+    },
+    {
+      "bytes": 1110,
+      "path": "plugins/withAndroidBuildSize.cjs",
+      "sha256": "14ccb852caa3cc01f9306364cabe1becd451a767eb65232fbbdd50049c81c851"
+    },
+    {
+      "bytes": 1567,
+      "path": "plugins/withAndroidDataExtractionRules.cjs",
+      "sha256": "175c2d72e48ec4aafdea6f4206efa808fe36f8773d8c686b6a8f789f042f1cd3"
+    },
+    {
+      "bytes": 1548,
+      "path": "plugins/withAndroidReleaseSecurity.cjs",
+      "sha256": "d29d3712596780d9fb946d52e3701304c00865f1c1e2e8734a7b2d39cb9448aa"
+    },
+    {
+      "bytes": 1225,
+      "path": "plugins/withAndroidStartupTheme.cjs",
+      "sha256": "0ddb1d64d5ad7aeb94a07fe319509bb08fe85747d128354a2f652bcdfdf7d12c"
+    },
+    {
+      "bytes": 1403,
+      "path": "src/app/StartupFallback.tsx",
+      "sha256": "518b4304bfe966fed591b88e6d0b52d9f2eb746dabc7514368ec7bcb52a26a79"
+    },
+    {
+      "bytes": 13818,
+      "path": "src/app/accounts/AccountBoundary.tsx",
+      "sha256": "085d098c146921847b2f3cba4de52e3e8ca7db1cb5e230478d92a7e93d94df2a"
+    },
+    {
+      "bytes": 1659,
+      "path": "src/app/appTypes.ts",
+      "sha256": "fe08a4651c9a12e2d3fb3383d29510ac0f39d556298280d1971ba58d6c756c9d"
+    },
+    {
+      "bytes": 2845,
+      "path": "src/app/localRecovery.ts",
+      "sha256": "722cc47b25a6c623643dd38669625069f1a5287ce84d1a13ec8f0e4becbe5c37"
+    },
+    {
+      "bytes": 3949,
+      "path": "src/app/navigation/stack.ts",
+      "sha256": "200f38c0066dd7dd407274c2b88cf394aa83b73d13f5c97dd1cec18edf962516"
+    },
+    {
+      "bytes": 1725,
+      "path": "src/app/overlays/AlbumBackfill.tsx",
+      "sha256": "bc6f27821ceffbfc4962dae0d481be584d59af3f80b9b1350fe27e8f4abdbe25"
+    },
+    {
+      "bytes": 2138,
+      "path": "src/app/overlays/CameraOverlay.tsx",
+      "sha256": "023c8aca91d6b29a59845da4c46793ddaeb8c3145ce1691e490485d3852cb52a"
+    },
+    {
+      "bytes": 1010,
+      "path": "src/app/overlays/HomeCalendar.tsx",
+      "sha256": "412f9cc7fbcb5e573e807fed128503193c484e3d0def6aa0431e0eb9c67a57b5"
+    },
+    {
+      "bytes": 1671,
+      "path": "src/app/overlays/RootTabs.tsx",
+      "sha256": "f1dacdac34b09baef0f681ce5bf643258edc3996c088bffbdfade000b8bf1186"
+    },
+    {
+      "bytes": 829,
+      "path": "src/app/queueTriggers.ts",
+      "sha256": "cafeea8ccdf85197339151fafbd417fa5389559e1b0486d7d87df4797aebd738"
+    },
+    {
+      "bytes": 732,
+      "path": "src/app/routes.ts",
+      "sha256": "3a7a1df5d9a2a21207828aa935b68bb055205574ff1b135362513cd6ded61344"
+    },
+    {
+      "bytes": 13596,
+      "path": "src/app/screens/AppRouter.tsx",
+      "sha256": "c2b680814748bbe9cd76c53631f834e3e25030e1e805212d0d6fba0ec357983b"
+    },
+    {
+      "bytes": 18716,
+      "path": "src/app/screens/MealRoute.tsx",
+      "sha256": "c5213387df58bf704160bf9630f393ae6ef5f62abb37a3cf56c5400c7dd2a6f6"
+    },
+    {
+      "bytes": 837,
+      "path": "src/app/startup.ts",
+      "sha256": "28ef3e8115ff785d19dc326c8bc836e1b7b9fc997355e8a2f8ba2fd37552b00b"
+    },
+    {
+      "bytes": 3617,
+      "path": "src/app/useAppBoot.ts",
+      "sha256": "fb0bda016d5572198c2d4da58ceed4df96785d9cfa7d238eef272b99cb8b5f99"
+    },
+    {
+      "bytes": 8306,
+      "path": "src/app/useAppLifecycle.ts",
+      "sha256": "a9736b70f551c35f7ee18bd8bbeecadf2a01b9b089acdc93885a839c2326e1d9"
+    },
+    {
+      "bytes": 7212,
+      "path": "src/app/useJobQueue.ts",
+      "sha256": "95609448bb6a5e2a26a5e72752e4805f9d5d43c9f815430dc68bc9e543f09308"
+    },
+    {
+      "bytes": 9560,
+      "path": "src/app/useLocalSnapshot.ts",
+      "sha256": "edc6a815c2a1a14a6c4038acf5560809ceaa61943707e5926d239cb7dd4bb546"
+    },
+    {
+      "bytes": 2551,
+      "path": "src/app/useMealDetail.ts",
+      "sha256": "b89ae45b2852c7184e0b62697e2db376e043c7c0a120657d7862e1d4d3977314"
+    },
+    {
+      "bytes": 938,
+      "path": "src/app/useNavigation.ts",
+      "sha256": "a7b4435f1583591d953fa0832e38bcde0e940a2d6b887a71a7649f2b1a8889be"
+    },
+    {
+      "bytes": 17924,
+      "path": "src/app/usePhotoCapture.ts",
+      "sha256": "588eba071070cf838e77ffa04659aa5c4093817ae25cbd2a692ee56d74c43480"
+    },
+    {
+      "bytes": 938,
+      "path": "src/application/accounts/agreements.ts",
+      "sha256": "f01ebdf06f236c28882d305531ba689d25e0eb10c14336832f2c73dfb3c72f75"
+    },
+    {
+      "bytes": 8017,
+      "path": "src/application/accounts/api.ts",
+      "sha256": "94744bf6fb9572a1d719625cce7116bb8aa6a31cd2c72ea0d2ea58f52d196afd"
+    },
+    {
+      "bytes": 616,
+      "path": "src/application/accounts/context.tsx",
+      "sha256": "3b89b9c3be09d233afc29822d2644e6b2430bc12fcecd75d4efd766023e1b91d"
+    },
+    {
+      "bytes": 5110,
+      "path": "src/application/accounts/datasets.ts",
+      "sha256": "c76e7a790f5dcb8523511093a2106fe403710671fc573e8e76bfd4a7b4ee1239"
+    },
+    {
+      "bytes": 5977,
+      "path": "src/application/accounts/mock.ts",
+      "sha256": "2cd04dfb16dc7e3b9f6c9b9924d3250d67d38562aae19cb0239ac3e8f706fe98"
+    },
+    {
+      "bytes": 207,
+      "path": "src/application/accounts/productionMock.ts",
+      "sha256": "323a0f525a325bb66635d052594110d48e1e1b121bfae5730659fbbba4ea6f0d"
+    },
+    {
+      "bytes": 369,
+      "path": "src/application/accounts/runtime.ts",
+      "sha256": "6d6e965617a559ffddd1ac32072b315513db3c165289ac9ab0d34e7f7ffa1253"
+    },
+    {
+      "bytes": 17330,
+      "path": "src/application/accounts/session.ts",
+      "sha256": "f34a7ef1e8f9ec621b6890ca164b414634a594fe41a112354b825b1af6cae089"
+    },
+    {
+      "bytes": 5932,
+      "path": "src/application/accounts/visionGateway.ts",
+      "sha256": "dd8d712f89cfdd62e9d144e6dc707cec4d2194b458d84e8253219e794eeeb98a"
+    },
+    {
+      "bytes": 899,
+      "path": "src/application/appLifecycleQueries.ts",
+      "sha256": "9267dad751ec006899e1abfa2f207fd1d9bb6522f22fedf10436c2c09b6b9a6a"
+    },
+    {
+      "bytes": 4511,
+      "path": "src/application/appendMealPhoto.ts",
+      "sha256": "538014ad3481a8ab1ff138d7d915f327e9112f99121b822044d155561eac8b4f"
+    },
+    {
+      "bytes": 2193,
+      "path": "src/application/clearCache.ts",
+      "sha256": "258b3ca10e7276be7420d2aa94520a4d8009abf13cb686ca5710e9504fdf3eec"
+    },
+    {
+      "bytes": 11479,
+      "path": "src/application/clearData.ts",
+      "sha256": "ad5a60885dc39fa4dd33e29149e672cc459d2cc0f60b2f5a102db1fbd21bac5f"
+    },
+    {
+      "bytes": 57421,
+      "path": "src/application/cloudSync.ts",
+      "sha256": "4cb93ae455fcb2530d628121fcb3e79b937139d3b0d336d94f936f9961bc0987"
+    },
+    {
+      "bytes": 8496,
+      "path": "src/application/cloudSyncDiagnostics.ts",
+      "sha256": "7df12877664dd63af713d8f9faa640402acec114b4f62dca2b5f0306a5683c84"
+    },
+    {
+      "bytes": 1651,
+      "path": "src/application/deps.ts",
+      "sha256": "adb3f936ee62334a3792adecdf5502977faebde835de9956edf041a47cbe9173"
+    },
+    {
+      "bytes": 2807,
+      "path": "src/application/gatewayPolling.ts",
+      "sha256": "929cb0e542584e3f1e909ec032d027d55f66606ea15663d89326fa9836c796b7"
+    },
+    {
+      "bytes": 2388,
+      "path": "src/application/healthPlanning.ts",
+      "sha256": "341d6baadbee072a07ac89027d472dd040be5061c890730d1865185c7a645b1f"
+    },
+    {
+      "bytes": 4962,
+      "path": "src/application/homeSnapshot.ts",
+      "sha256": "c002b950d85db2bba60a491a66946ff357452803364a5618e3ec572cc66a0cc3"
+    },
+    {
+      "bytes": 28859,
+      "path": "src/application/jobRunner.ts",
+      "sha256": "8b3539ca4a5c875e22e77642a8a857863bbf7c4d7f51e4d1382156e4d43c333c"
+    },
+    {
+      "bytes": 7332,
+      "path": "src/application/keyAndMaintenance.ts",
+      "sha256": "20a06550564aaff91435ca0f6a125b69adc45c5f5ecb0e57e03dd57aae666663"
+    },
+    {
+      "bytes": 1009,
+      "path": "src/application/mealAppend.ts",
+      "sha256": "47a660d79d26c68335fc71c81084fe66931e77b3268887d32a6e4991b35755ff"
+    },
+    {
+      "bytes": 4127,
+      "path": "src/application/mealDetail.ts",
+      "sha256": "a57e3bd3c02b79f9d64a8a637cbb1edb045c8572f9bd86e5875ec17ebe8ab7b8"
+    },
+    {
+      "bytes": 2646,
+      "path": "src/application/mealEditing.ts",
+      "sha256": "dcb3fa8abb5d1872d1090b3e3db93ed3a7c08b5415bb4479c987f38009a864da"
+    },
+    {
+      "bytes": 24395,
+      "path": "src/application/mealPhotoCloud.ts",
+      "sha256": "75905ee9f01dd6b6ba08b542454d3594bf7e5e54cc81516eff3febddc017a6f1"
+    },
+    {
+      "bytes": 4832,
+      "path": "src/application/queuedUpload.ts",
+      "sha256": "23580aa11f6e58ae0ac09e4690d73f68f499fba97eb59d504898923a6004c42e"
+    },
+    {
+      "bytes": 13102,
+      "path": "src/application/recipeAssistant.ts",
+      "sha256": "52f041a2b3a86623c1e53687ab2d50eeb930a2a60eb72b5cbe87a1797ae90652"
+    },
+    {
+      "bytes": 444,
+      "path": "src/application/recognitionConsentIntent.ts",
+      "sha256": "0bf951c851f656c30d55cb6a5e04028acc6196bb69cc0f7cc445f8d8eeb1cb2f"
+    },
+    {
+      "bytes": 1526,
+      "path": "src/application/recognitionPolling.ts",
+      "sha256": "2d02bd57eab00a4176db6217caa64767585b99102f494de14b11a6685bfbefa5"
+    },
+    {
+      "bytes": 1410,
+      "path": "src/application/recognitionResult.ts",
+      "sha256": "4829092f778a023bb7348c7c71669ff6019dc01cb8107def8a69eb25844208e5"
+    },
+    {
+      "bytes": 2653,
+      "path": "src/application/recognitionTiming.ts",
+      "sha256": "a1d1f56f408d5ffd990be6f87cba581d1f8fb985443645fbbe2e3fd083882d76"
+    },
+    {
+      "bytes": 1050,
+      "path": "src/application/recordsData.ts",
+      "sha256": "dbd94f529182817a4a88105bf782f0d3ba979ffc6a9e98524fc5edf9c08402a5"
+    },
+    {
+      "bytes": 3205,
+      "path": "src/application/recoveryCoordinator.ts",
+      "sha256": "4a979eac0a8abab5d0a9141a75d25cc42a1e4c961fce7bf42305f7f29da0ba4e"
+    },
+    {
+      "bytes": 960,
+      "path": "src/application/replaceMealPhoto.ts",
+      "sha256": "43e04fc1b8a1b331b58d6e10d7eb390064e480c77453613d1044bc61bd895005"
+    },
+    {
+      "bytes": 7107,
+      "path": "src/application/retakeRecovery.ts",
+      "sha256": "aff9ffc02c2684073fabdc9cfb2b892c30cfa89ce78e43a6a848e5d031a33284"
+    },
+    {
+      "bytes": 1592,
+      "path": "src/application/startupQueries.ts",
+      "sha256": "034bcd3d4b4f648ced8725eb5cc45a00f439f85ad8066d9babf7513b2a6d850c"
+    },
+    {
+      "bytes": 4628,
+      "path": "src/application/submitPhoto.ts",
+      "sha256": "0e48d09e9fc28daf1ef35cce3e3109c20b3daa4ad1059f4f6950249bc24d2619"
+    },
+    {
+      "bytes": 4144,
+      "path": "src/bootstrap/composition.ts",
+      "sha256": "bc621f90d91195fd56eb7c228cc17f69acfdeacb11326ae9c8730c2c7469b271"
+    },
+    {
+      "bytes": 1144,
+      "path": "src/config/accountFlags.ts",
+      "sha256": "4a7722626a936a39504c01d9c593c145eb60afb7ac6a8a4a2f823e4c4cd5d462"
+    },
+    {
+      "bytes": 300,
+      "path": "src/config/appMetadata.ts",
+      "sha256": "2c330af58cc7c8bee043f8a0bc297b8c3e7fa3be4bea93cf3586482514dac068"
+    },
+    {
+      "bytes": 1592,
+      "path": "src/config/featureFlags.ts",
+      "sha256": "35e14c1ab60e1765774d0ecfe27b70f34ff22b55f438f3baf9ef19e75e0837a0"
+    },
+    {
+      "bytes": 196,
+      "path": "src/config/nativeTestBuild.ts",
+      "sha256": "08ebfc9b5ca5c36870fbc9d66681c494aead415135ea5d07aca5449372b0acda"
+    },
+    {
+      "bytes": 332,
+      "path": "src/config/remoteRecipeAssets.ts",
+      "sha256": "9a843fc6f63d1b3fd10a09eac1611bcad2e0f9911179d8c8e13bb52a940777f5"
+    },
+    {
+      "bytes": 3378,
+      "path": "src/domain/dashboard/dashboard.ts",
+      "sha256": "7e351c80fc54068b2b55c39f561f67d82a91e1c4e74f69e7e0ed9b8da9e20710"
+    },
+    {
+      "bytes": 1217,
+      "path": "src/domain/health/bmi.ts",
+      "sha256": "ecf740685be045d812cef18b82de8ede1cebf520d8e5ae09d4925b63e8ac68b9"
+    },
+    {
+      "bytes": 270,
+      "path": "src/domain/health/bodyMeasurement.ts",
+      "sha256": "7b11d1a7e3530519a08857860ecbb7c60268c8442c07e57d9ce615f41eb8616c"
+    },
+    {
+      "bytes": 10010,
+      "path": "src/domain/health/nutritionPlan.ts",
+      "sha256": "6f8a6d2b5c8d1f9f2d34c706f4ab19640185f0dd75dc02eadcf5f4998598f397"
+    },
+    {
+      "bytes": 3090,
+      "path": "src/domain/health/profileDetails.ts",
+      "sha256": "833505b6a7352144dcf5ed5865e44325fe0b4305bf94cf50c386707f3af96e33"
+    },
+    {
+      "bytes": 3807,
+      "path": "src/domain/jobs/jobPolicy.ts",
+      "sha256": "8a3eca293a08c0dfd9918aa1fbe6aad795d2e7b8b753a761a244c60530d89ead"
+    },
+    {
+      "bytes": 129,
+      "path": "src/domain/meals/appendOperation.ts",
+      "sha256": "b6d921a52e9ab12a88005fec8e6c796384f4bab52b1da82a13fc64ce054351ac"
+    },
+    {
+      "bytes": 1564,
+      "path": "src/domain/meals/foodAttribution.ts",
+      "sha256": "673a4b08a7bcf804b3d751260ffbc243746ca0b843cf4ac2ecec6a0052916505"
+    },
+    {
+      "bytes": 3921,
+      "path": "src/domain/meals/intakeCarryover.ts",
+      "sha256": "60b7d4f673a2a6e3b9dc2ae2feaa2982020127f4108d0dc6e369ca9da4af4f11"
+    },
+    {
+      "bytes": 218,
+      "path": "src/domain/meals/intakePortion.ts",
+      "sha256": "2abc0ca0960083292d7532fdee0636d57636e307e4fa90567b88de2c95181873"
+    },
+    {
+      "bytes": 3118,
+      "path": "src/domain/meals/manualNutrition.ts",
+      "sha256": "dee437b90e6a643eb7419309125190a9cbcb4548c89b63265beab296b86bf5e1"
+    },
+    {
+      "bytes": 397,
+      "path": "src/domain/meals/mealEditError.ts",
+      "sha256": "72e0dc6dc2241b51447c6831c98141cab52acae4b8831f30e5878d3fe0cb4fc9"
+    },
+    {
+      "bytes": 873,
+      "path": "src/domain/meals/period.ts",
+      "sha256": "386557924c97b48bb7bbb55c03c80af63f139f833a99b39c9725034265f9cc81"
+    },
+    {
+      "bytes": 164,
+      "path": "src/domain/meals/replaceOperation.ts",
+      "sha256": "b8dbc0c5ff70d2b9d7d519bd6a79fbb21f295bd1fef16ee873e0baf1a74389e0"
+    },
+    {
+      "bytes": 210,
+      "path": "src/domain/photos/photoPaths.ts",
+      "sha256": "e4129bcbf8a99db7639c3efdd7a476633b87f71f1b399e36d47b579f33f656d7"
+    },
+    {
+      "bytes": 3277,
+      "path": "src/domain/recipes/catalog.ts",
+      "sha256": "c3ddf5c8703dc8997cedd016831a31d68c3b0695ea32a4f077156372d698c3ed"
+    },
+    {
+      "bytes": 8963,
+      "path": "src/domain/recipes/clean.ts",
+      "sha256": "f6919ab8fcc3c69011fda4ad0b5490aab4443a122d420ac5ea532556d861aa1a"
+    },
+    {
+      "bytes": 19766,
+      "path": "src/domain/recipes/overrides.ts",
+      "sha256": "2d9964ba8cd6d51e7cae5681e021434b759207e324813777756ffae9553f6b19"
+    },
+    {
+      "bytes": 598299,
+      "path": "src/domain/recipes/recipeData.generated.ts",
+      "sha256": "c261775131e579a27648daa2de50f4d84b76099dbdd0b053c0af089608b4a305"
+    },
+    {
+      "bytes": 4706,
+      "path": "src/domain/recipes/recommendation.ts",
+      "sha256": "157c8c2510c937a6ef70ad0e3f28ce07c4a30eaf4b4a1f62be5225c70c0d22ac"
+    },
+    {
+      "bytes": 17930,
+      "path": "src/domain/recipes/structure.ts",
+      "sha256": "0cae44e7e5615405d681b94757c85e9df671a5ae160a67b8426ced213d67bbf5"
+    },
+    {
+      "bytes": 3702,
+      "path": "src/domain/recipes/tutorial.ts",
+      "sha256": "a6744787da2609d2d961498abeb2c8e9e39d5ce45c1b82f2b31eaf71c54cb66c"
+    },
+    {
+      "bytes": 5637,
+      "path": "src/domain/recognition/beverageEvidence.ts",
+      "sha256": "4ddf10b7109fcf91e7cd458074db66027b6c2666452319a4a9b9179e35699b05"
+    },
+    {
+      "bytes": 3172,
+      "path": "src/domain/recognition/excludedEvidence.ts",
+      "sha256": "9a37741916c4d121445abb7bb8a5ddf1880b6b256bff94aff707821e15192cef"
+    },
+    {
+      "bytes": 15852,
+      "path": "src/domain/recognition/foodRecognition.ts",
+      "sha256": "fa4340d9123d185b912a469294ecf0d830a67e5b5ad81432237961a191dea344"
+    },
+    {
+      "bytes": 478,
+      "path": "src/domain/recognition/macroEnergy.ts",
+      "sha256": "5087bde45d8216b8b8a1450b1cdc517586a940f312657244604a35cbd369f276"
+    },
+    {
+      "bytes": 890,
+      "path": "src/domain/recognition/nutritionReferences.ts",
+      "sha256": "3ff9f39663f65c0b77e56af704efc7bd87afdefbfdba30f0892d0827371ee844"
+    },
+    {
+      "bytes": 653,
+      "path": "src/domain/recognition/portionEvidence.ts",
+      "sha256": "9a752dd8e2d698d40ab011e4ab098c36a2bed9ed12c3ce5793050931eee2880b"
+    },
+    {
+      "bytes": 11530,
+      "path": "src/domain/recognition/portionValidation.ts",
+      "sha256": "bf0235704c87786c6e698df21b42f306fb48d247172a8228b8ff9253580a8755"
+    },
+    {
+      "bytes": 3545,
+      "path": "src/domain/time/display.ts",
+      "sha256": "cb1ad49031f72900bee1d8725c710841f6d694963afb4a09aaf5365d1da6fcf3"
+    },
+    {
+      "bytes": 2493,
+      "path": "src/domain/time/mealDateEdit.ts",
+      "sha256": "b043c7b72f19c9cb5f397d84295fb0f11dd2acb4ec7911242e2811161efc9752"
+    },
+    {
+      "bytes": 977,
+      "path": "src/domain/time/statisticsDate.ts",
+      "sha256": "2886108c447560e3b0f5183572b3d5bd9572a8eb2d66540039af011d72e08273"
+    },
+    {
+      "bytes": 19938,
+      "path": "src/features/accounts/AccountScreen.tsx",
+      "sha256": "8a4ae31a1ffea143ce44c4996f411c03afdb554b4bedc63d5922bb225078f63e"
+    },
+    {
+      "bytes": 970,
+      "path": "src/features/accounts/AuthSwitchLink.tsx",
+      "sha256": "738f014cafc38e3f6412e72583225bfa64638b37cfd5bc84a2a134c99ebd8ace"
+    },
+    {
+      "bytes": 3294,
+      "path": "src/features/accounts/BrandHalo.tsx",
+      "sha256": "6a52c83bd837988a22a9d43615be99d508dbb10f6e52cfe918f16904654491d9"
+    },
+    {
+      "bytes": 1375,
+      "path": "src/features/accounts/CloudSyncConsentDialog.tsx",
+      "sha256": "840eaa91fce611d611f3a3b013bf5c8cfc9c7cbbccc8f273683f04a1a415d7bd"
+    },
+    {
+      "bytes": 1579,
+      "path": "src/features/accounts/authValidation.ts",
+      "sha256": "2e53e4267c50fa48381422d6d9fc377281b8f69a1238e933acebfa000f8dc586"
+    },
+    {
+      "bytes": 604,
+      "path": "src/features/ai/insightPresentation.ts",
+      "sha256": "1ea45cfa05ae95666ff6ed5613e6cd6181601ba86098a20c5abee621d642bef2"
+    },
+    {
+      "bytes": 27183,
+      "path": "src/features/dashboard/MoonlightHome.tsx",
+      "sha256": "e044c0012d230d713f696b175d30ca755ea5c7f55a473ba7d6e63305a041739d"
+    },
+    {
+      "bytes": 316,
+      "path": "src/features/dashboard/dashboardState.ts",
+      "sha256": "5372496684783b24f837c0885df64649a5b40f28a896abc1eff8a351fb8372e8"
+    },
+    {
+      "bytes": 227,
+      "path": "src/features/dashboard/homeDate.ts",
+      "sha256": "21e6fbede0f95636c989b677f6a7a4008ad9cb2fb2da179e1d1458491d0cfa82"
+    },
+    {
+      "bytes": 13958,
+      "path": "src/features/health/BodyRuler.tsx",
+      "sha256": "c266a99b97f62fb8f8fcc9b0822faa65cdbfe43207a1b16fbee184f0a27d97bb"
+    },
+    {
+      "bytes": 16154,
+      "path": "src/features/health/HealthProfileScreen.tsx",
+      "sha256": "4453cdf35f8db17c7c67a83bd6a367b41ab769812aa0427a1a7049e132874f28"
+    },
+    {
+      "bytes": 6033,
+      "path": "src/features/health/OnboardingUI.tsx",
+      "sha256": "862f918e77e3d21368ff6a48662151bd6671fbe497715d305e428f5bab4efd59"
+    },
+    {
+      "bytes": 9970,
+      "path": "src/features/health/ProfileSummary.tsx",
+      "sha256": "103f387369c4980a05414e9af9a3423e2d0d74ecd795c5cbff4c908e2440286e"
+    },
+    {
+      "bytes": 7795,
+      "path": "src/features/health/ProfileWizardStep.tsx",
+      "sha256": "f0ea8a9bfae1e46e18c35f494b9c745d746ec7dae94491f126bd5d2c6a3dd94e"
+    },
+    {
+      "bytes": 2463,
+      "path": "src/features/health/TargetConfirmationActions.tsx",
+      "sha256": "a3fbb570c617cd9dc28c0250121d355f8ae7d879ab17128beaa36de6404979c7"
+    },
+    {
+      "bytes": 398,
+      "path": "src/features/health/profileNavigation.ts",
+      "sha256": "25687443af96057362598fa434fd6de707600980e021c6dd9d784bc56704d68a"
+    },
+    {
+      "bytes": 1710,
+      "path": "src/features/health/rulerMath.ts",
+      "sha256": "44ee5f8e11e05948676077d6053aab5806ce966394d8850bc12dd6e9d7c708f2"
+    },
+    {
+      "bytes": 5833,
+      "path": "src/features/internal/InternalDiagnosticsScreen.tsx",
+      "sha256": "05b5bed2ccc156b7dba57ea3254e4c8173939125a2c71b807dfe01da98327776"
+    },
+    {
+      "bytes": 347,
+      "path": "src/features/internalDisabled.tsx",
+      "sha256": "50aa82417dfc86942884d6eb8ea0988f35a7a2a4eccad980a95720a2217481d5"
+    },
+    {
+      "bytes": 4205,
+      "path": "src/features/me/SettingsDetails.tsx",
+      "sha256": "3ead68eb34ca95304e7aa7b1fee1bf0c8cea8da4ae1ffb594487da854dd58f8c"
+    },
+    {
+      "bytes": 6103,
+      "path": "src/features/me/SettingsList.tsx",
+      "sha256": "6f9ae27b2d2cddc60a4bf8a11d7f0723dc412cff1621646e449e9ddadf23b2ec"
+    },
+    {
+      "bytes": 3094,
+      "path": "src/features/me/SettingsScreen.tsx",
+      "sha256": "f209cf55a586300750c153839a43610fafd9ba97e51af76925afcbf3c69a02d8"
+    },
+    {
+      "bytes": 14307,
+      "path": "src/features/me/StaticScreens.tsx",
+      "sha256": "097a4f22c319dc9aef550107035e5ba67f87c5b70bae062e378cf55a84ec0c3d"
+    },
+    {
+      "bytes": 9797,
+      "path": "src/features/me/SyncSettingsScreen.tsx",
+      "sha256": "deeb15537ee19f95834e68ad91ab926e1194a74e89cc98115f72aeda0f79dc5f"
+    },
+    {
+      "bytes": 4899,
+      "path": "src/features/meals/CorrectionSheet.tsx",
+      "sha256": "d783104df8b740f6115512eabdcbe94bb77b888e1bcd291c866f6da8b89d062b"
+    },
+    {
+      "bytes": 18988,
+      "path": "src/features/meals/MealCameraScreen.tsx",
+      "sha256": "fe2db43bd4eab8ea5bd4720a56ce7e1a3aa9f9f41089e4ce2c0b4179824307d8"
+    },
+    {
+      "bytes": 8476,
+      "path": "src/features/meals/MealFoodCard.tsx",
+      "sha256": "50729a1420c9578c65b5c25712f97b1a8bfba43225fe5760b17f2dcc253f5605"
+    },
+    {
+      "bytes": 55677,
+      "path": "src/features/meals/MealResultScreen.tsx",
+      "sha256": "3d52c9211e92bd8b910e14db1c6b77b0c5265ad290e0ddd1210ca595c537102c"
+    },
+    {
+      "bytes": 3140,
+      "path": "src/features/meals/MealTypeChips.tsx",
+      "sha256": "e439a40d05dde37dfd23bbaf9ae90024518403d00cec2dcaa0aea13d479f117d"
+    },
+    {
+      "bytes": 2052,
+      "path": "src/features/meals/RecognitionProgressScreen.tsx",
+      "sha256": "5c35bc3ebe3b9768a1edd6553fe1679c25e4c645cd2731ad6f60b2f0f44202e4"
+    },
+    {
+      "bytes": 22870,
+      "path": "src/features/meals/RecognitionResultContent.tsx",
+      "sha256": "7a29b8cafd128768fe7de19edbc48932674ccc78c0a602cb1fd9c6d1b0c0c297"
+    },
+    {
+      "bytes": 1150,
+      "path": "src/features/meals/albumThumbnail.ts",
+      "sha256": "ad475299d5e0d195651d40a2efcf2b0f452b038f1b6ac4dcc616cf74f1a23e96"
+    },
+    {
+      "bytes": 314,
+      "path": "src/features/meals/cameraLayout.ts",
+      "sha256": "96ada8f72fd10c9d7bdcdd73051ccf6382589418e52580065c316c84f39ab98f"
+    },
+    {
+      "bytes": 288,
+      "path": "src/features/meals/cameraPolicy.ts",
+      "sha256": "7ff03edb7d232eb35e745946f4b751c35a403e8d40888ef5081ddbdd33a1222a"
+    },
+    {
+      "bytes": 6412,
+      "path": "src/features/meals/mealStatus.ts",
+      "sha256": "a0274bc04866f387850058f23e5143e82bd15ec0b8cb9f0c08dbba4f41749ad5"
+    },
+    {
+      "bytes": 787,
+      "path": "src/features/meals/photoSourceFlow.ts",
+      "sha256": "74e0377b9bc7bdbc1ad88e37ad5f21f4415dfdfe69d5fd3c90e6a6734eecbd6d"
+    },
+    {
+      "bytes": 3595,
+      "path": "src/features/meals/presentation.ts",
+      "sha256": "6ab27dd6901a7675b04dc0ffa675e3bcb086f74e955a9bbab6248d61e9dccf81"
+    },
+    {
+      "bytes": 2006,
+      "path": "src/features/meals/scrollTapGuard.ts",
+      "sha256": "2830d112526601f8ad119fbd943958269012e11652d0073dad704817386afb10"
+    },
+    {
+      "bytes": 5236,
+      "path": "src/features/nativeTest/NativeTestScreen.tsx",
+      "sha256": "36c18b540761369462b29daabc6e0c25a4e84e6de24d3c6d22ce83cccc4332cd"
+    },
+    {
+      "bytes": 267,
+      "path": "src/features/nativeTestDisabled.tsx",
+      "sha256": "ad0d48ad33f5ea7356ea07334d2d64cc46799b7346aa51bb5b37ecc191522390"
+    },
+    {
+      "bytes": 11432,
+      "path": "src/features/photoTemp/PhotoTempPrototypeScreen.tsx",
+      "sha256": "8942546cebd9aa88996f14ac50450ca2664d369f9b55374c007c48782a6a0ae4"
+    },
+    {
+      "bytes": 276,
+      "path": "src/features/photoTemp/photoTempDisabled.tsx",
+      "sha256": "3b44ed828fb63c644ac4e82f3ed4937086c529e6d6c7f2b2ab3aa27dc214bab1"
+    },
+    {
+      "bytes": 487,
+      "path": "src/features/photoTemp/photoTempGate.ts",
+      "sha256": "5fd0f66b9fc1fca1bba6fda7181429a28ede2052afbac518907a72f8dfabdc00"
+    },
+    {
+      "bytes": 20734,
+      "path": "src/features/recipes/RecipeAssistantDock.tsx",
+      "sha256": "31758e6dcf0b6d2a4926637f5f80faa36901a047cc18843199399741fa218fc4"
+    },
+    {
+      "bytes": 22951,
+      "path": "src/features/recipes/RecipeDetailScreen.tsx",
+      "sha256": "a4f4f311fd030d5b0d9e9e336aa072a4807518b56d50ea4f35395b24c2eb3f65"
+    },
+    {
+      "bytes": 3467,
+      "path": "src/features/recipes/RecipeStack.tsx",
+      "sha256": "588073bf3b0a7ce1b673cad9d6d44f287294573cd02a1b0c42a94dd62c52c64d"
+    },
+    {
+      "bytes": 29058,
+      "path": "src/features/recipes/RecipesScreen.tsx",
+      "sha256": "08ee3b7797b82fe74527e7a127e76e0263b9e190779152b5885af3c6172c6ee1"
+    },
+    {
+      "bytes": 1863,
+      "path": "src/features/recipes/assistantCopy.ts",
+      "sha256": "3c841c3156231a329170edcceafacb7fad5ec06e06a75e2f9d9b5506e1497947"
+    },
+    {
+      "bytes": 20712,
+      "path": "src/features/recipes/recipeCovers.generated.ts",
+      "sha256": "0161b8ed580cd27078e83ab0f829e0c5c3d6ad55b7f203f615e184816aaca213"
+    },
+    {
+      "bytes": 1189,
+      "path": "src/features/recipes/useRecipeResource.ts",
+      "sha256": "4be231d12a4a0cbae94030a50c3be3d9fbcc1b0aefefa0b13c90f8dd529ca976"
+    },
+    {
+      "bytes": 10502,
+      "path": "src/features/recipes/useRecipeSession.ts",
+      "sha256": "f7eb823ff32febf9d243d275c9d5f081b2c58753bb99e526291d4062f507a8b9"
+    },
+    {
+      "bytes": 10078,
+      "path": "src/features/records/DatePickerSheet.tsx",
+      "sha256": "9e9268a9bbeb0a699c9862133c058f7ef24aa15547fc26f24fd0afb1e9a875ef"
+    },
+    {
+      "bytes": 7334,
+      "path": "src/features/records/DietSummary.tsx",
+      "sha256": "23e9b8772c644e606d09c8c917869d6c82adc8f2aabe1912be075f091a36e78c"
+    },
+    {
+      "bytes": 18739,
+      "path": "src/features/records/RecordsScreen.tsx",
+      "sha256": "51903911169e4bc5bef620a9a47800ac818553e02df29d89dfb56cb036a47780"
+    },
+    {
+      "bytes": 3335,
+      "path": "src/features/records/albumBackfill.ts",
+      "sha256": "31102bc3f4e3bcc1846a0b6de7ec7ef797138f08c77f6439a7caa5b7397d730d"
+    },
+    {
+      "bytes": 4438,
+      "path": "src/features/records/dietPresentation.ts",
+      "sha256": "608b2dc92a67710c6b0f95ee5fcb4c3c37c581fa73c704835cde0f30c57cbe3d"
+    },
+    {
+      "bytes": 6122,
+      "path": "src/features/records/recordsDataController.ts",
+      "sha256": "e96829d3e4be3a9e011ac7038c6484602745656af0f534dc768fa42a305cf29c"
+    },
+    {
+      "bytes": 1639,
+      "path": "src/features/records/recordsModel.ts",
+      "sha256": "ad8326a4c39bd4727de986bdb665cfbe3857656af92d9fbee3a47e1f628f2355"
+    },
+    {
+      "bytes": 1339,
+      "path": "src/features/records/useRecordsData.ts",
+      "sha256": "38a4fb51be791e8e21b59ce01fbf91377f9945d80f3bb9ef5d83ebc1fd8f4313"
+    },
+    {
+      "bytes": 987,
+      "path": "src/infrastructure/accounts/archiveGuard.ts",
+      "sha256": "fe6fe2ad84ad0f8dfe11ac107c930ec01d67e6d1d68321f67dbecac245293f12"
+    },
+    {
+      "bytes": 9379,
+      "path": "src/infrastructure/accounts/nativeRuntime.ts",
+      "sha256": "411b1a623bdd0447e6c4656be5268e04b567a27e64e89adeb87da14758ad9d33"
+    },
+    {
+      "bytes": 312,
+      "path": "src/infrastructure/accounts/sqlitePaths.ts",
+      "sha256": "6b127a525c3a31c620a9837976ec16e08be6907e6cc5aeb9d95c7a830b89b3b6"
+    },
+    {
+      "bytes": 2157,
+      "path": "src/infrastructure/config/nativeConfig.ts",
+      "sha256": "0b0f280a8b956652aa5d645126e8076bb150b1a6f96ed2ad8117d70e4e26d1b5"
+    },
+    {
+      "bytes": 256,
+      "path": "src/infrastructure/deepseek/config.ts",
+      "sha256": "d7249b9efe1df2d54301bf843fc3a513f5c11ab9e17d1f93e31b2883f68b604a"
+    },
+    {
+      "bytes": 2910,
+      "path": "src/infrastructure/deepseek/foodRecognition.ts",
+      "sha256": "2e2dcd5c5b3a54aca7b3a9b871ae6dd06b5ce927a772eb6547f3716aebc2e8d4"
+    },
+    {
+      "bytes": 4550,
+      "path": "src/infrastructure/deepseek/portionExamples.ts",
+      "sha256": "a279a0247d2cdf7d7aa135b5b3feb59fe22f70dfe01fae76ea610422c13542ea"
+    },
+    {
+      "bytes": 2184,
+      "path": "src/infrastructure/logging/logger.ts",
+      "sha256": "3d2d2452f5e46725961aba4c501a8d33359ef70051e8160ccc2c37dc232e5dbd"
+    },
+    {
+      "bytes": 871,
+      "path": "src/infrastructure/logging/redact.ts",
+      "sha256": "b8a64a1009a8ce1db02da3b6fea0c6f344fa9d0b54ab23d36c7316b5e1601aca"
+    },
+    {
+      "bytes": 2457,
+      "path": "src/infrastructure/maintenanceLock.ts",
+      "sha256": "c3cd1242463885861a7ece1c3a3f9d07022f1ceb30958fb3bee3fea14659cb12"
+    },
+    {
+      "bytes": 10225,
+      "path": "src/infrastructure/persistence/appendPhotoRepository.ts",
+      "sha256": "73d6e422d841cb4cbbba8df706991b80b4fe5625634803d915fa89921269a44d"
+    },
+    {
+      "bytes": 642,
+      "path": "src/infrastructure/persistence/businessDataCleanup.ts",
+      "sha256": "265872a7185552777657339f57107d88988696ec78c9bc9e8a528514da8adeb8"
+    },
+    {
+      "bytes": 51949,
+      "path": "src/infrastructure/persistence/cloudSyncRepository.ts",
+      "sha256": "077eb36715a7db0bf458c0b0765f9d32a236b4dae9e0063f68ff0c6d0f6ebd4b"
+    },
+    {
+      "bytes": 1317,
+      "path": "src/infrastructure/persistence/cloudSyncSql.ts",
+      "sha256": "343d5ae902aea1e701d9ca75817bec33f62c93c1e2bdd8dcb9ba3e3e06356bc9"
+    },
+    {
+      "bytes": 8241,
+      "path": "src/infrastructure/persistence/dashboardRepository.ts",
+      "sha256": "155e718099e166a1de37ffef72de46e6944b2060530cc1340428de377ad77566"
+    },
+    {
+      "bytes": 1551,
+      "path": "src/infrastructure/persistence/expoSqlite.ts",
+      "sha256": "dbdb2bda3be6daa1aae84b55534e53cc46ebfa2125c5b10fabb3413aef2f699e"
+    },
+    {
+      "bytes": 862,
+      "path": "src/infrastructure/persistence/foodAttributionRepository.ts",
+      "sha256": "ef5000215694034d21d7ca94696bfbe80792a595e2a5ee1668d7387d01393356"
+    },
+    {
+      "bytes": 13566,
+      "path": "src/infrastructure/persistence/healthRepository.ts",
+      "sha256": "eb6eea33d29db7edc475a84c9e84d468865106ab575b52b754fe097979e79a3a"
+    },
+    {
+      "bytes": 379,
+      "path": "src/infrastructure/persistence/initialization.ts",
+      "sha256": "4e9e7c34b315ff2f13bb8ccf6be31c6319222f1e486ee3cea4b43d97870942a8"
+    },
+    {
+      "bytes": 2163,
+      "path": "src/infrastructure/persistence/jobFilters.ts",
+      "sha256": "19cb03b2471a45fc247ced386d586f6c4fe3dadd08753341b657731ec3bceb7f"
+    },
+    {
+      "bytes": 2392,
+      "path": "src/infrastructure/persistence/mealEvidenceRepository.ts",
+      "sha256": "e8b91c1e3596765598ff7809b1d105249a88218ee8b55f755bddbbf8ce26ec43"
+    },
+    {
+      "bytes": 7162,
+      "path": "src/infrastructure/persistence/mealPhotoRemovalRepository.ts",
+      "sha256": "ec432802e434f9e6163b6603ca60858a9005cf2dcf3a9504180e60bc3076e8ee"
+    },
+    {
+      "bytes": 63080,
+      "path": "src/infrastructure/persistence/mealRepository.ts",
+      "sha256": "3f15f6e55d925741f043b30c4deeb549fd92294c2fcf8cf616f8ef142b44b927"
+    },
+    {
+      "bytes": 2460,
+      "path": "src/infrastructure/persistence/mealStatusSync.ts",
+      "sha256": "b00c9133e2f0e3c208262d4ba2744c444cdada248d83aea0e3c6e51a454cec4c"
+    },
+    {
+      "bytes": 1592,
+      "path": "src/infrastructure/persistence/mealTaskPrivacy.ts",
+      "sha256": "6d0bc7df962460b739df75da6ca5c73128e3d176e188d09e67c6234c84f4ffba"
+    },
+    {
+      "bytes": 44629,
+      "path": "src/infrastructure/persistence/migrations.ts",
+      "sha256": "67e070ad11c68edcc1033fc24a044467d41b14286b7937c1b527cca8e23972c2"
+    },
+    {
+      "bytes": 2385,
+      "path": "src/infrastructure/persistence/recipeAiRepository.ts",
+      "sha256": "5697eeb6eb81df828e40bae477ad017c79d88f1eee2ab40c0a11b4e36f40f587"
+    },
+    {
+      "bytes": 2410,
+      "path": "src/infrastructure/persistence/recognitionFoodValues.ts",
+      "sha256": "ef227b02fb621c4512c7acdd72fdf31f9db2fc5ad658d385dc926b41a6a60164"
+    },
+    {
+      "bytes": 10224,
+      "path": "src/infrastructure/persistence/replacePhotoRepository.ts",
+      "sha256": "41493475bb5107d4c29b3d3777f90b0603d253a1f72df0cedbf8f57fd9381252"
+    },
+    {
+      "bytes": 5060,
+      "path": "src/infrastructure/persistence/retention.ts",
+      "sha256": "3c08dc430bbf72c1d26d2598e6de2bd6f311930d0de7285fa6aac30a701c4368"
+    },
+    {
+      "bytes": 10655,
+      "path": "src/infrastructure/persistence/sqlDatabase.ts",
+      "sha256": "1b3d875837f2652ff5bcd4332e8cf4a30516da72351ab060f40e35aaeb48903d"
+    },
+    {
+      "bytes": 5057,
+      "path": "src/infrastructure/persistence/sqlFragments.ts",
+      "sha256": "6cd585aee29d7e52440747ed7ac1a0dc03ba4d0463fd4a1d24aeecebb6dd043b"
+    },
+    {
+      "bytes": 1694,
+      "path": "src/infrastructure/photos/androidPhotoTemp.ts",
+      "sha256": "836b6137dd9f376e0ef764e0773d97cc8c37cdc06159702cb06b71eb11f00b1f"
+    },
+    {
+      "bytes": 7267,
+      "path": "src/infrastructure/photos/cameraPreview.ts",
+      "sha256": "f6faee1493b050c00a03bc68653b9450964ea8e96fe0da470d9c116868252407"
+    },
+    {
+      "bytes": 9762,
+      "path": "src/infrastructure/photos/expoFileOps.ts",
+      "sha256": "a64049cdd4b0ea1b6397a7c683cebe550519554bb4ae2cd8a8a05c0514fdd5ca"
+    },
+    {
+      "bytes": 1410,
+      "path": "src/infrastructure/photos/hex.ts",
+      "sha256": "b090097d637833d35364643f7cfd7ba63285e10864a95f9bbfc2e483fe6bbe58"
+    },
+    {
+      "bytes": 3461,
+      "path": "src/infrastructure/photos/imagePrep.ts",
+      "sha256": "03d025c8b5aea17e84acdf1e0a751a2d837cb1766274cf3f5a22e61e6d8c20fd"
+    },
+    {
+      "bytes": 7117,
+      "path": "src/infrastructure/photos/photoStore.ts",
+      "sha256": "b6170c5c42fe0a3df1d8fc583620ce2480fe915c591e3d7b207b26958172d94c"
+    },
+    {
+      "bytes": 1777,
+      "path": "src/infrastructure/photos/photoTree.ts",
+      "sha256": "7c98770267a1357b1d7bbb43ea5bfb62322c516590890288d572ae559c5cc384"
+    },
+    {
+      "bytes": 2999,
+      "path": "src/infrastructure/photos/preparedImageCache.ts",
+      "sha256": "659c022b859b72d3002caf86eb2bc753978d8254885a2b76b4f1ac2ae9c817d9"
+    },
+    {
+      "bytes": 15533,
+      "path": "src/infrastructure/recipes/remoteCatalog.ts",
+      "sha256": "60763203ba944de7077200258a290715a75249af545e1ff7e9beeec2d7cbcb7f"
+    },
+    {
+      "bytes": 923,
+      "path": "src/infrastructure/secrets/expoSecureStorage.ts",
+      "sha256": "ef8149763ebfb01b5074dc9e8c03f6aa1abd7179891347f898ae9a7e8838a5d1"
+    },
+    {
+      "bytes": 194,
+      "path": "src/infrastructure/secrets/secretStorage.ts",
+      "sha256": "176760b81d2b23ec8af6754f88eda90a1008bdcf7c4f9c4907ac2a04374841a2"
+    },
+    {
+      "bytes": 11072,
+      "path": "src/ui/moonlight/AiOrb.tsx",
+      "sha256": "92b3c7757fc2dfec40a1fab269186d74e8cec27a01cce9fcc9080a878f83390b"
+    },
+    {
+      "bytes": 6053,
+      "path": "src/ui/moonlight/Icon.tsx",
+      "sha256": "ebb88ddf629d68d618885fc2e2c6f8ee093c17295cf9da12893a8aed3c0f3e4d"
+    },
+    {
+      "bytes": 15041,
+      "path": "src/ui/moonlight/Page.tsx",
+      "sha256": "5a8a8d40d122a8a21d36e23aaca1b0dcbacdedf576dc8df8bf0f411d3ed298ec"
+    },
+    {
+      "bytes": 9915,
+      "path": "src/ui/moonlight/Sheet.tsx",
+      "sha256": "31b602f5d987cb2ba37794948b43c40300e0778270a4ef9fa82e6380ba1bfc3b"
+    },
+    {
+      "bytes": 3984,
+      "path": "src/ui/moonlight/Surface.tsx",
+      "sha256": "cbe4a35242aeba61b3f0a998ca38149d31a165472123d17d8b1dceeb3483790e"
+    },
+    {
+      "bytes": 2239,
+      "path": "src/ui/moonlight/theme.tsx",
+      "sha256": "1925bd9c293ed2e5e7e078dfabe13cbe5c9beb37fc3a05c7d526a733f968791f"
+    },
+    {
+      "bytes": 634,
+      "path": "src/ui/moonlight/useMascotForeground.ts",
+      "sha256": "c12a92a6ef0c90e46abe3cc8104c3e40aba50a3555766415b3a3ef0f699c54ed"
+    },
+    {
+      "bytes": 1718,
+      "path": "src/ui/motion/transition.android.ts",
+      "sha256": "28caa5dc1f6ae9d29f75b2d4f3bc9ed3e84e0a19a17725597f46bce887362332"
+    },
+    {
+      "bytes": 1504,
+      "path": "src/ui/motion/transition.ts",
+      "sha256": "b67979aee7a9bab7c0d1bb42a323a47bb3ecec1f7674aa8067fb695a6e474a50"
+    },
+    {
+      "bytes": 2360,
+      "path": "src/ui/navigation/BackContext.tsx",
+      "sha256": "857b1fc86e8580723ab89c3f26619afb2e56f8ac42b741452d9ac053bf17ef90"
+    },
+    {
+      "bytes": 3135,
+      "path": "src/ui/navigation/PageSlides.tsx",
+      "sha256": "dfe919e5e33a96527ac387898ffd9af53742bbab850992151619d3cd6bec22b1"
+    },
+    {
+      "bytes": 650,
+      "path": "src/ui/navigation/backRegistry.ts",
+      "sha256": "6f09ebf2aadf7a1c98110af3f8640aed3227a2f4aa39cb77bedc181becd85cf7"
+    },
+    {
+      "bytes": 2129,
+      "path": "src/ui/qingshi/AgreementCheckbox.tsx",
+      "sha256": "405cd34846e854f54a565c0b28f51e0ff73282895f3434b3baa7f21840c61854"
+    },
+    {
+      "bytes": 1285,
+      "path": "src/ui/qingshi/MealPhotoPlaceholder.tsx",
+      "sha256": "da48247c54cf4e882ae24cb25625c752ec32e3c950752f74a92c5d9c43c1a915"
+    },
+    {
+      "bytes": 1286,
+      "path": "src/ui/qingshi/MealThumbnail.tsx",
+      "sha256": "dee3fa1fecdbf344c955699f548b4a3c551fe8a8502178190d6f1bc864f20713"
+    },
+    {
+      "bytes": 6125,
+      "path": "src/ui/qingshi/QingshiTabs.tsx",
+      "sha256": "4687d3f62ed208d57b6ba69ae6536e16d33d2dc5b331cc63612cadcd2da3f54a"
+    },
+    {
+      "bytes": 1100,
+      "path": "src/ui/qingshi/SectionActionPill.tsx",
+      "sha256": "30d3ec173c6a262a728a27520c03a0537d8a655e0b8437a903f67b641dabfa09"
+    },
+    {
+      "bytes": 5585,
+      "path": "src/ui/qingshi/Texture.tsx",
+      "sha256": "a0d4a5c9b7b17b686efa285d5428e42e605923717cbec33d2812f16ae3be5a9c"
+    },
+    {
+      "bytes": 7682,
+      "path": "src/ui/qingshi/index.tsx",
+      "sha256": "c60472226dc88b9b00b0c40dbea3880b44cca7826b4f359afef6d33b653006f0"
+    },
+    {
+      "bytes": 6896,
+      "path": "src/ui/qingshi/premium/Motion.tsx",
+      "sha256": "7ca46c8d556f2db23ad5b5d5fbe9acad9ddc45f02de386cb78945e43fe836aed"
+    },
+    {
+      "bytes": 2605,
+      "path": "src/ui/qingshi/premium/SegmentedControl.tsx",
+      "sha256": "c97d544b19325e9419cd780e15e2a14f35dddffede7ce233f22ff4e1cee432a7"
+    },
+    {
+      "bytes": 4021,
+      "path": "src/ui/qingshi/premium/Skeleton.tsx",
+      "sha256": "e6ac1596c142501dcbda260fdff21c793cd0f59c6ffb0e8bd098a56096938f5a"
+    },
+    {
+      "bytes": 2551,
+      "path": "src/ui/qingshi/premium/TrendChip.tsx",
+      "sha256": "5e07174bf28ad62598b11bad2b7cabffe453852dcd1dc266d0860c94e2fd5f6e"
+    },
+    {
+      "bytes": 321,
+      "path": "src/ui/qingshi/premium/index.ts",
+      "sha256": "c7ce540c3ff99bdaf230e492bf1d097eecc76646d3799728b54c8702c273549d"
+    },
+    {
+      "bytes": 862,
+      "path": "src/utils/foodDisplay.ts",
+      "sha256": "bed8274be89ed9ed557ba94cac09dfe3ba0aa2b3d3bc6b8a28a771f8b9a94e1e"
+    },
+    {
+      "bytes": 290,
+      "path": "tsconfig.json",
+      "sha256": "984c1fd9c21ea957363b4b33e657c9b659ca903760a133a07c3bcb123f53bf31"
+    },
+    {
+      "bytes": 1116,
+      "path": "vendor/deepmerge/LICENSE",
+      "sha256": "6cfc4687cb2f2d86f4a77e6b526290d3878e5e512f3fec2f4cb36a9cb36f798b"
+    },
+    {
+      "bytes": 1549,
+      "path": "vendor/deepmerge/README.md",
+      "sha256": "019c28f0c798a950a3b50d4bc0889355c20f37072bdd74c7b304a533ee6e31f5"
+    },
+    {
+      "bytes": 4531,
+      "path": "vendor/deepmerge/index.cjs",
+      "sha256": "1b4b636013484fcbd38adc53d39db33363782253c7eb832cfc56f05a4c25ab1f"
+    },
+    {
+      "bytes": 823,
+      "path": "vendor/deepmerge/index.d.ts",
+      "sha256": "146ba4b99c5feb82663e17a671bf9f53bb39c704cd76345d6c5a801c26372f44"
+    },
+    {
+      "bytes": 318,
+      "path": "vendor/deepmerge/package.json",
+      "sha256": "673aaac67bfb60c7bbf10a4ac312809b0f2c0f897d0ea505993dd25dfb1364c3"
+    }
+  ],
+  "gitSha": "f3cd785365a3a0a7e9a2f703428a2fa6035614ff",
+  "manifestSha256": "09d8b03073b7d2d66c2adbf998d82cc542f6465806cd40611d27ab72fe9a646b",
+  "rulesVersion": 3
+}

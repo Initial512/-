@@ -6,6 +6,24 @@
 
 本册保留原报告正文、结论和证据范围；只调整标题层级，并把报告间的 Markdown 链接改为本册锚点。历史测试结果只代表各自报告日期和基线，当前产品版本及发布状态以 [产品基线](PRODUCT_BASELINE.md) 与 [APK 索引](ANDROID_APK_INDEX.md) 为准。
 
+<a id="vc73-build-and-signature"></a>
+
+## 0.4.10 / vc73 原签名内部验收包
+
+2026-12-04（Asia/Shanghai）在干净的隔离检出中用 EAS 本地构建，命令为 `eas build --platform android --profile hosted-internal --local --non-interactive --freeze-credentials`。原始构建会话记录显示，构建提交为 `f3cd785365a3a0a7e9a2f703428a2fa6035614ff`（`chore(android): prepare vc73 acceptance package`），父提交为 `3b741400895ba2d0f675dfb372d96df3516c56f1`。两者唯一差异是 `health-ai-app/package.json` 的 `androidVersionCode` 从 72 改到 73。
+
+- **构建结果**。Gradle 执行了 `:app:minifyReleaseWithR8` 和 `:app:assembleRelease`，用时 2 分 21 秒。构建中 `expo-doctor` 为 19/20，SDK 依赖版本匹配项报错。EAS 本地构建成功。
+- **产物复核**。0.4.10 / vc73，`com.aihealth.mvp`，仅 `arm64-v8a`，37,759,119 字节。ZIP 完整性、16 KiB 对齐和 APK v2 验签通过。证书 SHA-256 为 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`，与 vc72 一致。APK SHA-256 为 `ce183c41f2db749219211b7c109af2a807143acf6b8371d55845fb593d4d56f9`。 [vc73 APK](../../health-ai-app/artifacts/qingshiji-0.4.10-vc73-hosted-internal.apk)
+- **源码归档**。2026-12-05 从父提交及版本改动重建了原 Git 对象。完整 SHA 与 APK 内嵌值一致，提交时间为 2026-12-04 18:57:08 +08:00，源码树为 `219ffe26af05b9836ff491a5b1e7117f1ba69a9b`。已在原先缺少该对象的独立克隆导入 bundle，并核对提交、父提交和版本差异。重新生成的固定源码清单包含 599 个文件，两次导出一致。 [Git bundle](../releases/vc73/source.bundle) · [固定源码清单](../releases/vc73/fixed-source-manifest.json) · [归档校验值](../releases/vc73/SHA256SUMS)
+- **验收范围**。R8 映射、该包的完整客户端门禁和 K60 验收记录仍待补。
+
+在含父提交的仓库根目录执行以下命令，即可导入归档分支。
+
+```sh
+git bundle verify docs/releases/vc73/source.bundle
+git fetch --no-tags docs/releases/vc73/source.bundle refs/heads/archive/vc73-hosted-internal:refs/heads/archive/vc73-hosted-internal
+```
+
 <a id="vc69-build-and-signature"></a>
 
 ## 0.4.8 / vc69 原签名构建与 K60 覆盖验收
