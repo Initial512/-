@@ -63,7 +63,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
 }) {
   const { colors, reduceMotion } = useMoonlight();
   const inset = useSafeAreaInsets();
-  const { height, width, fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const tapGuard = useScrollTapGuard();
   const [selectedSlot, setSelectedSlot] = useState<ReturnType<typeof mealPeriod> | null>(null);
   const [editor, setEditor] = useState<'date' | 'type' | null>(null);
@@ -349,7 +349,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const showMenu = !waitingDetail && (canRetryResult || canEditMetadata || canDeletePhoto);
   const menuVisible = menu && showMenu;
   const overlayOpen = !!(menuVisible || original || confirmPhotoOnly || photoDeleteVisible || editor || correctionVisible || appendSource);
-  const header = <View testID="meal-header" style={[s.top, presentation === 'detail' && { paddingTop: inset.top + 12, paddingBottom: 12, marginBottom: 0 }]}
+  const header = <View testID="meal-header" style={[s.top, { paddingTop: inset.top + 4 }]}
     importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'}>
     <SurfaceIconButton icon="back" label="返回上一页" onPress={onBack} />
     <Text accessibilityRole="header" style={[s.pageTitle, { color: colors.ink }]}>{presentation === 'result' ? '识别结果' : '餐食详情'}</Text>
@@ -414,9 +414,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   ];
   return <View style={{ flex: 1, backgroundColor: qingshi.background }}>
     <BackgroundWash />
-    {presentation === 'detail' ? header : null}
-    <ScrollView testID="meal-content" {...tapGuard.scrollProps} showsVerticalScrollIndicator={false} style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: presentation === 'detail' ? 0 : inset.top + 12, minHeight: presentation === 'detail' ? undefined : height, paddingBottom: inset.bottom + 24 }} keyboardShouldPersistTaps="handled">
-      {presentation === 'result' ? header : null}
+    {header}
+    <ScrollView testID="meal-content" {...tapGuard.scrollProps} showsVerticalScrollIndicator={false} style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingBottom: inset.bottom + 24 }} keyboardShouldPersistTaps="handled">
       {!compactDetail ? <RecognitionResultPhotos photos={photoList} index={currentIndex} broken={brokenPhotos}
         onBroken={id => setBrokenPhotos(prev => ({ ...prev, [id]: true }))} onSelect={setPhotoIndex}
         onOpen={index => { setPhotoIndex(index); setOriginal(true); }} /> : null}
@@ -629,7 +628,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   </View>;
 }
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 14 },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 4 },
   headerSpacer: { width: 48 },
   pageTitle: { flexShrink: 1, fontSize: 18, lineHeight: 26, fontWeight: '700', letterSpacing: -0.2 },
   panel: { padding: 20, marginHorizontal: 20, marginTop: 6, borderRadius: 22, borderColor: qingshi.cardEdge, boxShadow: shadow, gap: 14 },

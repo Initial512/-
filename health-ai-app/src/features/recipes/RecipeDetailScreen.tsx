@@ -139,12 +139,13 @@ const NATIVE_DRIVER = process.env.EXPO_OS !== 'web';
 const TRANSITION_EASING = Easing.bezier(0.2, 0.8, 0.2, 1);
 
 /**
- * 转场：给了 origin 时，菜品图从卡片的位置飞到顶部并放大，页面底色先铺开，标题和各张卡随后上浮淡入；
+ * 已有详情数据时，给了 origin 就从卡片的位置飞到顶部，页面底色先铺开，标题和各张卡随后上浮淡入；
  * 退出时反过来，菜品图缩回卡片。没有 origin（从 AI 推荐打开）或者菜品图已经滚出屏幕时，整页淡入淡出。
- * 等菜品图加载好才开始（最多等 120ms），开始时通过 onDishTaken 告诉列表把卡片上的那张图让出来。
+ * 入场最多等封面 120ms。显示过加载页时直接显示实底详情，等封面真正就绪才允许飞回卡片。
  */
-export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, origin, onDishTaken }: {
+export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, origin, onDishTaken, onExitStart }: {
   recipeId: string; onBack: () => void; origin?: DishOrigin; onDishTaken?: (taken: boolean) => void;
+  onExitStart?: () => void;
   catalog?: RemoteRecipeCatalog; online?: boolean | null;
 }) {
   const inset = useSafeAreaInsets();
@@ -155,9 +156,10 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
   const remote = resource.value ?? catalog?.peek(recipeId);
   const recipe = catalog ? remote : recipeById(recipeId);
   const view = useMemo(() => (recipe ? structureRecipe(recipe.tutorial, recipe.name) : null), [recipe]);
+  const [openedWithLoading] = useState(() => !recipe);
   const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView> | null>(null);
   const [scrollY] = useState(() => new Animated.Value(0));
-  const [t] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
+  const [t] = useState(() => new Animated.Value(reduceMotion || openedWithLoading ? 1 : 0));
   // 退出时正文可能滚动过：菜品图要多走这一段才能回到卡片上。
   const [scrolled] = useState(() => new Animated.Value(0));
   const [flight, setFlight] = useState(!!origin);
@@ -185,6 +187,7 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
   const start = useCallback(() => {
     if (phase.current !== 'waiting') return;
     phase.current = 'open';
+    if (openedWithLoading) return;
     openedAt.current = Date.now();
     if (startTimer.current != null) { clearTimeout(startTimer.current); startTimer.current = null; }
     if (origin) taken.current?.(true);
@@ -192,14 +195,14 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
     const anim = Animated.timing(t, { toValue: 1, duration: enterDuration, easing: TRANSITION_EASING, useNativeDriver: NATIVE_DRIVER });
     animRef.current = anim;
     anim.start();
-  }, [enterDuration, origin, reduceMotion, t]);
+  }, [enterDuration, openedWithLoading, origin, reduceMotion, t]);
   useEffect(() => {
-    if (!recipe) return;
+    if (!recipe || openedWithLoading) return;
     startTimer.current = setTimeout(start, 120);
     return () => {
       if (startTimer.current != null) { clearTimeout(startTimer.current); startTimer.current = null; }
     };
-  }, [start, recipe]);
+  }, [start, recipe, openedWithLoading]);
 
   const close = useCallback(() => {
     if (phase.current === 'closing') return;
@@ -213,10 +216,12 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
       onBack();
       return;
     }
+    onExitStart?.();
     setClosing(true);
     // 菜品图大半已经滚出屏幕：不飞了，卡片上的图先还回去，整页淡出。
     const fly = !!origin && !wasWaiting && offset.current < cover * 0.6;
     if (fly) {
+      if (openedWithLoading) taken.current?.(true);
       scrolled.setValue(offset.current);
       // 冻结当前滚动位置，防止惯性滚动在退出期间让菜品图偏离卡片。
       scrollRef.current?.scrollTo({ y: offset.current, animated: false });
@@ -224,8 +229,8 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
       setFlight(false);
       taken.current?.(false);
     }
-    const elapsed = wasWaiting ? 0 : openedAt.current ? Date.now() - openedAt.current : enterDuration;
-    const progress = wasWaiting ? 0.25 : Math.min(1, Math.max(0.25, elapsed / enterDuration));
+    const elapsed = openedAt.current ? Date.now() - openedAt.current : enterDuration;
+    const progress = !openedWithLoading && wasWaiting ? 0.25 : Math.min(1, Math.max(0.25, elapsed / enterDuration));
     const duration = Math.round((fly ? 320 : 220) * progress);
     const anim = Animated.timing(t, { toValue: 0, duration, easing: TRANSITION_EASING, useNativeDriver: NATIVE_DRIVER });
     animRef.current = anim;
@@ -239,7 +244,7 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
         if (mounted.current) onBack();
       });
     });
-  }, [cover, enterDuration, onBack, origin, recipe, reduceMotion, scrolled, t]);
+  }, [cover, enterDuration, onBack, onExitStart, openedWithLoading, origin, recipe, reduceMotion, scrolled, t]);
   useOptionalBackInterceptor(true, close);
 
   if (!recipe || !view) return <PageScaffold title="食谱" onBack={onBack}>

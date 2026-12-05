@@ -348,20 +348,24 @@ test.each([1, 2])('detail menu offers photo deletion only when there is more tha
   expect(p.onRetake).not.toHaveBeenCalled();
 });
 
-test.each(['detail', 'result'] as const)('%s header scroll placement and safe area remain scoped', async presentation => {
-  await render(<Providers><MealResultScreen {...props({ presentation, edit: editProps() })} /></Providers>);
+test.each([['detail', '餐食详情'], ['result', '识别结果']] as const)('%s keeps a compact header above scrollable content', async (presentation, title) => {
+  const p = props({ presentation, edit: editProps() });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
   const content = screen.getByTestId('meal-content');
   const header = screen.getByTestId('meal-header');
-  if (presentation === 'detail') {
-    expect(header).toHaveStyle({ paddingTop: 56 });
-    expect(within(content).queryByRole('header', { name: '餐食详情' })).toBeNull();
-    await fireEvent.scroll(content, { nativeEvent: { contentOffset: { y: 600, x: 0 } } });
-    expect(within(header).getByRole('header', { name: '餐食详情' })).toBeTruthy();
-    expect(within(header).getByRole('button', { name: '返回上一页' })).toBeTruthy();
-    expect(within(header).getByRole('button', { name: '餐食更多操作' })).toBeTruthy();
-  } else {
-    expect(within(content).getByRole('header', { name: '识别结果' })).toBeTruthy();
-  }
+  expect(within(content).queryByRole('header', { name: title })).toBeNull();
+  expect(header).toHaveStyle({ paddingTop: 48, paddingBottom: 4 });
+  const contentStyle = StyleSheet.flatten(content.props.contentContainerStyle);
+  expect(contentStyle.paddingTop ?? 0).toBe(0);
+  expect(contentStyle.paddingBottom).toBe(58);
+
+  await fireEvent.scroll(content, { nativeEvent: { contentOffset: { y: 600, x: 0 } } });
+  expect(within(header).getByRole('header', { name: title })).toBeTruthy();
+  const back = within(header).getByRole('button', { name: '返回上一页' });
+  expect(back).toHaveStyle({ width: 48, height: 48 });
+  expect(within(header).getByRole('button', { name: '餐食更多操作' })).toHaveStyle({ width: 48, height: 48 });
+  await fireEvent.press(back);
+  expect(p.onBack).toHaveBeenCalledTimes(1);
 });
 
 test.each([

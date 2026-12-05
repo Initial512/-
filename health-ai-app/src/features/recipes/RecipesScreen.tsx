@@ -245,13 +245,13 @@ const RecipeCard = memo(function RecipeCard({ item, cardWidth, dish, imageHeight
   </Pressable>;
 });
 
-/** 从详情返回时 AI 入口重新挂载：柔和淡入，避免退出动画尾帧突然闪现；首次进入列表直接显示。 */
+/** 收起的 AI 入口重新挂载时淡入，展开的对话随列表直接显示。 */
 function AssistantSlot({ animate, top, children }: { animate: boolean; top: number; children: ReactNode }) {
   const { reduceMotion } = useMoonlight();
   const shouldAnimate = animate && !reduceMotion;
   const [opacity] = useState(() => new Animated.Value(shouldAnimate ? 0 : 1));
   useEffect(() => {
-    if (!shouldAnimate) return;
+    if (!shouldAnimate) { opacity.setValue(1); return; }
     const anim = Animated.timing(opacity, { toValue: 1, duration: 160, easing: Easing.out(Easing.cubic), useNativeDriver: process.env.EXPO_OS !== 'web' });
     anim.start();
     return () => anim.stop();
@@ -422,7 +422,7 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
           windowSize={5} extraData={hiddenRecipeId}
           renderItem={renderRecipeCard} /></FadeIn>
         {/* 分类栏收起时也保留这条裁剪边界，方向变化时不会盖住对话。 */}
-        {showAssistant ? <AssistantSlot animate={assistantReturned} top={chipsHeight}>
+        {showAssistant ? <AssistantSlot animate={assistantReturned && !session.panelOpen} top={chipsHeight}>
           <RecipeAssistantDock session={session} hasKey={hasKey} managed={managed} catalog={catalog} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />
         </AssistantSlot> : null}
       </View>
