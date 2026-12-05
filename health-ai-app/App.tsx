@@ -134,7 +134,7 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
   });
   const openMeal = useCallback((id: string) => push({ name: 'meal', mealId: id }), [push]);
   if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={retryInit} />;
-  const screen = <AppRouter deps={deps} today={today} recordsDate={recordsDate}
+  const screen = <AppRouter deps={deps} today={today}
     nav={navigation} session={session} records={recordsData} detail={detail} queue={queue} photo={photo} recipes={recipes}
     online={online} minSelectableDate={minSelectableDate} selectHomeDate={selectHomeDate}
     openMeal={openMeal} />;

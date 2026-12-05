@@ -29,6 +29,7 @@ import type { usePhotoCapture } from '../usePhotoCapture.ts';
 interface MealRouteProps {
   deps: AppDeps;
   route: Extract<Route, { name: 'meal' }>;
+  active?: boolean;
   today: string | null;
   online?: boolean | null;
   nav: Pick<ReturnType<typeof useNavigation>, 'navRef' | 'routeBackRef' | 'dispatch' | 'push' | 'pop'>;
@@ -40,7 +41,7 @@ interface MealRouteProps {
   minSelectableDate: (day: string) => string;
 }
 
-export function MealRoute({ deps, route, today, online = null, nav, session, detail: mealDetail, queue, photo,
+export function MealRoute({ deps, route, active = true, today, online = null, nav, session, detail: mealDetail, queue, photo,
   refreshRecordsAfterMealChange, minSelectableDate }: MealRouteProps) {
   const { navRef, routeBackRef, dispatch, push, pop } = nav;
   const presentation = route.presentation ?? 'detail';
@@ -63,18 +64,18 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   const photoCloud = deps.photoCloud;
   const historyPhotos = d?.photos;
   useEffect(() => {
-    if (!photoCloud || !historyPhotos?.length) return;
-    let active = true;
+    if (!active || !photoCloud || !historyPhotos?.length) return;
+    let mounted = true;
     void (async () => {
       let changed = false;
       for (const photo of historyPhotos) {
-        if (!active) break;
+        if (!mounted) break;
         if (await photoCloud.restore(photo.id)) changed = true;
       }
-      if (changed && active) bumpDetailEpoch();
+      if (changed && mounted) bumpDetailEpoch();
     })();
-    return () => { active = false; };
-  }, [photoCloud, online, historyPhotos, bumpDetailEpoch]);
+    return () => { mounted = false; };
+  }, [active, photoCloud, online, historyPhotos, bumpDetailEpoch]);
   const jobId = route.appendJobId ?? route.jobId ?? record?.job_id;
   const operation = jobId ? operations?.[jobId] : undefined;
   const state = record?.job_id === jobId ? record?.job_state : undefined;
@@ -100,7 +101,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   const canResume = state === 'processing' || (state === 'queued' && !!record?.last_error_message)
     || (state === 'failed_final' && record?.last_error_class === 'result_save');
   useEffect(() => {
-    if (!deps.visionGateway?.lookupLong || route.jobId || route.appendJobId || !canResume || !jobId
+    if (!active || !deps.visionGateway?.lookupLong || route.jobId || route.appendJobId || !canResume || !jobId
       || operation === 'running' || resumedRoute.current === route) return;
     let mounted = true;
     void hasGatewayOperation(createDatabaseScope(deps.db), jobId).then(submitted => {
@@ -109,7 +110,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       void runQueue(deps, 'meal_reopen', jobId, undefined, { lookupOnly: true });
     }).catch(() => undefined);
     return () => { mounted = false; };
-  }, [deps, navRef, route, canResume, jobId, operation, runQueue]);
+  }, [active, deps, navRef, route, canResume, jobId, operation, runQueue]);
   const leaveProgress = useCallback((reason: 'back' | 'return_home') => {
     const current = navRef.current;
     if (currentRoute(current) !== route || (reason === 'back' && current.stack.length <= 1)) return false;
@@ -119,15 +120,15 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
     return true;
   }, [navRef, route, pop, dispatch]);
   useLayoutEffect(() => {
-    if (!showProgress) return;
+    if (!active || !showProgress) return;
     const back = () => leaveProgress('back');
     routeBackRef.current = back;
     return () => {
       if (routeBackRef.current === back) routeBackRef.current = null;
     };
-  }, [showProgress, routeBackRef, leaveProgress]);
+  }, [active, showProgress, routeBackRef, leaveProgress]);
   useEffect(() => {
-    if (!progressJobId || !deps.visionGateway?.lookupLong || account?.appVisible === false) return;
+    if (!active || !progressJobId || !deps.visionGateway?.lookupLong || account?.appVisible === false) return;
     let hide: (() => void) | undefined;
     const stop = () => { hide?.(); hide = undefined; };
     const update = (state = AppState.currentState) => {
@@ -143,16 +144,16 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       stop();
       stopRecognitionWait.current = null;
     };
-  }, [deps.db, deps.visionGateway, progressJobId, route, navRef, account?.appVisible]);
+  }, [active, deps.db, deps.visionGateway, progressJobId, route, navRef, account?.appVisible]);
   useEffect(() => {
-    if (!resultJobId) return;
+    if (!active || !resultJobId) return;
     const frame = requestAnimationFrame(() => {
       if (currentRoute(navRef.current) === route && AppState.currentState !== 'background' && AppState.currentState !== 'inactive') {
         reportRecognitionTiming(deps.db, resultJobId);
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [deps.db, resultJobId, route, navRef]);
+  }, [active, deps.db, resultJobId, route, navRef]);
   useEffect(() => {
     if ((!finished && state !== 'cancelled') || currentRoute(navRef.current) !== route) return;
     if (route.appendJobId) {
@@ -218,7 +219,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       }} /> : null}
     </RecognitionProgressScreen>;
   }
-  return <MealResultScreen detailLoading={!d && detailError?.mealId !== route.mealId} detailError={detailError?.mealId === route.mealId ? detailError.message : null} detailWarning={detailWarning} onReloadDetail={() => setDetailAttempt(n => n + 1)} photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), thumbnailUri: deps.files.toUri(thumbRelativePath(p.relative_path)), available: p.status === 'local_saved' }))}
+  return <MealResultScreen active={active} detailLoading={!d && detailError?.mealId !== route.mealId} detailError={detailError?.mealId === route.mealId ? detailError.message : null} detailWarning={detailWarning} onReloadDetail={() => setDetailAttempt(n => n + 1)} photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), thumbnailUri: deps.files.toUri(thumbRelativePath(p.relative_path)), available: p.status === 'local_saved' }))}
     retakePending={d?.retake}
     onResolveRetake={async keepBoth => {
       if (!d?.retake) return;
@@ -246,7 +247,8 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
     }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
     presentation={presentation} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} historicalExcluded={d?.historicalExcluded} refreshingError={dashboard.kind === 'error'}
     hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
-    photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
+    photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false}
+    onBack={() => { if (currentRoute(navRef.current) === route) pop(); }}
     onOpenAppendJob={appendJobId => push({ name: 'meal', mealId: route.mealId, appendJobId })}
     onChangePhotoIntake={async (photoId, ratio) => {
       await editing.updatePhotoIntake({ mealId: route.mealId, photoId, ratio });

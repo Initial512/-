@@ -35,7 +35,8 @@ import { MealFoodCard, type MealFood } from './MealFoodCard.tsx';
 import { MealDishesCard, MealPortionCard, RecognitionResultPhotos, RecognitionResultSummary, usePhotoPagerSelection, type PortionGroup } from './RecognitionResultContent.tsx';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDeletePhoto, onCorrect, onOpenAppendJob, onChangePhotoIntake, managed = false, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail, retakePending, onResolveRetake }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDeletePhoto, onCorrect, onOpenAppendJob, onChangePhotoIntake, managed = false, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail, retakePending, onResolveRetake, active = true }: {
+  active?: boolean;
   managed?: boolean;
   detailLoading?: boolean; detailError?: string | null; detailWarning?: string | null; onReloadDetail?: () => void;
   retakePending?: MealDetailView['retake'];
@@ -92,9 +93,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const setReplacementSelection = (value: ReplaceSelection) => { if (replacement) setReplacementSelections(prev => ({ ...prev, [replacement.jobId]: value })); };
   const selectedFoods = foodSelections[pendingAppend?.jobId ?? ''] ?? [];
   const actionLock = useRef(false);
-  // 延迟动作随页面卸载一起取消，避免卸载后仍 setState / 导航。
+  // 详情退场时仍在挂载，离开前台就取消延迟动作。
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
-  useEffect(() => { const pending = timers.current; return () => { pending.forEach(clearTimeout); pending.clear(); }; }, []);
+  useEffect(() => { const pending = timers.current; return () => { pending.forEach(clearTimeout); pending.clear(); }; }, [active]);
   const later = (run: () => void, ms: number) => {
     const id = setTimeout(() => { timers.current.delete(id); run(); }, ms);
     timers.current.add(id);
@@ -543,6 +544,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {!compactDetail && retryFee ? <Text style={[note, s.center]}>{retryFee}</Text> : null}
       </View>
     </ScrollView>
+    {/* 原生 Modal 在页面滑层之外接收触摸和返回键。 */}
+    {active ? <>
     {correctionVisible ? <CorrectionSheet visible busy={busy} running={running}
       initialDescription={photoCount === 1 ? record?.user_description ?? null : null}
       foods={foodsByPhoto.get(correctionPhotoId) ?? (photoList.length === 1 ? foodsByPhoto.get(null) : undefined)}
@@ -625,6 +628,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         </View> : null}
       </View>
     </Modal>
+    </> : null}
   </View>;
 }
 const s = StyleSheet.create({
